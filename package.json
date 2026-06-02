@@ -1,44 +1,37 @@
 {
-  "name": "@nicelion/oneroster-ts",
-  "version": "0.0.1",
-  "description": "",
-  "module": "./dist/index.js",
-  "main": "./dist/index.cjs",
-  "types": "./dist/index.d.ts",
+  "name": "oneroster-ts",
+  "version": "0.1.0",
+  "description": "Type-safe OneRoster CSV generation, parsing, and validation for TypeScript.",
   "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "oneroster": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
-    "dev": "tsup --watch",
-    "play": "tsx --tsconfig tsconfig.playground.json playground/index.ts"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "require": "./dist/index.cjs",
-      "import": "./dist/index.js"
-    },
-    "./v1.1": {
-      "types": "./dist/v1.1/index.d.ts",
-      "require": "./dist/v1.1/index.cjs",
-      "import": "./dist/v1.1/index.js"
-    }
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "devDependencies": {
-    "@faker-js/faker": "^10.1.0",
-    "tsup": "^8.5.0",
-    "tsx": "^4.19.4",
-    "typescript": "^5.9.3",
-    "@types/node": "^24.10.1",
-    "eslint": "^9.39.1",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-import": "^2.32.0",
-    "prettier": "^3.6.2"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
-    "csv-writer": "^1.6.0",
-    "zod": "^4.1.12"
+    "@faker-js/faker": "^9.6.0",
+    "adm-zip": "^0.5.16",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/node": "^22.10.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
