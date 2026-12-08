@@ -30,7 +30,7 @@
 {#if choices.length}
 	<h3 class="mt-4 font-semibold">Teaching assignments</h3>
 	<ul class="mt-2 space-y-1 text-sm text-slate-700">
-		{#each choices as { enrollmentId, action }}
+		{#each choices as { enrollmentId, action }, index (index)}
 			{@const classId = enrollmentClasses.get(enrollmentId)}
 			<li>
 				{classId ? classTitles.get(classId) : 'Class enrollment'}
