@@ -1,6 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
+import {
+	readStudentMovementFields,
+	studentMovementOperations
+} from '#lib/student-movement-fields.js';
 import { gradeStudents } from '#lib/server/apply-grade-progression.js';
 import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
 import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
@@ -9,6 +13,11 @@ import { RosterInputError } from '#lib/server/district-roster.js';
 import { saveBulkExport } from '#lib/server/roster-exports.js';
 import { previewRosterScenario, saveRosterScenario } from '#lib/server/roster-scenarios.js';
 import { getRosterSnapshot, listRosterRevisions } from '#lib/server/roster-snapshots.js';
+import {
+	readSchoolYearFields,
+	schoolYearOperations,
+	schoolYearOptions
+} from '#lib/server/school-year-scenario-form.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, url }) => {
@@ -32,6 +41,15 @@ export const load: PageServerLoad = ({ params, url }) => {
 		latest,
 		selected,
 		gradeStudents: snapshot ? gradeStudents(snapshot.dataset) : [],
+		movementRoster: snapshot
+			? {
+					academicSessions: snapshot.dataset.academicSessions,
+					classes: snapshot.dataset.classes,
+					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'student'),
+					roles: snapshot.dataset.roles.filter(({ role }) => role === 'student'),
+					orgs: snapshot.dataset.orgs
+				}
+			: undefined,
 		departureScopes: {
 			orgs:
 				snapshot?.dataset.orgs.map(({ sourcedId, type, name }) => ({ sourcedId, type, name })) ??
@@ -44,6 +62,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 			].sort()
 		},
 		savedChanges: source && snapshot ? rosterRecordChanges(source.dataset, snapshot.dataset) : [],
+		schoolYears: snapshot ? schoolYearOptions(snapshot.dataset) : [],
 		users:
 			snapshot?.dataset.users.map(({ sourcedId, givenName, familyName, enabledUser }) => ({
 				sourcedId,
@@ -70,7 +89,9 @@ export const actions: Actions = {
 		});
 		const values = {
 			effectiveDate: read('effectiveDate'),
+			studentMovements: readStudentMovementFields(fields),
 			access: fields.get('access') === 'on',
+			schoolYear: readSchoolYearFields(fields),
 			userId: read('access.userId'),
 			enabledUser: read('access.enabledUser'),
 			studentDeparture: readDepartureFields(read, 'student'),
@@ -80,7 +101,7 @@ export const actions: Actions = {
 		};
 
 		try {
-			const operations: RosterOperation[] = [];
+			const operations: RosterOperation[] = schoolYearOperations(values.schoolYear);
 			if (values.access) {
 				const { userId, enabledUser } = values;
 				if (enabledUser !== 'true' && enabledUser !== 'false') {
@@ -88,6 +109,7 @@ export const actions: Actions = {
 				}
 				operations.push({ kind: 'access', userId, enabledUser });
 			}
+			operations.push(...studentMovementOperations(values.studentMovements));
 			if (values.studentDeparture.selected) {
 				operations.push(departureOperation('student', values.studentDeparture));
 			}

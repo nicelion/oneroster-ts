@@ -2,6 +2,7 @@ import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
 import type { DistrictDeparture } from './district-departure.js';
 import type { ExportFile } from './export-selection.js';
 import type { GradeAdvancement, Graduation } from './grade-progression.js';
+import type { CopyClassSchedule, CreateSchoolYear } from './school-year-scenario.js';
 
 export type AccessChange = {
 	kind: 'access';
@@ -9,7 +10,30 @@ export type AccessChange = {
 	enabledUser: EnabledUser;
 };
 
-export type RosterOperation = AccessChange | DistrictDeparture | GradeAdvancement | Graduation;
+export type ClassEnrollmentChange = {
+	kind: 'class-enrollment-change';
+	userId: string;
+	sourceEnrollmentId: string;
+	destinationClassId: string;
+};
+
+export type SchoolTransfer = {
+	kind: 'school-transfer';
+	userId: string;
+	sourceSchoolId: string;
+	destinationSchoolId: string;
+	destinationClassIds: readonly string[];
+};
+
+export type RosterOperation =
+	| AccessChange
+	| ClassEnrollmentChange
+	| SchoolTransfer
+	| DistrictDeparture
+	| GradeAdvancement
+	| Graduation
+	| CreateSchoolYear
+	| CopyClassSchedule;
 
 export type RosterScenarioInput = {
 	effectiveDate: string;

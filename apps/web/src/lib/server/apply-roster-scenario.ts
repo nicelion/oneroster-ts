@@ -7,16 +7,32 @@ import type {
 } from '#lib/roster-scenario.js';
 import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
 import { advanceGrades, graduateStudents } from './apply-grade-progression';
+import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { RosterInputError, validationMessage } from './district-roster';
+import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
 	const dataset = structuredClone(source);
+	const calendars = input.operations.filter((operation) => operation.kind === 'create-school-year');
+	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
+	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
 	const operations = input.operations.map((operation) => {
 		switch (operation.kind) {
+			case 'create-school-year':
+				break;
+			case 'copy-class-schedule':
+				copyClassSchedule(dataset, operation, createdCalendar);
+				break;
 			case 'access':
 				applyAccessChange(dataset, operation);
+				break;
+			case 'class-enrollment-change':
+				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
+				break;
+			case 'school-transfer':
+				applySchoolTransfer(dataset, operation, input.effectiveDate);
 				break;
 			case 'departure': {
 				const selectedUserIds = selectDistrictDepartures(dataset, operation, input.effectiveDate);

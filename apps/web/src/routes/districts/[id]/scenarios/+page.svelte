@@ -6,19 +6,20 @@
 	import GradeProgressionFields from '#lib/GradeProgressionFields.svelte';
 	import GraduationDecisions from '#lib/GraduationDecisions.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
+	import SchoolYearScenarioFields from '#lib/SchoolYearScenarioFields.svelte';
+	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	let access = $state(true);
+	let access = $state(false);
 	let dirty = $state(false);
-	let effectiveDate = $derived(
-		form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? ''
-	);
+	let effectiveDate = $state('');
 	const gradeSchools = $derived(data.departureScopes.orgs.filter(({ type }) => type === 'school'));
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
-		access = form?.values?.access ?? true;
+		access = form?.values?.access ?? false;
+		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
 	});
 </script>
@@ -110,6 +111,19 @@
 						users={data.users}
 						userId={form?.values?.userId}
 						enabledUser={form?.values?.enabledUser}
+					/>
+				{/if}
+				<SchoolYearScenarioFields
+					years={data.schoolYears}
+					values={form?.values?.schoolYear}
+					onedit={() => (dirty = true)}
+				/>
+				{#if data.movementRoster}
+					<StudentMovementFields
+						roster={data.movementRoster}
+						users={data.users}
+						{effectiveDate}
+						values={form?.values?.studentMovements}
 					/>
 				{/if}
 				<DistrictDepartureFields
