@@ -44,23 +44,41 @@ export function listExports(districtId: string) {
 	);
 }
 
-export function saveBulkExport(districtId: string, requested: ExportFile[]) {
+function getExportSource(districtId: string, revision?: number) {
 	const source = withDatabase((db) =>
 		db
 			.prepare(
 				`SELECT revision, dataset FROM roster_snapshots
-		 WHERE district_id = ? ORDER BY revision DESC LIMIT 1`
+		 WHERE district_id = ? AND (? IS NULL OR revision = ?) ORDER BY revision DESC LIMIT 1`
 			)
-			.get(districtId)
+			.get(districtId, revision ?? null, revision ?? null)
 	);
-	if (!source) throw new RosterInputError('Generate the baseline roster first.');
+	if (!source) {
+		throw new RosterInputError(
+			revision === undefined
+				? 'Generate the baseline roster first.'
+				: `Roster revision ${revision} not found.`
+		);
+	}
+	return {
+		revision: Number(source.revision),
+		dataset: JSON.parse(String(source.dataset)) as OneRosterDataset
+	};
+}
 
-	const dataset = JSON.parse(String(source.dataset)) as OneRosterDataset;
-	const included = resolveExportFiles(requested);
-	if (!included.size) throw new RosterInputError('Select at least one file with roster records.');
-	for (const file of included) {
-		if (dataset[file].length === 0) {
-			throw new RosterInputError(`${file}.csv has no records in this roster.`);
+export function saveBulkExport(districtId: string, requested?: ExportFile[], revision?: number) {
+	const source = getExportSource(districtId, revision);
+	const { dataset } = source;
+	if (requested) {
+		const included = resolveExportFiles(requested);
+		if (!included.size) throw new RosterInputError('Select at least one file with roster records.');
+		for (const file of included) {
+			if (dataset[file].length === 0) {
+				throw new RosterInputError(`${file}.csv has no records in this roster.`);
+			}
+		}
+		for (const file of exportFiles) {
+			if (!included.has(file)) dataset[file] = [];
 		}
 	}
 
@@ -71,9 +89,6 @@ export function saveBulkExport(districtId: string, requested: ExportFile[]) {
 			.replace(/[^a-z0-9]+/g, '-')
 			.replace(/^-|-$/g, '')
 			.slice(0, 80) || 'district';
-	for (const file of exportFiles) {
-		if (!included.has(file)) dataset[file] = [];
-	}
 	const zip = createOneRoster12BulkZip(dataset, {
 		systemName: district?.name,
 		systemCode: district?.sourcedId
@@ -90,7 +105,7 @@ export function saveBulkExport(districtId: string, requested: ExportFile[]) {
 			db.prepare(
 				`INSERT INTO roster_exports (id, district_id, source_revision, created_at, filename, zip)
 				 VALUES (?, ?, ?, ?, ?, ?)`
-			).run(id, districtId, Number(source.revision), createdAt, filename, zip);
+			).run(id, districtId, source.revision, createdAt, filename, zip);
 			const insertFile = db.prepare(
 				`INSERT INTO export_files (export_id, position, name, headers, row_count) VALUES (?, ?, ?, ?, ?)`
 			);
