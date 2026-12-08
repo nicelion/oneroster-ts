@@ -5,6 +5,7 @@
 	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
 	import GradeProgressionFields from '#lib/GradeProgressionFields.svelte';
 	import GraduationDecisions from '#lib/GraduationDecisions.svelte';
+	import RosterArrivalFields from '#lib/RosterArrivalFields.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
 	import SchoolYearScenarioFields from '#lib/SchoolYearScenarioFields.svelte';
 	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
@@ -125,6 +126,18 @@
 						{effectiveDate}
 						values={form?.values?.studentMovements}
 					/>
+					<RosterArrivalFields
+						group="student"
+						roster={data.movementRoster}
+						{effectiveDate}
+						values={form?.values?.studentArrival}
+					/>
+					<RosterArrivalFields
+						group="staff"
+						roster={data.movementRoster}
+						{effectiveDate}
+						values={form?.values?.staffArrival}
+					/>
 				{/if}
 				<DistrictDepartureFields
 					group="student"
@@ -155,8 +168,11 @@
 		</form>
 
 		{#if form?.preview && !dirty}
-			<section class="mt-7 rounded-xl border border-teal-200 bg-white p-5 sm:p-6">
-				<h2 class="text-lg font-semibold">Scenario preview</h2>
+			<section
+				aria-labelledby="scenario-preview-title"
+				class="mt-7 rounded-xl border border-teal-200 bg-white p-5 sm:p-6"
+			>
+				<h2 id="scenario-preview-title" class="text-lg font-semibold">Scenario preview</h2>
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
