@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
+import { isStaffDepartureRole } from '#lib/district-departure.js';
 import {
 	readStudentMovementFields,
 	studentMovementOperations
@@ -18,6 +19,10 @@ import {
 	schoolYearOperations,
 	schoolYearOptions
 } from '#lib/server/school-year-scenario-form.js';
+import {
+	readStaffRoleChangeFields,
+	staffRoleChangeOperation
+} from '#lib/server/staff-role-change-form.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, url }) => {
@@ -47,6 +52,15 @@ export const load: PageServerLoad = ({ params, url }) => {
 					classes: snapshot.dataset.classes,
 					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'student'),
 					roles: snapshot.dataset.roles.filter(({ role }) => role === 'student'),
+					orgs: snapshot.dataset.orgs
+				}
+			: undefined,
+		staffRoleRoster: snapshot
+			? {
+					academicSessions: snapshot.dataset.academicSessions,
+					classes: snapshot.dataset.classes,
+					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'teacher'),
+					roles: snapshot.dataset.roles.filter(({ role }) => isStaffDepartureRole(role)),
 					orgs: snapshot.dataset.orgs
 				}
 			: undefined,
@@ -96,6 +110,7 @@ export const actions: Actions = {
 			enabledUser: read('access.enabledUser'),
 			studentDeparture: readDepartureFields(read, 'student'),
 			staffDeparture: readDepartureFields(read, 'staff'),
+			staffRoleChange: readStaffRoleChangeFields(fields, read),
 			advanceGrade: readGradeSelections('advanceGrade'),
 			graduation: readGradeSelections('graduation')
 		};
@@ -116,6 +131,8 @@ export const actions: Actions = {
 			if (values.staffDeparture.selected) {
 				operations.push(departureOperation('staff', values.staffDeparture));
 			}
+			if (values.staffRoleChange.selected)
+				operations.push(staffRoleChangeOperation(values.staffRoleChange));
 			if (values.advanceGrade.selected) {
 				operations.push({ kind: 'advance-grade', userIds: values.advanceGrade.userIds });
 			}

@@ -5,17 +5,9 @@ import {
 	isActiveOn,
 	isEnrollmentActiveOn
 } from '#lib/assignment-dates.js';
-import { exportFiles } from '#lib/export-selection.js';
 import type { ClassEnrollmentChange, SchoolTransfer } from '#lib/roster-scenario.js';
+import { nextAssignmentId } from './assignment-ids';
 import { RosterInputError } from './district-roster';
-
-function nextAssignmentId(dataset: OneRosterDataset, assignment: 'role' | 'enrollment') {
-	const used = new Set(exportFiles.flatMap((file) => dataset[file].map((row) => row.sourcedId)));
-	for (let ordinal = 1; ; ordinal += 1) {
-		const id = `scenario-${assignment}-${ordinal}` as SourcedId;
-		if (!used.has(id)) return id;
-	}
-}
 
 function studentAtSchool(
 	dataset: OneRosterDataset,

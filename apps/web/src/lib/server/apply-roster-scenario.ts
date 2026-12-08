@@ -8,6 +8,7 @@ import type {
 import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
 import { advanceGrades, graduateStudents } from './apply-grade-progression';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
+import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, validationMessage } from './district-roster';
 import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 
@@ -33,6 +34,9 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 				break;
 			case 'school-transfer':
 				applySchoolTransfer(dataset, operation, input.effectiveDate);
+				break;
+			case 'staff-role-change':
+				applyStaffRoleChange(dataset, operation, input.effectiveDate);
 				break;
 			case 'departure': {
 				const selectedUserIds = selectDistrictDepartures(dataset, operation, input.effectiveDate);

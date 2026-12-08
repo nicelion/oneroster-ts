@@ -7,7 +7,9 @@
 	import GraduationDecisions from '#lib/GraduationDecisions.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
 	import SchoolYearScenarioFields from '#lib/SchoolYearScenarioFields.svelte';
+	import StaffRoleChangeFields from '#lib/StaffRoleChangeFields.svelte';
 	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
+	import TeachingAssignmentChoices from '#lib/TeachingAssignmentChoices.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -70,6 +72,13 @@
 		</div>
 		{#if data.selected.scenario}
 			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
+			{#if data.staffRoleRoster}
+				<TeachingAssignmentChoices
+					operations={data.selected.scenario.operations}
+					roster={data.staffRoleRoster}
+					effectiveDate={data.selected.scenario.effectiveDate}
+				/>
+			{/if}
 		{/if}
 		{#if data.savedChanges.length}
 			<ScenarioChanges changes={data.savedChanges} />
@@ -136,6 +145,14 @@
 					{...data.departureScopes}
 					values={form?.values?.staffDeparture}
 				/>
+				{#if data.staffRoleRoster}
+					<StaffRoleChangeFields
+						roster={data.staffRoleRoster}
+						users={data.users}
+						{effectiveDate}
+						values={form?.values?.staffRoleChange}
+					/>
+				{/if}
 				<GradeProgressionFields
 					operation="advanceGrade"
 					students={data.gradeStudents}
@@ -161,6 +178,13 @@
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
+				{#if data.staffRoleRoster}
+					<TeachingAssignmentChoices
+						operations={form.preview.operations}
+						roster={data.staffRoleRoster}
+						effectiveDate={form.preview.effectiveDate}
+					/>
+				{/if}
 				<GraduationDecisions
 					candidates={form.preview.graduationCandidates}
 					operations={form.preview.operations}
