@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
+	import DepartureSelections from '#lib/DepartureSelections.svelte';
+	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
 	import type { PageProps } from './$types';
 
@@ -59,6 +61,9 @@
 				<button class="secondary-button">Create complete Bulk export</button>
 			</form>
 		</div>
+		{#if data.selected.scenario}
+			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
+		{/if}
 		{#if data.savedChanges.length}
 			<ScenarioChanges changes={data.savedChanges} />
 		{/if}
@@ -101,6 +106,16 @@
 						enabledUser={form?.values?.enabledUser}
 					/>
 				{/if}
+				<DistrictDepartureFields
+					group="student"
+					{...data.departureScopes}
+					values={form?.values?.studentDeparture}
+				/>
+				<DistrictDepartureFields
+					group="staff"
+					{...data.departureScopes}
+					values={form?.values?.staffDeparture}
+				/>
 			</fieldset>
 			<button class="primary-button mt-5">Preview changes</button>
 		</form>
@@ -111,6 +126,7 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
+				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				<ScenarioChanges changes={form.preview.changes} />
 				<form method="POST" action="?/save" class="mt-5">
 					<input type="hidden" name="token" value={form.preview.token} />

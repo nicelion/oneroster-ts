@@ -5,26 +5,33 @@ import type {
 	RosterRecordChange,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
+import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
 import { RosterInputError, validationMessage } from './district-roster';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
 	const dataset = structuredClone(source);
-	for (const operation of input.operations) {
+	const operations = input.operations.map((operation) => {
 		switch (operation.kind) {
 			case 'access':
 				applyAccessChange(dataset, operation);
 				break;
+			case 'departure': {
+				const selectedUserIds = selectDistrictDepartures(dataset, operation, input.effectiveDate);
+				applyDistrictDeparture(dataset, selectedUserIds, input.effectiveDate);
+				return { ...operation, selectedUserIds };
+			}
 		}
-	}
+		return operation;
+	});
 
 	const result = validateOneRosterDataset(dataset, {
 		mode: 'bulk',
 		allowExternalReferences: false
 	});
 	if (!result.valid) throw new RosterInputError(validationMessage(result.errors));
-	return dataset;
+	return { dataset, operations };
 }
 
 function applyAccessChange(dataset: OneRosterDataset, operation: AccessChange) {

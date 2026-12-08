@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
 import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
+import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
 import { RosterInputError } from '#lib/server/district-roster.js';
 import { saveBulkExport } from '#lib/server/roster-exports.js';
@@ -29,6 +30,17 @@ export const load: PageServerLoad = ({ params, url }) => {
 		revisions,
 		latest,
 		selected,
+		departureScopes: {
+			orgs:
+				snapshot?.dataset.orgs.map(({ sourcedId, type, name }) => ({ sourcedId, type, name })) ??
+				[],
+			grades: [
+				...new Set([
+					...(snapshot?.dataset.users.flatMap(({ grades }) => grades) ?? []),
+					...(snapshot?.dataset.courses.flatMap(({ grades }) => grades) ?? [])
+				])
+			].sort()
+		},
 		savedChanges: source && snapshot ? rosterRecordChanges(source.dataset, snapshot.dataset) : [],
 		users:
 			snapshot?.dataset.users.map(({ sourcedId, givenName, familyName, enabledUser }) => ({
@@ -52,7 +64,9 @@ export const actions: Actions = {
 			effectiveDate: read('effectiveDate'),
 			access: fields.get('access') === 'on',
 			userId: read('access.userId'),
-			enabledUser: read('access.enabledUser')
+			enabledUser: read('access.enabledUser'),
+			studentDeparture: readDepartureFields(read, 'student'),
+			staffDeparture: readDepartureFields(read, 'staff')
 		};
 
 		try {
@@ -63,6 +77,12 @@ export const actions: Actions = {
 					throw new RosterInputError('Choose whether to enable or disable access.');
 				}
 				operations.push({ kind: 'access', userId, enabledUser });
+			}
+			if (values.studentDeparture.selected) {
+				operations.push(departureOperation('student', values.studentDeparture));
+			}
+			if (values.staffDeparture.selected) {
+				operations.push(departureOperation('staff', values.staffDeparture));
 			}
 			const preview = previewRosterScenario(
 				params.id,

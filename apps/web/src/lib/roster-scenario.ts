@@ -1,4 +1,5 @@
 import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { DistrictDeparture } from './district-departure.js';
 import type { ExportFile } from './export-selection.js';
 
 export type AccessChange = {
@@ -7,14 +8,19 @@ export type AccessChange = {
 	enabledUser: EnabledUser;
 };
 
-export type RosterOperation = AccessChange;
+export type RosterOperation = AccessChange | DistrictDeparture;
 
 export type RosterScenarioInput = {
 	effectiveDate: string;
 	operations: readonly RosterOperation[];
 };
 
-export type RosterScenario = RosterScenarioInput & {
+type SavedRosterOperation =
+	| Exclude<RosterOperation, DistrictDeparture>
+	| (DistrictDeparture & { selectedUserIds: readonly string[] });
+
+export type RosterScenario = Omit<RosterScenarioInput, 'operations'> & {
+	operations: readonly SavedRosterOperation[];
 	sourceRevision: number;
 	modifiedAt: string;
 };
