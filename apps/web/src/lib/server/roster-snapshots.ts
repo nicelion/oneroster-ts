@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
 import type { FileCounts } from '#lib/export-selection.js';
-import type { RosterOperation, RosterScenario } from '#lib/roster-scenario.js';
+import type { RosterScenario } from '#lib/roster-scenario.js';
 import { withDatabase } from './district-profiles';
 
 type RevisionRow = {
@@ -39,7 +39,7 @@ function revisionInfo(row: RevisionRow): { revision: number; scenario?: RosterSc
 			sourceRevision,
 			effectiveDate,
 			modifiedAt,
-			operations: JSON.parse(operations) as RosterOperation[]
+			operations: JSON.parse(operations) as RosterScenario['operations']
 		}
 	};
 }

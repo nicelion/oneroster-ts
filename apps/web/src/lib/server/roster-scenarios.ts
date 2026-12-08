@@ -71,9 +71,10 @@ export function previewRosterScenario(
 	if (!source) throw new RosterInputError('Generate the baseline roster first.');
 	validateDates(input.effectiveDate, modifiedAt, source.scenario?.effectiveDate);
 
-	const dataset = applyRosterScenario(source.dataset, input);
+	const { dataset, operations } = applyRosterScenario(source.dataset, input);
 	const scenario: RosterScenario = {
 		...input,
+		operations,
 		modifiedAt: new Date(modifiedAt).toISOString(),
 		sourceRevision: source.revision
 	};
@@ -95,7 +96,7 @@ export function saveRosterScenario(districtId: string, token: string): number {
 					'The roster revision changed. Preview the change again before saving.'
 				);
 			}
-			const dataset = applyRosterScenario(source.dataset, claim);
+			const { dataset, operations } = applyRosterScenario(source.dataset, claim);
 			if (digest(dataset) !== claim.resultDigest) {
 				throw new RosterInputError(
 					'The previewed result changed. Preview the change again before saving.'
@@ -117,7 +118,7 @@ export function saveRosterScenario(districtId: string, token: string): number {
 				claim.sourceRevision,
 				claim.effectiveDate,
 				claim.modifiedAt,
-				JSON.stringify(claim.operations)
+				JSON.stringify(operations)
 			);
 			db.exec('COMMIT');
 			return revision;

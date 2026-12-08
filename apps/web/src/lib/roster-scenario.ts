@@ -1,4 +1,5 @@
 import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { DistrictDeparture } from './district-departure.js';
 import type { ExportFile } from './export-selection.js';
 import type { CopyClassSchedule, CreateSchoolYear } from './school-year-scenario.js';
 
@@ -8,14 +9,40 @@ export type AccessChange = {
 	enabledUser: EnabledUser;
 };
 
-export type RosterOperation = AccessChange | CreateSchoolYear | CopyClassSchedule;
+export type ClassEnrollmentChange = {
+	kind: 'class-enrollment-change';
+	userId: string;
+	sourceEnrollmentId: string;
+	destinationClassId: string;
+};
+
+export type SchoolTransfer = {
+	kind: 'school-transfer';
+	userId: string;
+	sourceSchoolId: string;
+	destinationSchoolId: string;
+	destinationClassIds: readonly string[];
+};
+
+export type RosterOperation =
+	| AccessChange
+	| ClassEnrollmentChange
+	| SchoolTransfer
+	| DistrictDeparture
+	| CreateSchoolYear
+	| CopyClassSchedule;
 
 export type RosterScenarioInput = {
 	effectiveDate: string;
 	operations: readonly RosterOperation[];
 };
 
-export type RosterScenario = RosterScenarioInput & {
+type SavedRosterOperation =
+	| Exclude<RosterOperation, DistrictDeparture>
+	| (DistrictDeparture & { selectedUserIds: readonly string[] });
+
+export type RosterScenario = Omit<RosterScenarioInput, 'operations'> & {
+	operations: readonly SavedRosterOperation[];
 	sourceRevision: number;
 	modifiedAt: string;
 };

@@ -5,8 +5,10 @@ import type {
 	RosterRecordChange,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
+import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { RosterInputError, validationMessage } from './district-roster';
+import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
@@ -15,7 +17,7 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 	const calendars = input.operations.filter((operation) => operation.kind === 'create-school-year');
 	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
 	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
-	for (const operation of input.operations) {
+	const operations = input.operations.map((operation) => {
 		switch (operation.kind) {
 			case 'create-school-year':
 				break;
@@ -25,15 +27,27 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 			case 'access':
 				applyAccessChange(dataset, operation);
 				break;
+			case 'class-enrollment-change':
+				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
+				break;
+			case 'school-transfer':
+				applySchoolTransfer(dataset, operation, input.effectiveDate);
+				break;
+			case 'departure': {
+				const selectedUserIds = selectDistrictDepartures(dataset, operation, input.effectiveDate);
+				applyDistrictDeparture(dataset, selectedUserIds, input.effectiveDate);
+				return { ...operation, selectedUserIds };
+			}
 		}
-	}
+		return operation;
+	});
 
 	const result = validateOneRosterDataset(dataset, {
 		mode: 'bulk',
 		allowExternalReferences: false
 	});
 	if (!result.valid) throw new RosterInputError(validationMessage(result.errors));
-	return dataset;
+	return { dataset, operations };
 }
 
 function applyAccessChange(dataset: OneRosterDataset, operation: AccessChange) {

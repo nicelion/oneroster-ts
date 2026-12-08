@@ -1,17 +1,22 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
+	import DepartureSelections from '#lib/DepartureSelections.svelte';
+	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
 	import SchoolYearScenarioFields from '#lib/SchoolYearScenarioFields.svelte';
+	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let access = $state(false);
 	let dirty = $state(false);
+	let effectiveDate = $state('');
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
 		access = form?.values?.access ?? false;
+		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
 	});
 </script>
@@ -60,6 +65,9 @@
 				<button class="secondary-button">Create complete Bulk export</button>
 			</form>
 		</div>
+		{#if data.selected.scenario}
+			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
+		{/if}
 		{#if data.savedChanges.length}
 			<ScenarioChanges changes={data.savedChanges} />
 		{/if}
@@ -81,7 +89,7 @@
 					name="effectiveDate"
 					required
 					min={data.latest.scenario?.effectiveDate}
-					value={form?.values?.effectiveDate ?? data.latest.scenario?.effectiveDate ?? ''}
+					bind:value={effectiveDate}
 				/>
 			</label>
 			<fieldset class="mt-5 rounded-lg border border-slate-200 px-4 pb-4">
@@ -107,6 +115,24 @@
 					values={form?.values?.schoolYear}
 					onedit={() => (dirty = true)}
 				/>
+				{#if data.movementRoster}
+					<StudentMovementFields
+						roster={data.movementRoster}
+						users={data.users}
+						{effectiveDate}
+						values={form?.values?.studentMovements}
+					/>
+				{/if}
+				<DistrictDepartureFields
+					group="student"
+					{...data.departureScopes}
+					values={form?.values?.studentDeparture}
+				/>
+				<DistrictDepartureFields
+					group="staff"
+					{...data.departureScopes}
+					values={form?.values?.staffDeparture}
+				/>
 			</fieldset>
 			<button class="primary-button mt-5">Preview changes</button>
 		</form>
@@ -117,6 +143,7 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
+				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				<ScenarioChanges changes={form.preview.changes} />
 				<form method="POST" action="?/save" class="mt-5">
 					<input type="hidden" name="token" value={form.preview.token} />
