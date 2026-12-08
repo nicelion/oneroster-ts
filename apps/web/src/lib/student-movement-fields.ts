@@ -1,7 +1,10 @@
 import type { ClassEnrollmentChange, RosterOperation, SchoolTransfer } from './roster-scenario.js';
 
 export function readStudentMovementFields(fields: FormData) {
-	const read = (name: string) => String(fields.get(name) ?? '');
+	const read = (name: string) => {
+		const value = fields.get(name);
+		return typeof value === 'string' ? value : '';
+	};
 	return {
 		sectionChange: fields.get('sectionChange') === 'on',
 		sectionStudentId: read('sectionChange.userId'),

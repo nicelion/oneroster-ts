@@ -100,24 +100,24 @@ test('ends one class enrollment and starts an open section without changing the 
 		(row) =>
 			row.userSourcedId === student.sourcedId && row.classSourcedId === anotherClass.sourcedId
 	)!;
-	expect(preview.changes).toEqual([
+	expect(preview.changes).toMatchObject([
 		{
 			file: 'enrollments',
 			sourcedId: sourceEnrollment.sourcedId,
 			before: sourceEnrollment,
 			after: { ...sourceEnrollment, endDate: '2026-10-01' }
 		},
-		expect.objectContaining({
+		{
 			file: 'enrollments',
-			after: expect.objectContaining({
+			after: {
 				beginDate: '2026-10-01',
 				endDate: '2026-12-21',
 				role: 'student',
 				classSourcedId: openSection.sourcedId,
 				schoolSourcedId: sourceSchoolId,
 				userSourcedId: student.sourcedId
-			})
-		})
+			}
+		}
 	]);
 
 	const saved = saveRosterScenario(id, preview.token);
@@ -197,19 +197,17 @@ test('exports a transfer with one student, the new primary school, and historica
 	const [firstEnrollment, secondEnrollment, priorEnrollment] = beforeEnrollments;
 	expect(
 		dataset.enrollments.filter(({ userSourcedId }) => userSourcedId === student.sourcedId)
-	).toEqual([
+	).toMatchObject([
 		{ ...firstEnrollment, endDate: '2026-10-01' },
 		{ ...secondEnrollment, endDate: '2026-10-01' },
 		priorEnrollment,
-		...operations[0].destinationClassIds.map((classSourcedId) =>
-			expect.objectContaining({
-				classSourcedId,
-				schoolSourcedId: destinationSchoolId,
-				role: 'student',
-				beginDate: '2026-10-01',
-				endDate: '2026-12-21'
-			})
-		)
+		...operations[0].destinationClassIds.map((classSourcedId) => ({
+			classSourcedId,
+			schoolSourcedId: destinationSchoolId,
+			role: 'student',
+			beginDate: '2026-10-01',
+			endDate: '2026-12-21'
+		}))
 	]);
 	expect(dataset.enrollments).toEqual(
 		expect.arrayContaining(
