@@ -93,67 +93,82 @@
 		method="POST"
 		action="?/export"
 		use:enhance={submit}
-		class="mt-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+		class="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
 	>
 		<input type="hidden" name="revision" value={data.revision} />
-		<div class="flex flex-wrap items-start justify-between gap-3">
-			<div>
-				<h2 class="text-lg font-semibold">Create bulk export</h2>
-				<p class="mt-1 text-sm text-slate-600">
-					Uses the saved roster. Select the CSV files to include.
-				</p>
-			</div>
-			<div class="flex gap-2">
-				<button type="button" class="secondary-button" onclick={() => (requested = undefined)}>
-					Select all
-				</button>
-				<button type="button" class="secondary-button" onclick={() => (requested = [])}>
-					Clear all
-				</button>
-			</div>
+		<div>
+			<h2 class="text-lg font-semibold">Complete Bulk export</h2>
+			<p class="mt-1 text-sm text-slate-600">
+				Includes the full saved roster, including prior-year records.
+			</p>
 		</div>
-		<ul class="mt-4 divide-y divide-slate-200 border-y border-slate-200">
-			<li class="flex items-center justify-between gap-3 py-3">
-				<span class="font-mono text-sm">manifest.csv</span>
-				<span class="text-sm text-slate-600">Always included</span>
-			</li>
-			{#each exportFiles as file (file)}
-				{@const count = data.counts[file]}
-				{@const dependents = requiredBy[file]}
-				<li>
-					<label class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
-						<span class="inline-flex items-center gap-3">
-							<input
-								type="checkbox"
-								class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
-								name="file"
-								value={file}
-								checked={included.has(file)}
-								disabled={!count || dependents.length > 0 || file === 'roles'}
-								onchange={(event) => toggle(file, event.currentTarget.checked)}
-							/>
-							<span class="font-mono text-sm">{file}.csv</span>
-						</span>
-						<span class="text-right text-sm text-slate-600">
-							{#if !count}No records
-							{:else if dependents.length}Required by {dependents
-									.map((key) => `${key}.csv`)
-									.join(', ')}
-							{:else if file === 'roles'}Included with users.csv
-							{:else}{count.toLocaleString()} rows
-							{/if}
-						</span>
-					</label>
-					{#if selected.includes(file) && (dependents.length > 0 || file === 'roles')}
-						<input type="hidden" name="file" value={file} />
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		<button type="submit" class="primary-button mt-5" disabled={submitting || included.size === 0}>
-			{submitting ? 'Creating ZIP…' : 'Create export'}
-		</button>
+		<button class="primary-button" disabled={submitting}>Create complete Bulk export</button>
 	</form>
+	<details class="mt-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<summary class="cursor-pointer font-semibold">Custom file-selection test</summary>
+		<form method="POST" action="?/custom" use:enhance={submit} class="mt-4">
+			<input type="hidden" name="revision" value={data.revision} />
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<p class="max-w-prose text-sm text-slate-600">
+					Test a package with selected CSV files and their required dependencies. Unselected files
+					may be absent.
+				</p>
+				<div class="flex gap-2">
+					<button type="button" class="secondary-button" onclick={() => (requested = undefined)}>
+						Select all
+					</button>
+					<button type="button" class="secondary-button" onclick={() => (requested = [])}>
+						Clear all
+					</button>
+				</div>
+			</div>
+			<ul class="mt-4 divide-y divide-slate-200 border-y border-slate-200">
+				<li class="flex items-center justify-between gap-3 py-3">
+					<span class="font-mono text-sm">manifest.csv</span>
+					<span class="text-sm text-slate-600">Always included</span>
+				</li>
+				{#each exportFiles as file (file)}
+					{@const count = data.counts[file]}
+					{@const dependents = requiredBy[file]}
+					<li>
+						<label class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+							<span class="inline-flex items-center gap-3">
+								<input
+									type="checkbox"
+									class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+									name="file"
+									value={file}
+									checked={included.has(file)}
+									disabled={!count || dependents.length > 0 || file === 'roles'}
+									onchange={(event) => toggle(file, event.currentTarget.checked)}
+								/>
+								<span class="font-mono text-sm">{file}.csv</span>
+							</span>
+							<span class="text-right text-sm text-slate-600">
+								{#if !count}No records
+								{:else if dependents.length}Required by {dependents
+										.map((key) => `${key}.csv`)
+										.join(', ')}
+								{:else if file === 'roles'}Included with users.csv
+								{:else}{count.toLocaleString()} rows
+								{/if}
+							</span>
+						</label>
+						{#if selected.includes(file) && (dependents.length > 0 || file === 'roles')}
+							<input type="hidden" name="file" value={file} />
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			<button
+				type="submit"
+				class="primary-button mt-5"
+				disabled={submitting || included.size === 0}
+			>
+				{submitting ? 'Creating ZIP…' : 'Create custom export'}
+			</button>
+		</form>
+	</details>
 {:else}
 	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
 		<h2 class="text-lg font-semibold">Generate the baseline roster</h2>

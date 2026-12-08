@@ -89,13 +89,16 @@ test('downloads a two-school baseline and previews, saves, and exports exact stu
 	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
-	await expect(page.getByText('Always included')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Create complete Bulk export' })).toBeVisible();
 
+	await page.getByText('Custom file-selection test', { exact: true }).click();
 	await page.getByRole('button', { name: 'Clear all' }).click();
 	await page.getByRole('checkbox', { name: /enrollments.csv/ }).check();
 	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeChecked();
 	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeDisabled();
-	await page.getByRole('button', { name: 'Create export' }).click();
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
 	const files = page.getByRole('navigation', { name: 'Export files' });
 	await expect(files.getByRole('link')).toHaveCount(8);
 	await expect(page.getByRole('cell', { name: 'file.userResources' })).toBeVisible();
@@ -145,9 +148,10 @@ test('downloads a two-school baseline and previews, saves, and exports exact stu
 	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 
+	await page.getByText('Custom file-selection test', { exact: true }).click();
 	await page.getByRole('button', { name: 'Clear all' }).click();
 	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
-	await page.getByRole('button', { name: 'Create export' }).click();
+	await page.getByRole('button', { name: 'Create custom export' }).click();
 	await expect(files.getByRole('link')).toHaveCount(2);
 	await expect(page.getByRole('row', { name: 'file.users absent' })).toBeVisible();
 	await files.getByRole('link', { name: /^orgs.csv/ }).click();
