@@ -44,6 +44,10 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS bulk_omission_tests (
+				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
+				details TEXT NOT NULL CHECK (json_valid(details))
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS export_files (
 				export_id TEXT NOT NULL REFERENCES roster_exports(id),
 				position INTEGER NOT NULL,

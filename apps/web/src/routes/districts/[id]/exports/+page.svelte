@@ -62,13 +62,40 @@
 	</p>
 {/if}
 
-{#if data.counts}
+{#if data.counts && data.revision !== undefined}
+	<div class="mt-7 flex flex-wrap items-end justify-between gap-4">
+		{#if data.revisions.length > 1}
+			<form method="GET" class="flex flex-wrap items-end gap-2">
+				<label class="text-sm font-medium">
+					Source revision
+					<select class="form-input" name="revision">
+						{#each data.revisions as item (item.revision)}
+							<option value={item.revision} selected={item.revision === data.revision}>
+								Revision {item.revision}
+								({item.scenario?.effectiveDate ?? 'baseline'})
+							</option>
+						{/each}
+					</select>
+				</label>
+				<button class="secondary-button">Open revision</button>
+			</form>
+		{:else}
+			<p class="text-sm text-slate-600">Roster revision {data.revision} (baseline)</p>
+		{/if}
+		<a
+			class="secondary-button"
+			href={resolve(`/districts/[id]/exports/omission?revision=${data.revision}`, { id: data.id })}
+		>
+			Bulk omission test
+		</a>
+	</div>
 	<form
 		method="POST"
 		action="?/export"
 		use:enhance={submit}
-		class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+		class="mt-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
 	>
+		<input type="hidden" name="revision" value={data.revision} />
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 class="text-lg font-semibold">Create bulk export</h2>

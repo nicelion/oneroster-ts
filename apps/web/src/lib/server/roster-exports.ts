@@ -10,8 +10,10 @@ import {
 	type ExportFile,
 	type FileCounts
 } from '#lib/export-selection.js';
+import { omissionUser, omitUser, type BulkOmission } from './bulk-omission';
 import { withDatabase } from './district-profiles';
 import { RosterInputError, validationMessage } from './district-roster';
+import { getRosterSnapshot } from './roster-snapshots';
 
 export function saveBaseline(districtId: string, dataset: OneRosterDataset) {
 	const counts = Object.fromEntries(exportFiles.map((file) => [file, dataset[file].length]));
@@ -45,14 +47,7 @@ export function listExports(districtId: string) {
 }
 
 function getExportSource(districtId: string, revision?: number) {
-	const source = withDatabase((db) =>
-		db
-			.prepare(
-				`SELECT revision, dataset FROM roster_snapshots
-		 WHERE district_id = ? AND (? IS NULL OR revision = ?) ORDER BY revision DESC LIMIT 1`
-			)
-			.get(districtId, revision ?? null, revision ?? null)
-	);
+	const source = getRosterSnapshot(districtId, revision);
 	if (!source) {
 		throw new RosterInputError(
 			revision === undefined
@@ -60,10 +55,7 @@ function getExportSource(districtId: string, revision?: number) {
 				: `Roster revision ${revision} not found.`
 		);
 	}
-	return {
-		revision: Number(source.revision),
-		dataset: JSON.parse(String(source.dataset)) as OneRosterDataset
-	};
+	return source;
 }
 
 export function saveBulkExport(districtId: string, requested?: ExportFile[], revision?: number) {
@@ -81,7 +73,61 @@ export function saveBulkExport(districtId: string, requested?: ExportFile[], rev
 			if (!included.has(file)) dataset[file] = [];
 		}
 	}
+	return saveExportArchive(districtId, source.revision, dataset);
+}
 
+function publishedUserIds(districtId: string) {
+	return withDatabase((db) => {
+		const rows = db
+			.prepare(
+				`SELECT DISTINCT json_extract(row.cells, '$[' || header.key || ']') AS sourcedId
+			 FROM roster_exports AS archive
+			 JOIN export_files AS file ON file.export_id = archive.id AND file.name = 'users.csv'
+			 JOIN json_each(file.headers) AS header ON header.value = 'sourcedId'
+			 JOIN export_rows AS row ON row.export_id = archive.id AND row.file = file.name
+			 LEFT JOIN bulk_omission_tests AS omission ON omission.export_id = archive.id
+			 WHERE archive.district_id = ? AND omission.export_id IS NULL`
+			)
+			.all(districtId);
+		return new Set(rows.map(({ sourcedId }) => String(sourcedId)));
+	});
+}
+
+export function getBulkOmissionUsers(districtId: string, revision: number) {
+	const { dataset } = getExportSource(districtId, revision);
+	const published = publishedUserIds(districtId);
+	return dataset.users
+		.filter(({ sourcedId }) => published.has(sourcedId))
+		.map(omissionUser)
+		.sort(
+			(left, right) =>
+				left.name.localeCompare(right.name) || left.sourcedId.localeCompare(right.sourcedId)
+		);
+}
+
+function buildBulkOmission(districtId: string, revision: number, userId: string) {
+	const source = getExportSource(districtId, revision);
+	if (!publishedUserIds(districtId).has(userId)) {
+		throw new RosterInputError('Choose a user included in a saved ordinary Bulk export.');
+	}
+	return omitUser(source.dataset, userId);
+}
+
+export function previewBulkOmission(districtId: string, revision: number, userId: string) {
+	return buildBulkOmission(districtId, revision, userId).details;
+}
+
+export function saveBulkOmission(districtId: string, revision: number, userId: string) {
+	const { dataset, details } = buildBulkOmission(districtId, revision, userId);
+	return saveExportArchive(districtId, revision, dataset, details);
+}
+
+function saveExportArchive(
+	districtId: string,
+	revision: number,
+	dataset: OneRosterDataset,
+	omission?: BulkOmission
+) {
 	const district = dataset.orgs.find((org) => org.type === 'district');
 	const districtSlug =
 		(district?.name ?? '')
@@ -98,14 +144,21 @@ export function saveBulkExport(districtId: string, requested?: ExportFile[], rev
 
 	const id = randomUUID();
 	const createdAt = new Date().toISOString();
-	const filename = `${districtSlug}-bulk-${id.slice(0, 8)}.zip`;
+	const kind = omission ? 'bulk-omission' : 'bulk';
+	const filename = `${districtSlug}-${kind}-${id.slice(0, 8)}.zip`;
 	withDatabase((db) => {
 		db.exec('BEGIN');
 		try {
 			db.prepare(
 				`INSERT INTO roster_exports (id, district_id, source_revision, created_at, filename, zip)
 				 VALUES (?, ?, ?, ?, ?, ?)`
-			).run(id, districtId, source.revision, createdAt, filename, zip);
+			).run(id, districtId, revision, createdAt, filename, zip);
+			if (omission) {
+				db.prepare('INSERT INTO bulk_omission_tests (export_id, details) VALUES (?, ?)').run(
+					id,
+					JSON.stringify(omission)
+				);
+			}
 			const insertFile = db.prepare(
 				`INSERT INTO export_files (export_id, position, name, headers, row_count) VALUES (?, ?, ?, ?, ?)`
 			);
@@ -142,13 +195,16 @@ export function readExportPreview(
 	search: string
 ) {
 	return withDatabase((db) => {
-		const archive = db
+		const record = db
 			.prepare(
-				`SELECT filename, created_at AS createdAt, source_revision AS revision
-			 FROM roster_exports WHERE id = ? AND district_id = ?`
+				`SELECT filename, created_at AS createdAt, source_revision AS revision, details
+			 FROM roster_exports LEFT JOIN bulk_omission_tests ON export_id = id
+			 WHERE id = ? AND district_id = ?`
 			)
-			.get(id, districtId) as { filename: string; createdAt: string; revision: number } | undefined;
-		if (!archive) return;
+			.get(id, districtId) as
+			{ filename: string; createdAt: string; revision: number; details: string | null } | undefined;
+		if (!record) return;
+		const { details, ...archive } = record;
 		const files = db
 			.prepare(
 				`SELECT name, headers, row_count AS rowCount
@@ -182,7 +238,10 @@ export function readExportPreview(
 					)
 					.all(id, file.name, offset, pageSize);
 		return {
-			archive,
+			archive: {
+				...archive,
+				omission: details ? (JSON.parse(details) as BulkOmission) : undefined
+			},
 			files: files.map(({ name, rowCount }) => ({ name, rowCount })),
 			file: file.name,
 			headers: JSON.parse(file.headers) as string[],
