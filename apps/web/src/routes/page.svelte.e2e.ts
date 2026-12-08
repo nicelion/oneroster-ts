@@ -66,3 +66,95 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('Students', { exact: true })).toHaveValue('235');
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
+
+test('previews and downloads multiple bulk exports from a saved two-school baseline', async ({
+	page,
+	request
+}) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Maple Ridge Schools');
+	await page.getByLabel('District abbreviation').fill('maple');
+	await page.getByLabel('School name').fill('Maple Elementary');
+	await page.getByLabel('School abbreviation').fill('elementary');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	await page.getByLabel('School name').nth(1).fill('Maple Middle');
+	await page.getByLabel('School abbreviation').nth(1).fill('middle');
+	await page.getByLabel('School sourcedId override').nth(1).fill('maple-middle');
+	await page.getByLabel('Term name').fill('Autumn 2026');
+	await page.getByLabel('Term start').fill('2026-09-01');
+	await page.getByText('Advanced settings', { exact: true }).click();
+	await page.getByLabel('Student email template').fill(studentTemplate);
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await expect(page.getByText('Always included')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /enrollments.csv/ }).check();
+	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeChecked();
+	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeDisabled();
+	await page.getByRole('button', { name: 'Create export' }).click();
+	const files = page.getByRole('navigation', { name: 'Export files' });
+	await expect(files.getByRole('link')).toHaveCount(8);
+	await expect(page.getByRole('cell', { name: 'file.userResources' })).toBeVisible();
+
+	const firstUrl = page.url();
+	const download = page.getByRole('link', { name: 'Download ZIP' });
+	const downloadUrl = (await download.getAttribute('href'))!;
+	const originalZip = await request.get(downloadUrl);
+	expect(originalZip.headers()['content-type']).toBe('application/zip');
+	const originalBytes = await originalZip.body();
+	const { parseOneRoster12BulkZip } = await import('@nicelion/oneroster-ts');
+	const parsed = parseOneRoster12BulkZip(originalBytes);
+	expect(parsed.valid).toBe(true);
+	if (!parsed.valid) return;
+	expect(parsed.dataset.orgs.map((org) => org.name)).toEqual([
+		'Maple Ridge Schools',
+		'Maple Elementary',
+		'Maple Middle'
+	]);
+	expect(parsed.dataset.academicSessions[1]).toMatchObject({
+		title: 'Autumn 2026',
+		startDate: '2026-09-01'
+	});
+	expect(
+		parsed.dataset.users.find(
+			(user) => user.role === 'student' && user.orgSourcedIds[0] === 'maple-middle'
+		)?.email
+	).toMatch(/@middle\.maple\.example\.test$/);
+
+	await files.getByRole('link', { name: /^users.csv/ }).click();
+	await expect(page.getByRole('table').getByRole('row')).toHaveCount(101);
+	await expect(page.getByRole('columnheader', { name: 'primaryOrgSourcedId' })).toBeVisible();
+	await page.getByRole('link', { name: 'Next' }).click();
+	await expect(page.getByText(/Rows 101–200 of/)).toBeVisible();
+	await expect(
+		page.getByRole('table').getByRole('row').nth(1).getByRole('cell').first()
+	).toHaveText(parsed.dataset.users[100].sourcedId);
+	await page.getByRole('searchbox', { name: 'Search rows' }).fill('maple-middle');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(page.getByText(/Rows 1–100 of 312/)).toBeVisible();
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByLabel('School name').first().fill('Renamed Elementary');
+	await page.getByLabel('Students', { exact: true }).first().fill('1');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
+	await page.getByRole('button', { name: 'Create export' }).click();
+	await expect(files.getByRole('link')).toHaveCount(2);
+	await expect(page.getByRole('row', { name: 'file.users absent' })).toBeVisible();
+	await files.getByRole('link', { name: /^orgs.csv/ }).click();
+	await expect(page.getByRole('cell', { name: 'Maple Elementary' })).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'Renamed Elementary' })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await expect(page.getByRole('heading', { name: 'Export history' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Download ZIP' })).toHaveCount(2);
+	await page.goto(firstUrl);
+	expect(await (await request.get(downloadUrl)).body()).toEqual(originalBytes);
+});

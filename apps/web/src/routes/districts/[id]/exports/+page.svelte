@@ -1,0 +1,177 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { exportFiles, resolveExportFiles, type ExportFile } from '#lib/export-selection.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	let requested = $state<ExportFile[] | undefined>(undefined);
+	let submitting = $state(false);
+	let available = $derived(exportFiles.filter((file) => (data.counts?.[file] ?? 0) > 0));
+	let selected = $derived(requested ?? available);
+	let included = $derived(resolveExportFiles(selected));
+	let requiredBy = $derived(
+		Object.fromEntries(
+			exportFiles.map((file) => [
+				file,
+				selected.filter(
+					(other) =>
+						other !== file && !isUserRolePair(file, other) && resolveExportFiles([other]).has(file)
+				)
+			])
+		) as Record<ExportFile, ExportFile[]>
+	);
+
+	function isUserRolePair(a: ExportFile, b: ExportFile) {
+		return (a === 'users' && b === 'roles') || (a === 'roles' && b === 'users');
+	}
+
+	function toggle(file: ExportFile, checked: boolean) {
+		const pair = exportFiles.filter((other) => other === file || isUserRolePair(file, other));
+		requested = checked
+			? [...new Set([...selected, ...pair])]
+			: selected.filter((other) => !pair.includes(other));
+	}
+
+	function submit() {
+		submitting = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			try {
+				await update();
+			} finally {
+				submitting = false;
+			}
+		};
+	}
+</script>
+
+<svelte:head><title>Roster exports | OneRoster</title></svelte:head>
+
+<a
+	class="text-sm font-semibold text-teal-800 hover:underline"
+	href={resolve('/districts/[id]', { id: data.id })}
+>
+	← District settings
+</a>
+<h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Roster exports</h1>
+<p class="mt-2 text-slate-600">{data.districtName}</p>
+
+{#if form?.error}
+	<p role="alert" class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+		{form.error}
+	</p>
+{/if}
+
+{#if data.counts}
+	<form
+		method="POST"
+		action="?/export"
+		use:enhance={submit}
+		class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 class="text-lg font-semibold">Create bulk export</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Uses the saved roster. Select the CSV files to include.
+				</p>
+			</div>
+			<div class="flex gap-2">
+				<button type="button" class="secondary-button" onclick={() => (requested = undefined)}>
+					Select all
+				</button>
+				<button type="button" class="secondary-button" onclick={() => (requested = [])}>
+					Clear all
+				</button>
+			</div>
+		</div>
+		<ul class="mt-4 divide-y divide-slate-200 border-y border-slate-200">
+			<li class="flex items-center justify-between gap-3 py-3">
+				<span class="font-mono text-sm">manifest.csv</span>
+				<span class="text-sm text-slate-600">Always included</span>
+			</li>
+			{#each exportFiles as file (file)}
+				{@const count = data.counts[file]}
+				{@const dependents = requiredBy[file]}
+				<li>
+					<label class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+						<span class="inline-flex items-center gap-3">
+							<input
+								type="checkbox"
+								class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+								name="file"
+								value={file}
+								checked={included.has(file)}
+								disabled={!count || dependents.length > 0 || file === 'roles'}
+								onchange={(event) => toggle(file, event.currentTarget.checked)}
+							/>
+							<span class="font-mono text-sm">{file}.csv</span>
+						</span>
+						<span class="text-right text-sm text-slate-600">
+							{#if !count}No records
+							{:else if dependents.length}Required by {dependents
+									.map((key) => `${key}.csv`)
+									.join(', ')}
+							{:else if file === 'roles'}Included with users.csv
+							{:else}{count.toLocaleString()} rows
+							{/if}
+						</span>
+					</label>
+					{#if selected.includes(file) && (dependents.length > 0 || file === 'roles')}
+						<input type="hidden" name="file" value={file} />
+					{/if}
+				</li>
+			{/each}
+		</ul>
+		<button type="submit" class="primary-button mt-5" disabled={submitting || included.size === 0}>
+			{submitting ? 'Creating ZIP…' : 'Create export'}
+		</button>
+	</form>
+{:else}
+	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<h2 class="text-lg font-semibold">Generate the baseline roster</h2>
+		<p class="mt-1 max-w-prose text-sm text-slate-600">
+			Generate and save the roster from the current district settings. Future exports will use these
+			same records.
+		</p>
+		<form class="mt-5" method="POST" action="?/generate" use:enhance={submit}>
+			<button class="primary-button" disabled={submitting}>
+				{submitting ? 'Generating…' : 'Generate baseline'}
+			</button>
+		</form>
+	</section>
+{/if}
+
+{#if data.exports.length}
+	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<h2 class="text-lg font-semibold">Export history</h2>
+		<ul class="mt-3 divide-y divide-slate-200">
+			{#each data.exports as item (item.id)}
+				{@const params = { id: data.id, exportId: item.id }}
+				<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+					<div class="min-w-0">
+						<a
+							class="font-semibold break-all text-teal-800 hover:underline"
+							href={resolve('/districts/[id]/exports/[exportId]', params)}
+						>
+							{item.filename}
+						</a>
+						<p class="mt-1 text-sm text-slate-600">
+							<time datetime={item.createdAt}>
+								{item.createdAt.slice(0, 19).replace('T', ' ')} UTC
+							</time>
+							<span aria-hidden="true"> · </span> Roster revision {item.revision}
+						</p>
+					</div>
+					<a
+						class="secondary-button"
+						href={resolve('/districts/[id]/exports/[exportId]/download', params)}
+						download
+					>
+						Download ZIP
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}

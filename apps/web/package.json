@@ -23,7 +23,8 @@
 		"test:unit": "vitest --project server"
 	},
 	"dependencies": {
-		"@nicelion/oneroster-ts": "workspace:^"
+		"@nicelion/oneroster-ts": "workspace:^",
+		"@tanstack/svelte-table": "^9"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

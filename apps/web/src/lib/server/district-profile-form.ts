@@ -1,9 +1,11 @@
 import {
+	calendarKeys,
 	countKeys,
 	emailRoleKeys,
 	mapRosterCounts,
 	prefixKeys,
 	type DistrictProfile,
+	type AcademicCalendar,
 	type SchoolProfile
 } from '#lib/district-profile.js';
 
@@ -32,6 +34,9 @@ export function readDistrictProfileForm(formData: FormData) {
 		abbreviation: read('abbreviation'),
 		seed: read('seed'),
 		sourcedId: read('sourcedId'),
+		calendar: Object.fromEntries(
+			calendarKeys.map((key) => [key, read(`calendar.${key}`)])
+		) as AcademicCalendar,
 		schools: schoolIndexes.map((index) => ({
 			name: read(`school.${index}.name`),
 			abbreviation: read(`school.${index}.abbreviation`),
@@ -44,6 +49,21 @@ export function readDistrictProfileForm(formData: FormData) {
 
 	if (!values.name) return { values, error: 'Enter a district name.' };
 	if (!isInteger(values.seed)) return { values, error: 'Enter a whole number for the seed.' };
+	const { title, startDate, endDate, termTitle, termStartDate, termEndDate } = values.calendar;
+	if (!title || !termTitle || ![startDate, endDate, termStartDate, termEndDate].every(isDate)) {
+		return { values, error: 'Enter a name and valid dates for the school year and term.' };
+	}
+	if (
+		startDate >= endDate ||
+		termStartDate >= termEndDate ||
+		termStartDate < startDate ||
+		termEndDate > endDate
+	) {
+		return {
+			values,
+			error: 'Dates must run from start to end, with the term inside the school year.'
+		};
+	}
 
 	const schools: SchoolProfile[] = [];
 	const names = new Set<string>();
@@ -71,6 +91,12 @@ export function readDistrictProfileForm(formData: FormData) {
 
 function isInteger(value: string): boolean {
 	return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function isDate(value: string): boolean {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const date = new Date(value);
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function readOptional<Key extends string>(

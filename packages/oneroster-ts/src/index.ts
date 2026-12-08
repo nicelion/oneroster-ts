@@ -7,3 +7,4 @@ export * from "./validation.js";
 export * from "./generator.js";
 export * from "./parser.js";
 export * from "./writer.js";
+export * from "./bulk-rostering.js";

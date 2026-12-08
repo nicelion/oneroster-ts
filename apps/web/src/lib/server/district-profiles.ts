@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { DistrictProfile } from '#lib/district-profile.js';
+import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 
-function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
+export function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
 	const filename = resolve(process.env.ONEROSTER_WEB_DB || '.data/districts.sqlite');
 	mkdirSync(dirname(filename), { recursive: true });
 	const database = new DatabaseSync(filename);
@@ -16,6 +16,39 @@ function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Re
 				name TEXT NOT NULL,
 				settings TEXT NOT NULL CHECK (json_valid(settings))
 			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_snapshots (
+				district_id TEXT NOT NULL REFERENCES district_profiles(id),
+				revision INTEGER NOT NULL,
+				dataset TEXT NOT NULL CHECK (json_valid(dataset)),
+				file_counts TEXT NOT NULL CHECK (json_valid(file_counts)),
+				PRIMARY KEY (district_id, revision)
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_exports (
+				id TEXT PRIMARY KEY NOT NULL,
+				district_id TEXT NOT NULL,
+				source_revision INTEGER NOT NULL,
+				created_at TEXT NOT NULL,
+				filename TEXT NOT NULL,
+				zip BLOB NOT NULL,
+				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
+			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS export_files (
+				export_id TEXT NOT NULL REFERENCES roster_exports(id),
+				position INTEGER NOT NULL,
+				name TEXT NOT NULL,
+				headers TEXT NOT NULL CHECK (json_valid(headers)),
+				row_count INTEGER NOT NULL,
+				PRIMARY KEY (export_id, name)
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS export_rows (
+				export_id TEXT NOT NULL,
+				file TEXT NOT NULL,
+				row_number INTEGER NOT NULL,
+				cells TEXT NOT NULL CHECK (json_valid(cells)),
+				PRIMARY KEY (export_id, file, row_number),
+				FOREIGN KEY (export_id, file) REFERENCES export_files(export_id, name)
+			) STRICT, WITHOUT ROWID;
 		`);
 		return operation(database);
 	} finally {
@@ -45,7 +78,7 @@ export function getDistrictProfile(id: string): DistrictProfile | undefined {
 			.get(id);
 		if (!row) return undefined;
 		const settings = JSON.parse(String(row.settings)) as Omit<DistrictProfile, 'name'>;
-		return { ...settings, name: String(row.name) };
+		return { ...settings, calendar: settings.calendar ?? defaultCalendar, name: String(row.name) };
 	});
 }
 

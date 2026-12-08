@@ -17,6 +17,12 @@ The **Email templates** section lists the variables you can use and previews eac
 
 The app creates a SQLite database at `apps/web/.data/districts.sqlite` on first use. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
 
+## Roster exports
+
+Set the school year and term under **Academic calendar**, then save the district. Open **Roster exports** and select **Generate baseline** to save the district's roster records. Later edits to district settings leave that baseline intact.
+
+Choose the files for a bulk export. The picker includes required files automatically, and the ZIP manifest reflects what ships. Open any included CSV to search or page through its rows. **Export history** keeps each ZIP available for preview and repeat download.
+
 `pnpm check` runs the app's typecheck, server tests, and build alongside the library and CLI checks. The web server tests include a smoke test that generates, validates, packages, and parses a synthetic roster through the workspace dependency.
 
 ## Browser tests

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import DistrictProfileForm from '#lib/DistrictProfileForm.svelte';
 	import type { PageProps } from './$types';
 
@@ -17,7 +18,14 @@
 >
 	<span aria-hidden="true">←</span> All districts
 </a>
-<h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
+<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+	<h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
+	{#if !data.isNew}
+		<a class="primary-button" href={resolve('/districts/[id]/exports', { id: page.params.id! })}>
+			Roster exports
+		</a>
+	{/if}
+</div>
 
 {#key form ?? data}
 	<DistrictProfileForm initial={form?.values ?? data.values} error={form?.error} />

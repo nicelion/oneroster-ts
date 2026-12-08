@@ -5,6 +5,8 @@
 	import EmailTemplates from './EmailTemplates.svelte';
 	import {
 		blankSchool,
+		calendarFields,
+		calendarKeys,
 		countKeys,
 		prefixKeys,
 		rosterCounts,
@@ -20,6 +22,7 @@
 
 <form
 	method="POST"
+	action="?/save"
 	class="mt-7 space-y-5"
 	use:enhance={() => {
 		saving = true;
@@ -61,6 +64,30 @@
 				District abbreviation <span class="font-normal text-slate-600">(optional)</span>
 				<input class="form-input" name="abbreviation" bind:value={districtAbbreviation} />
 			</label>
+		</div>
+	</section>
+
+	<section
+		aria-labelledby="district-calendar"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<h2 id="district-calendar" class="text-lg font-semibold tracking-tight">Academic calendar</h2>
+		<p class="mt-1 text-sm text-slate-600">
+			End dates are the first day outside the school year or term.
+		</p>
+		<div class="mt-4 grid gap-3 sm:grid-cols-3">
+			{#each calendarKeys as key (key)}
+				<label class="block text-sm font-medium">
+					{calendarFields[key].label}
+					<input
+						class="form-input"
+						name="calendar.{key}"
+						type={calendarFields[key].type}
+						value={initial.calendar[key]}
+						required
+					/>
+				</label>
+			{/each}
 		</div>
 	</section>
 

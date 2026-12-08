@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { blankSchool } from '#lib/district-profile.js';
+import { blankSchool, defaultCalendar } from '#lib/district-profile.js';
 import { readDistrictProfileForm, toFormValues } from '#lib/server/district-profile-form.js';
 import {
 	createDistrictProfile,
@@ -18,6 +18,7 @@ export const load: PageServerLoad = ({ params }) => {
 				seed: '42',
 				sourcedId: '',
 				schools: [blankSchool()],
+				calendar: defaultCalendar,
 				idPrefixes: {},
 				emailTemplates: {}
 			}
@@ -30,7 +31,7 @@ export const load: PageServerLoad = ({ params }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ params, request }) => {
+	save: async ({ params, request }) => {
 		const result = readDistrictProfileForm(await request.formData());
 		if (!result.profile) return fail(400, { values: result.values, error: result.error });
 
