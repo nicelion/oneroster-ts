@@ -11,7 +11,9 @@ Turbo builds the library first, then starts the app at `http://127.0.0.1:5173` b
 
 ## District profiles
 
-Select **New district** to name a district and add schools. Each school has its own roster sizes and optional `sourcedId` override. **Advanced settings** holds the generation seed, the district's `sourcedId` override, ID prefixes, and email templates. Save the district to return to the home list, then select it there to edit its profile.
+Select **New district** to name a district and add schools. The district and each school can have an abbreviation. Each school also has its own roster sizes and optional `sourcedId` override. **Advanced settings** holds the generation seed, the district's `sourcedId` override, ID prefixes, and email templates. Save the district to return to the home list, then select it there to edit its profile.
+
+The **Email templates** section lists the variables you can use and previews each template with sample names and the selected school's abbreviation. For example, `{firstName}.{lastName}@{schoolAbbreviation}.{districtAbbreviation}.example.test` previews as `alex.rivera@middle.pv.example.test` when the school abbreviation is `middle` and the district abbreviation is `pv`.
 
 The app creates a SQLite database at `apps/web/.data/districts.sqlite` on first use. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
 

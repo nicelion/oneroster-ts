@@ -2,11 +2,10 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
+	import EmailTemplates from './EmailTemplates.svelte';
 	import {
 		blankSchool,
 		countKeys,
-		emailRoleKeys,
-		emailRoles,
 		prefixKeys,
 		rosterCounts,
 		sourcedIdPrefixes,
@@ -14,9 +13,9 @@
 	} from './district-profile';
 
 	let { initial, error }: { initial: DistrictProfile<string>; error?: string } = $props();
+	let districtAbbreviation = $state(untrack(() => initial.abbreviation ?? ''));
 	let schools = $state(untrack(() => initial.schools.map((school) => ({ ...school }))));
 	let saving = $state(false);
-	const emailPlaceholder = '{firstName}.{lastName}@example.test';
 </script>
 
 <form
@@ -47,16 +46,22 @@
 		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
 	>
 		<h2 id="district-details" class="text-lg font-semibold tracking-tight">District details</h2>
-		<label class="mt-4 block max-w-lg text-sm font-medium">
-			District name
-			<input
-				class="form-input"
-				name="name"
-				value={initial.name}
-				placeholder="Pine Valley School District"
-				required
-			/>
-		</label>
+		<div class="mt-4 grid max-w-2xl gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+			<label class="block text-sm font-medium">
+				District name
+				<input
+					class="form-input"
+					name="name"
+					value={initial.name}
+					placeholder="Pine Valley School District"
+					required
+				/>
+			</label>
+			<label class="block text-sm font-medium">
+				District abbreviation <span class="font-normal text-slate-600">(optional)</span>
+				<input class="form-input" name="abbreviation" bind:value={districtAbbreviation} />
+			</label>
+		</div>
 	</section>
 
 	<section
@@ -77,7 +82,9 @@
 			<fieldset class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
 				<legend class="px-1 text-sm font-semibold">School {index + 1}</legend>
 				<input type="hidden" name="school" value={index} />
-				<div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+				<div
+					class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]"
+				>
 					<label class="block text-sm font-medium">
 						School name
 						<input
@@ -85,6 +92,14 @@
 							name="school.{index}.name"
 							bind:value={school.name}
 							required
+						/>
+					</label>
+					<label class="block text-sm font-medium">
+						School abbreviation <span class="font-normal text-slate-600">(optional)</span>
+						<input
+							class="form-input"
+							name="school.{index}.abbreviation"
+							bind:value={school.abbreviation}
 						/>
 					</label>
 					<label class="block text-sm font-medium">
@@ -163,26 +178,7 @@
 				</div>
 			</fieldset>
 
-			<fieldset class="border-t border-slate-200 pt-1">
-				<legend class="pr-3 font-semibold">Email templates</legend>
-				<p class="mt-1 text-sm text-slate-600">
-					Save the address patterns you want to use for synthetic users.
-				</p>
-				<div class="mt-3 grid gap-3 sm:grid-cols-2">
-					{#each emailRoleKeys as role (role)}
-						<label class="block text-sm font-medium">
-							{emailRoles[role]} email template
-							<input
-								class="form-input"
-								name="email.{role}"
-								value={initial.emailTemplates[role] ?? ''}
-								placeholder={emailPlaceholder}
-								spellcheck="false"
-							/>
-						</label>
-					{/each}
-				</div>
-			</fieldset>
+			<EmailTemplates initial={initial.emailTemplates} {districtAbbreviation} {schools} />
 		</div>
 	</details>
 

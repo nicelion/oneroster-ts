@@ -39,12 +39,14 @@ export const emailRoleKeys = Object.keys(emailRoles) as EmailRole[];
 
 export type SchoolProfile<Value extends number | string = number> = {
 	name: string;
+	abbreviation?: string;
 	sourcedId: string;
 	counts: Record<CountKey, Value>;
 };
 
 export type DistrictProfile<Value extends number | string = number> = {
 	name: string;
+	abbreviation?: string;
 	seed: Value;
 	sourcedId: string;
 	schools: SchoolProfile<Value>[];

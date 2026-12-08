@@ -29,10 +29,12 @@ export function readDistrictProfileForm(formData: FormData) {
 	];
 	const values: DistrictProfile<string> = {
 		name: read('name'),
+		abbreviation: read('abbreviation'),
 		seed: read('seed'),
 		sourcedId: read('sourcedId'),
 		schools: schoolIndexes.map((index) => ({
 			name: read(`school.${index}.name`),
+			abbreviation: read(`school.${index}.abbreviation`),
 			sourcedId: read(`school.${index}.sourcedId`),
 			counts: mapRosterCounts((key) => read(`school.${index}.${key}`))
 		})),
