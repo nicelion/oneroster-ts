@@ -1,4 +1,4 @@
-import { isStaffDepartureRole } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import {
 	arrivalFieldPrefixes,
 	type ArrivalFields,
@@ -28,6 +28,6 @@ export function arrivalOperation(
 ): RosterArrival {
 	const operation = { kind: 'arrival', schoolId, count: Number(count), classIds } as const;
 	if (group === 'student') return { ...operation, group, grade: qualification };
-	if (!isStaffDepartureRole(qualification)) throw new RosterInputError('Choose a staff role.');
+	if (!isStaffRole(qualification)) throw new RosterInputError('Choose a staff role.');
 	return { ...operation, group, role: qualification };
 }

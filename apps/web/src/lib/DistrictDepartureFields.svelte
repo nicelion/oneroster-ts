@@ -2,10 +2,10 @@
 	import type { OrgRow } from '@nicelion/oneroster-ts';
 	import {
 		departureFieldPrefixes,
-		staffDepartureRoles,
 		type DepartureFields,
 		type DepartureGroup
 	} from '#lib/district-departure.js';
+	import { staffRoleNames } from '#lib/staff-role.js';
 
 	let {
 		group,
@@ -25,7 +25,7 @@
 		orgs.filter(({ type }) => type === 'school' || (!student && type === 'district'))
 	);
 	let qualifications = $derived(
-		student ? grades.map((grade) => [grade, grade]) : Object.entries(staffDepartureRoles)
+		student ? grades.map((grade) => [grade, grade]) : Object.entries(staffRoleNames)
 	);
 
 	$effect(() => {

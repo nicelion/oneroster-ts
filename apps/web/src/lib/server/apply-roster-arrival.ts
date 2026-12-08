@@ -6,10 +6,10 @@ import {
 	type SourcedId
 } from '@nicelion/oneroster-ts';
 import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
-import { isStaffDepartureRole } from '#lib/district-departure.js';
+import { isStaffRole, staffEnrollmentRoles } from '#lib/staff-role.js';
 import { exportFiles } from '#lib/export-selection.js';
 import { districtGradeSequence } from '#lib/grade-progression.js';
-import { staffEnrollmentRoles, type RosterArrival } from '#lib/roster-arrival.js';
+import { type RosterArrival } from '#lib/roster-arrival.js';
 import { RosterInputError } from './district-roster';
 
 export function applyRosterArrival(
@@ -28,7 +28,7 @@ export function applyRosterArrival(
 	if (group === 'student' && !districtGradeSequence.includes(operation.grade)) {
 		throw new RosterInputError('Choose a supported grade for the new students.');
 	}
-	if (group === 'staff' && !isStaffDepartureRole(operation.role)) {
+	if (group === 'staff' && !isStaffRole(operation.role)) {
 		throw new RosterInputError('Choose a staff role for the new staff.');
 	}
 	const role = group === 'student' ? 'student' : operation.role;

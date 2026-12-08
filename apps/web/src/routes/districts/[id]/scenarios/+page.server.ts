@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
-import { isStaffDepartureRole } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import {
 	readStudentMovementFields,
 	studentMovementOperations
@@ -61,7 +61,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 					academicSessions: snapshot.dataset.academicSessions,
 					classes: snapshot.dataset.classes,
 					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'teacher'),
-					roles: snapshot.dataset.roles.filter(({ role }) => isStaffDepartureRole(role)),
+					roles: snapshot.dataset.roles.filter(({ role }) => isStaffRole(role)),
 					orgs: snapshot.dataset.orgs
 				}
 			: undefined,

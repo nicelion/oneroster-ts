@@ -4,6 +4,7 @@ import {
 	type OneRosterDataset,
 	type SourcedId
 } from '@nicelion/oneroster-ts';
+import { isCalendarDate } from '#lib/calendar-date.js';
 import type {
 	CopyClassSchedule,
 	CreateSchoolYear,
@@ -18,18 +19,9 @@ function allocateId(used: Set<string>, base: string) {
 	return sourcedIdSchema.parse(id);
 }
 
-function isDate(value: string) {
-	const date = new Date(`${value}T00:00:00.000Z`);
-	return (
-		/^\d{4}-\d{2}-\d{2}$/.test(value) &&
-		Number.isFinite(date.getTime()) &&
-		date.toISOString().slice(0, 10) === value
-	);
-}
-
 function validateSession({ title, startDate, endDate }: SessionDates, label: string) {
 	if (!title.trim()) throw new RosterInputError(`Enter a name for ${label}.`);
-	if (!isDate(startDate) || !isDate(endDate) || startDate >= endDate) {
+	if (!isCalendarDate(startDate) || !isCalendarDate(endDate) || startDate >= endDate) {
 		throw new RosterInputError(`Enter valid dates for ${label}, with the end after the start.`);
 	}
 }

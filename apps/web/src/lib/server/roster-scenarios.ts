@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import { isCalendarDate } from '#lib/calendar-date.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterScenario, RosterScenarioInput } from '#lib/roster-scenario.js';
 import { graduationCandidates } from './apply-grade-progression';
@@ -47,12 +48,7 @@ function readPreviewToken(token: string, districtId: string): PreviewClaim {
 }
 
 function validateDates(effectiveDate: string, modifiedAt: string, previousDate?: string) {
-	const date = new Date(`${effectiveDate}T00:00:00.000Z`);
-	if (
-		!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) ||
-		!Number.isFinite(date.getTime()) ||
-		date.toISOString().slice(0, 10) !== effectiveDate
-	) {
+	if (!isCalendarDate(effectiveDate)) {
 		throw new RosterInputError('Enter a valid Effective date.');
 	}
 	if (previousDate && effectiveDate < previousDate) {

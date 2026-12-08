@@ -1,4 +1,4 @@
-import { isStaffDepartureRole } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import {
 	teachingAssignmentFieldPrefix,
 	type StaffRoleChangeFields,
@@ -30,7 +30,7 @@ export function readStaffRoleChangeFields(
 
 export function staffRoleChangeOperation(fields: StaffRoleChangeFields): StaffRoleChange {
 	const { userId, sourceRoleId, replacementRole, teachingAssignments } = fields;
-	if (!isStaffDepartureRole(replacementRole)) {
+	if (!isStaffRole(replacementRole)) {
 		throw new RosterInputError('Choose a replacement Staff role.');
 	}
 	return {

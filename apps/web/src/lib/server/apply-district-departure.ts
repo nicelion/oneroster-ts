@@ -1,5 +1,6 @@
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
-import { isStaffDepartureRole, type DistrictDeparture } from '#lib/district-departure.js';
+import { type DistrictDeparture } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
 import { RosterInputError } from './district-roster';
 
@@ -18,7 +19,7 @@ export function selectDistrictDepartures(
 	if (!org || (org.type !== 'school' && (students || org.type !== 'district'))) {
 		throw new RosterInputError('Choose a school or district from this roster.');
 	}
-	if (students ? !operation.grade : !isStaffDepartureRole(operation.role)) {
+	if (students ? !operation.grade : !isStaffRole(operation.role)) {
 		throw new RosterInputError(students ? 'Choose a grade.' : 'Choose a staff role.');
 	}
 

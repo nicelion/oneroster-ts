@@ -1,6 +1,6 @@
 import type { OneRosterDataset, RoleRow } from '@nicelion/oneroster-ts';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from './assignment-dates.js';
-import { isStaffDepartureRole, type StaffDepartureRole } from './district-departure.js';
+import { isStaffRole, type StaffRole } from './staff-role.js';
 
 export type TeachingAssignmentChoice = {
 	enrollmentId: string;
@@ -11,7 +11,7 @@ export type StaffRoleChange = {
 	kind: 'staff-role-change';
 	userId: string;
 	sourceRoleId: string;
-	replacementRole: StaffDepartureRole;
+	replacementRole: StaffRole;
 	teachingAssignments: readonly TeachingAssignmentChoice[];
 };
 
@@ -37,8 +37,8 @@ export function activeStaffRoles(roster: Pick<StaffRoleRoster, 'roles' | 'orgs'>
 			.map(({ sourcedId }) => sourcedId)
 	);
 	return roster.roles.filter(
-		(row): row is RoleRow & { role: StaffDepartureRole } =>
-			staffOrgIds.has(row.orgSourcedId) && isStaffDepartureRole(row.role) && isActiveOn(row, date)
+		(row): row is RoleRow & { role: StaffRole } =>
+			staffOrgIds.has(row.orgSourcedId) && isStaffRole(row.role) && isActiveOn(row, date)
 	);
 }
 

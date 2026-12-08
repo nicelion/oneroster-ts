@@ -1,11 +1,10 @@
 <script lang="ts">
 	import type { OneRosterDataset } from '@nicelion/oneroster-ts';
 	import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
-	import { isStaffDepartureRole, staffDepartureRoles } from '#lib/district-departure.js';
+	import { isStaffRole, staffRoleNames, staffEnrollmentRoles } from '#lib/staff-role.js';
 	import { districtGradeSequence } from '#lib/grade-progression.js';
 	import {
 		arrivalFieldPrefixes,
-		staffEnrollmentRoles,
 		type ArrivalGroup,
 		type ArrivalFields
 	} from '#lib/roster-arrival.js';
@@ -30,14 +29,12 @@
 	const prefix = $derived(arrivalFieldPrefixes[group]);
 	const schools = $derived(roster.orgs.filter(({ type }) => type === 'school'));
 	const qualifications = $derived(
-		student
-			? districtGradeSequence.map((grade) => [grade, grade])
-			: Object.entries(staffDepartureRoles)
+		student ? districtGradeSequence.map((grade) => [grade, grade]) : Object.entries(staffRoleNames)
 	);
 	const enrollmentRole = $derived(
 		student
 			? 'student'
-			: isStaffDepartureRole(qualification)
+			: isStaffRole(qualification)
 				? staffEnrollmentRoles[qualification]
 				: undefined
 	);

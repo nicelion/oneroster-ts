@@ -1,5 +1,5 @@
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
-import { isStaffDepartureRole } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import {
 	activeStaffRoles,
 	activeTeachingAssignments,
@@ -20,7 +20,7 @@ export function applyStaffRoleChange(
 	if (!source) {
 		throw new RosterInputError('Choose an active Staff role for this user on the Effective date.');
 	}
-	if (!isStaffDepartureRole(replacementRole) || source.role === replacementRole) {
+	if (!isStaffRole(replacementRole) || source.role === replacementRole) {
 		throw new RosterInputError('Choose a different Staff role as the replacement.');
 	}
 	const overlappingRole = dataset.roles.some(

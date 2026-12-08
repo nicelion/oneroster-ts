@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { UserRow } from '@nicelion/oneroster-ts';
-	import { staffDepartureRoles } from '#lib/district-departure.js';
+	import { staffRoleNames } from '#lib/staff-role.js';
 	import {
 		activeStaffRoles,
 		activeTeachingAssignments,
@@ -95,7 +95,7 @@
 					<option value="" disabled>Choose an active role</option>
 					{#each userRoles as role (role.sourcedId)}
 						<option value={role.sourcedId}>
-							{staffDepartureRoles[role.role]} · {schoolNames.get(role.orgSourcedId)} ({role.sourcedId})
+							{staffRoleNames[role.role]} · {schoolNames.get(role.orgSourcedId)} ({role.sourcedId})
 						</option>
 					{/each}
 				</select>
@@ -109,7 +109,7 @@
 					required
 				>
 					<option value="" disabled>Choose a replacement role</option>
-					{#each Object.entries(staffDepartureRoles).filter(([role]) => role !== sourceRole?.role) as [role, label] (role)}
+					{#each Object.entries(staffRoleNames).filter(([role]) => role !== sourceRole?.role) as [role, label] (role)}
 						<option value={role}>{label}</option>
 					{/each}
 				</select>

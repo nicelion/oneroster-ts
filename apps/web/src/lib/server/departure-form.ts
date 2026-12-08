@@ -1,10 +1,10 @@
 import {
 	departureFieldPrefixes,
-	isStaffDepartureRole,
 	type DepartureFields,
 	type DepartureGroup,
 	type DistrictDeparture
 } from '#lib/district-departure.js';
+import { isStaffRole } from '#lib/staff-role.js';
 import { RosterInputError } from './district-roster';
 
 export function readDepartureFields(
@@ -28,6 +28,6 @@ export function departureOperation(
 	if (group === 'student') {
 		return { kind: 'departure', group, schoolId: orgId, grade: qualification, count: size };
 	}
-	if (!isStaffDepartureRole(qualification)) throw new RosterInputError('Choose a staff role.');
+	if (!isStaffRole(qualification)) throw new RosterInputError('Choose a staff role.');
 	return { kind: 'departure', group, orgId, role: qualification, count: size };
 }
