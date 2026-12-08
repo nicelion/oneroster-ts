@@ -12,17 +12,14 @@ import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenari
 import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, validationMessage } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
-import {
-	applyClassEnrollmentChange,
-	applySchoolTransfer,
-	validateStudentMovementConflicts
-} from './student-movements';
+import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
+import { validateRosterOperationConflicts } from './roster-operation-conflicts';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
 	const { operations, departingUserIds } = planRosterDepartures(source, input);
-	validateStudentMovementConflicts(source, operations);
+	validateRosterOperationConflicts(source, operations);
 	const dataset = structuredClone(source);
 	const calendars = operations.filter((operation) => operation.kind === 'create-school-year');
 	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');

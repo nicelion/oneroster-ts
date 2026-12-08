@@ -310,3 +310,49 @@ test('flags replacing a staff role for a person selected for departure', () => {
 	);
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
 });
+
+test.each(['true', 'false'] as const)(
+	'flags multiple access choices for the same person (second choice %s)',
+	(enabledUser) => {
+		const { id } = createBaseline();
+		const userId = 'student-1';
+		const operations = [
+			{ kind: 'access', userId, enabledUser: 'false' },
+			{ kind: 'access', userId, enabledUser }
+		] as const;
+
+		expect(() => previewRosterScenario(id, { effectiveDate, operations }, modifiedAt)).toThrow(
+			/student-1.*only one Access-only change/i
+		);
+		expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
+	}
+);
+
+test('flags multiple transfers for the same student before a chained move creates a ghost role', () => {
+	const { id, baseline } = createBaseline();
+	const userId = 'student-1';
+	const operations = [
+		{
+			kind: 'school-transfer',
+			userId,
+			sourceSchoolId,
+			destinationSchoolId,
+			destinationClassIds: []
+		},
+		{
+			kind: 'school-transfer',
+			userId,
+			sourceSchoolId: destinationSchoolId,
+			destinationSchoolId: sourceSchoolId,
+			destinationClassIds: []
+		}
+	] as const;
+
+	for (const order of [operations, operations.toReversed()]) {
+		expect(() =>
+			previewRosterScenario(id, { effectiveDate, operations: order }, modifiedAt)
+		).toThrow(/student-1.*only one School transfer/i);
+	}
+	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
+	expect(getRosterSnapshot(id)?.dataset).toEqual(baseline);
+});

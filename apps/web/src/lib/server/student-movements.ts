@@ -13,31 +13,6 @@ import type {
 import { nextAssignmentId } from './assignment-ids';
 import { RosterInputError } from './district-roster';
 
-export function validateStudentMovementConflicts(
-	source: OneRosterDataset,
-	operations: readonly RosterOperation[]
-) {
-	const transfers = operations.filter((operation) => operation.kind === 'school-transfer');
-	for (const operation of operations) {
-		if (operation.kind !== 'class-enrollment-change') continue;
-		const enrollment = source.enrollments.find(
-			(row) =>
-				row.sourcedId === operation.sourceEnrollmentId && row.userSourcedId === operation.userId
-		);
-		if (
-			transfers.some(
-				(transfer) =>
-					transfer.userId === operation.userId &&
-					transfer.sourceSchoolId === enrollment?.schoolSourcedId
-			)
-		) {
-			throw new RosterInputError(
-				`Conflicting operations for ${operation.userId}. Choose either Class enrollment change or School transfer from that school.`
-			);
-		}
-	}
-}
-
 function studentAtSchool(
 	dataset: OneRosterDataset,
 	userId: string,
