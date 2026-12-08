@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const studentTemplate =
@@ -67,7 +68,7 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
 
-test('previews and downloads multiple bulk exports from a saved two-school baseline', async ({
+test('downloads a two-school baseline and previews, saves, and exports exact student arrivals', async ({
 	page,
 	request
 }) => {
@@ -157,4 +158,47 @@ test('previews and downloads multiple bulk exports from a saved two-school basel
 	await expect(page.getByRole('link', { name: 'Download ZIP' })).toHaveCount(2);
 	await page.goto(firstUrl);
 	expect(await (await request.get(downloadUrl)).body()).toEqual(originalBytes);
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+	await page.getByLabel('Effective date').fill('2026-10-01');
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption('maple-middle');
+	await page.getByLabel('Arrival grade').selectOption('10');
+	await page.getByLabel('Student arrival count').fill('2');
+	const firstClass = parsed.dataset.classes.find(
+		({ schoolSourcedId }) => schoolSourcedId === 'maple-middle'
+	)!;
+	await page
+		.getByRole('group', { name: 'Initial class enrollments' })
+		.getByRole('checkbox', { name: new RegExp(firstClass.classCode) })
+		.check();
+	await page.getByRole('button', { name: 'Preview changes' }).click();
+
+	const preview = page.getByRole('region', { name: 'Scenario preview' });
+	await expect(preview.getByText('Effective 2026-10-01 · From revision 1')).toBeVisible();
+	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(4);
+	await page.getByRole('button', { name: 'Save roster scenario' }).click();
+	await expect(page.getByRole('heading', { name: 'Roster revision 2' })).toBeVisible();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+
+	const startedDownload = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	const scenarioZip = await startedDownload;
+	const downloaded = parseOneRoster12BulkZip(await readFile((await scenarioZip.path())!));
+	expect(downloaded.valid).toBe(true);
+	if (!downloaded.valid) return;
+	const arrivals = downloaded.dataset.users.slice(parsed.dataset.users.length);
+	expect(arrivals).toMatchObject([
+		{ grades: ['10'], orgSourcedIds: ['maple-middle'] },
+		{ grades: ['10'], orgSourcedIds: ['maple-middle'] }
+	]);
+	expect(downloaded.dataset.enrollments.slice(parsed.dataset.enrollments.length)).toMatchObject(
+		arrivals.map(({ sourcedId }) => ({
+			userSourcedId: sourcedId,
+			classSourcedId: firstClass.sourcedId,
+			beginDate: '2026-10-01'
+		}))
+	);
 });

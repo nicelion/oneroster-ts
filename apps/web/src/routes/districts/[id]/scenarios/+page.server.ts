@@ -10,6 +10,7 @@ import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
 import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
 import { RosterInputError } from '#lib/server/district-roster.js';
+import { arrivalOperation, readArrivalFields } from '#lib/server/roster-arrival-form.js';
 import { saveBulkExport } from '#lib/server/roster-exports.js';
 import { previewRosterScenario, saveRosterScenario } from '#lib/server/roster-scenarios.js';
 import { getRosterSnapshot, listRosterRevisions } from '#lib/server/roster-snapshots.js';
@@ -94,6 +95,8 @@ export const actions: Actions = {
 			schoolYear: readSchoolYearFields(fields),
 			userId: read('access.userId'),
 			enabledUser: read('access.enabledUser'),
+			studentArrival: readArrivalFields(fields, 'student'),
+			staffArrival: readArrivalFields(fields, 'staff'),
 			studentDeparture: readDepartureFields(read, 'student'),
 			staffDeparture: readDepartureFields(read, 'staff'),
 			advanceGrade: readGradeSelections('advanceGrade'),
@@ -110,6 +113,12 @@ export const actions: Actions = {
 				operations.push({ kind: 'access', userId, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
+			if (values.studentArrival.selected) {
+				operations.push(arrivalOperation('student', values.studentArrival));
+			}
+			if (values.staffArrival.selected) {
+				operations.push(arrivalOperation('staff', values.staffArrival));
+			}
 			if (values.studentDeparture.selected) {
 				operations.push(departureOperation('student', values.studentDeparture));
 			}
