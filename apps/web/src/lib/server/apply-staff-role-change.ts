@@ -7,14 +7,16 @@ import {
 } from '#lib/staff-role-change.js';
 import { nextAssignmentId } from './assignment-ids';
 import { RosterInputError } from './district-roster';
+import { endAssignmentOn } from './end-assignment';
 
 export function applyStaffRoleChange(
+	baseline: OneRosterDataset,
 	dataset: OneRosterDataset,
 	operation: StaffRoleChange,
 	date: string
 ) {
 	const { userId, sourceRoleId, replacementRole, teachingAssignments } = operation;
-	const source = activeStaffRoles(dataset, date).find(
+	const source = activeStaffRoles(baseline, date).find(
 		(row) => row.sourcedId === sourceRoleId && row.userSourcedId === userId
 	);
 	if (!source) {
@@ -23,7 +25,7 @@ export function applyStaffRoleChange(
 	if (!isStaffRole(replacementRole) || source.role === replacementRole) {
 		throw new RosterInputError('Choose a different Staff role as the replacement.');
 	}
-	const overlappingRole = dataset.roles.some(
+	const overlappingRole = [...baseline.roles, ...dataset.roles].some(
 		(row) =>
 			row.userSourcedId === userId &&
 			row.orgSourcedId === source.orgSourcedId &&
@@ -37,7 +39,7 @@ export function applyStaffRoleChange(
 		);
 	}
 
-	const active = activeTeachingAssignments(dataset, userId, date);
+	const active = activeTeachingAssignments(baseline, userId, date);
 	const choices = new Map(
 		teachingAssignments.map(({ enrollmentId, action }) => [enrollmentId, action])
 	);
@@ -59,8 +61,11 @@ export function applyStaffRoleChange(
 		dateLastModified: '',
 		beginDate: date
 	});
-	source.endDate = date;
-	for (const enrollment of active) {
-		if (choices.get(enrollment.sourcedId) === 'end') enrollment.endDate = date;
+	endAssignmentOn(
+		dataset.roles.find(({ sourcedId }) => sourcedId === sourceRoleId)!,
+		date
+	);
+	for (const enrollment of dataset.enrollments) {
+		if (choices.get(enrollment.sourcedId) === 'end') endAssignmentOn(enrollment, date);
 	}
 }

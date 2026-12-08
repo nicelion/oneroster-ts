@@ -47,6 +47,8 @@ export function planRosterDepartures(
 
 function conflictingWithDeparture(operation: RosterScenarioInput['operations'][number]) {
 	switch (operation.kind) {
+		case 'class-placement':
+			return 'Class placement';
 		case 'class-enrollment-change':
 			return 'Class enrollment change';
 		case 'school-transfer':

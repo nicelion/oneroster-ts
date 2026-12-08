@@ -138,7 +138,7 @@
 								bind:group={classIds}
 								class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
 							/>
-							{section.title} · {section.classCode || section.sourcedId}
+							{section.title} · {section.classCode || section.sourcedId} ({section.sourcedId})
 						</label>
 					{/each}
 				</div>

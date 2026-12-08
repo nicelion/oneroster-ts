@@ -17,11 +17,17 @@ The **Email templates** section lists the variables you can use and previews eac
 
 The app creates a SQLite database at `apps/web/.data/districts.sqlite` on first use. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
 
+## Roster changes
+
+Open **Roster changes** from the district settings after generating a baseline. Pick an Effective date and the operations to apply, then preview the changes before saving a revision.
+
+Creating a school year and copying its classes do not assign people by themselves. Use **Class placement** to add enrollments for returning students or staff without replacing prior enrollments. To use copied classes in the same run, select **Preview copied classes** before choosing those classes for placements, arrivals, or transfers. Review the full scenario before saving.
+
 ## Roster exports
 
 Set the school year and term under **Academic calendar**, then save the district. Open **Roster exports** and select **Generate baseline** to save the district's roster records. Later edits to district settings leave that baseline intact.
 
-Choose the files for a bulk export. The picker includes required files automatically, and the ZIP manifest reflects what ships. Open any included CSV to search or page through its rows. **Export history** keeps each ZIP available for preview and repeat download.
+Select **Create complete Bulk export** to include the full saved revision and its history. For a test that needs only certain CSVs, use **Custom file-selection test**. Its picker includes required files automatically, and the ZIP manifest reflects what ships. Open any included CSV to search or page through its rows. **Export history** keeps each ZIP available for preview and repeat download.
 
 `pnpm check` runs the app's typecheck, server tests, and build alongside the library and CLI checks. The web server tests include a smoke test that generates, validates, packages, and parses a synthetic roster through the workspace dependency.
 

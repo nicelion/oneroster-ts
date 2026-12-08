@@ -1,4 +1,5 @@
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import { placementEnrollmentRole } from '#lib/class-placement.js';
 import type { RosterOperation } from '#lib/roster-scenario.js';
 import { RosterInputError } from './district-roster';
 
@@ -10,9 +11,9 @@ export function validateRosterOperationConflicts(
 	const transfers = new Map<string, string>();
 	const enrollments = new Set<string>();
 	const staffRoles = new Set<string>();
-	const teachingChoices = new Map<string, 'end' | 'continue'>();
+	const teachingChoices = new Map<string, { action: 'end' | 'continue'; operationIndex: number }>();
 
-	for (const operation of operations) {
+	for (const [operationIndex, operation] of operations.entries()) {
 		switch (operation.kind) {
 			case 'access':
 				requireUnclaimed(
@@ -44,31 +45,79 @@ export function validateRosterOperationConflicts(
 				);
 				for (const { enrollmentId, action } of operation.teachingAssignments) {
 					const previous = teachingChoices.get(enrollmentId);
-					if (previous && (previous !== action || action === 'end'))
+					if (
+						previous &&
+						previous.operationIndex !== operationIndex &&
+						(previous.action !== action || action === 'end')
+					)
 						conflict(operation.userId, 'Choose one outcome for each active teaching assignment.');
-					teachingChoices.set(enrollmentId, action);
+					teachingChoices.set(enrollmentId, { action, operationIndex });
 				}
 				break;
 		}
 	}
 
-	for (const operation of operations) {
+	const sourceEnrollments = new Map(
+		source.enrollments.map((row) => [row.sourcedId as string, row])
+	);
+	const changedRoles = new Set(
+		operations.flatMap((operation) =>
+			operation.kind === 'staff-role-change' ? [operation.sourceRoleId] : []
+		)
+	);
+	const classWrites = new Map<string, number>();
+	function registerClasses(
+		operationIndex: number,
+		userId: string,
+		classIds: readonly string[],
+		role: string
+	) {
+		for (const classId of classIds) {
+			const key = JSON.stringify([userId, classId, role]);
+			const previous = classWrites.get(key);
+			if (previous !== undefined && previous !== operationIndex) {
+				conflict(
+					userId,
+					'Choose only one operation assigning this person to the same class and role.'
+				);
+			}
+			classWrites.set(key, operationIndex);
+		}
+	}
+
+	for (const [operationIndex, operation] of operations.entries()) {
+		if (operation.kind === 'school-transfer') {
+			registerClasses(operationIndex, operation.userId, operation.destinationClassIds, 'student');
+		}
+		if (operation.kind === 'class-placement') {
+			const { userId, schoolId, role, classIds } = operation;
+			if (transfers.get(userId) === schoolId) {
+				conflict(userId, 'Cannot place a person in classes at the school they transfer from.');
+			}
+			if (
+				source.roles.some(
+					(row) =>
+						row.userSourcedId === userId &&
+						row.orgSourcedId === schoolId &&
+						row.role === role &&
+						changedRoles.has(row.sourcedId)
+				)
+			) {
+				conflict(userId, 'Class placement cannot use the Staff role chosen to end.');
+			}
+			const enrollmentRole = placementEnrollmentRole(role);
+			if (enrollmentRole) registerClasses(operationIndex, userId, classIds, enrollmentRole);
+		}
 		if (operation.kind !== 'class-enrollment-change') continue;
-		const sourceSchoolId = transfers.get(operation.userId);
-		if (!sourceSchoolId) continue;
-		if (
-			source.enrollments.some(
-				(row) =>
-					row.sourcedId === operation.sourceEnrollmentId &&
-					row.userSourcedId === operation.userId &&
-					row.schoolSourcedId === sourceSchoolId
-			)
-		) {
+		const enrollment = sourceEnrollments.get(operation.sourceEnrollmentId);
+		if (enrollment?.userSourcedId !== operation.userId) continue;
+		if (transfers.get(operation.userId) === enrollment.schoolSourcedId) {
 			conflict(
 				operation.userId,
 				'Choose either Class enrollment change or School transfer from that school.'
 			);
 		}
+		registerClasses(operationIndex, operation.userId, [operation.destinationClassId], 'student');
 	}
 }
 

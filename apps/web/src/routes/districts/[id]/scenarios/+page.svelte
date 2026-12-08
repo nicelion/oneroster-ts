@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
+	import ClassPlacementFields from '#lib/ClassPlacementFields.svelte';
 	import DepartureSelections from '#lib/DepartureSelections.svelte';
 	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
 	import GradeProgressionFields from '#lib/GradeProgressionFields.svelte';
@@ -17,6 +18,24 @@
 	let access = $state(false);
 	let dirty = $state(false);
 	let effectiveDate = $state('');
+	let showCopiedOptions = $state(false);
+	const copiedOptions = $derived(showCopiedOptions ? form?.copiedOptions : undefined);
+	const placementRoster = $derived(
+		copiedOptions && data.assignmentRoster
+			? {
+					...data.assignmentRoster,
+					academicSessions: [
+						...data.assignmentRoster.academicSessions,
+						...copiedOptions.academicSessions
+					],
+					classes: [...data.assignmentRoster.classes, ...copiedOptions.classes]
+				}
+			: data.assignmentRoster
+	);
+	function editSchedule() {
+		dirty = true;
+		showCopiedOptions = false;
+	}
 	const gradeSchools = $derived(data.departureScopes.orgs.filter(({ type }) => type === 'school'));
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
@@ -24,6 +43,7 @@
 		access = form?.values?.access ?? false;
 		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
+		showCopiedOptions = Boolean(form?.copiedOptions);
 	});
 </script>
 
@@ -73,10 +93,10 @@
 		</div>
 		{#if data.selected.scenario}
 			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
-			{#if data.staffRoleRoster}
+			{#if data.assignmentRoster}
 				<TeachingAssignmentChoices
 					operations={data.selected.scenario.operations}
-					roster={data.staffRoleRoster}
+					roster={data.assignmentRoster}
 					effectiveDate={data.selected.scenario.effectiveDate}
 				/>
 			{/if}
@@ -123,27 +143,41 @@
 						enabledUser={form?.values?.enabledUser}
 					/>
 				{/if}
-				<SchoolYearScenarioFields
-					years={data.schoolYears}
-					values={form?.values?.schoolYear}
-					onedit={() => (dirty = true)}
-				/>
-				{#if data.movementRoster}
+				<div oninput={editSchedule}>
+					<SchoolYearScenarioFields
+						years={data.schoolYears}
+						values={form?.values?.schoolYear}
+						onedit={editSchedule}
+					/>
+				</div>
+				{#if copiedOptions}
+					<input type="hidden" name="scheduleKey" value={copiedOptions.key} />
+					<p role="status" class="mt-2 text-sm text-teal-800">
+						Copied classes are ready to select.
+					</p>
+				{/if}
+				{#if placementRoster}
+					<ClassPlacementFields
+						roster={placementRoster}
+						users={data.users}
+						{effectiveDate}
+						values={form?.values?.classPlacement}
+					/>
 					<StudentMovementFields
-						roster={data.movementRoster}
+						roster={placementRoster}
 						users={data.users}
 						{effectiveDate}
 						values={form?.values?.studentMovements}
 					/>
 					<RosterArrivalFields
 						group="student"
-						roster={data.movementRoster}
+						roster={placementRoster}
 						{effectiveDate}
 						values={form?.values?.studentArrival}
 					/>
 					<RosterArrivalFields
 						group="staff"
-						roster={data.movementRoster}
+						roster={placementRoster}
 						{effectiveDate}
 						values={form?.values?.staffArrival}
 					/>
@@ -158,9 +192,9 @@
 					{...data.departureScopes}
 					values={form?.values?.staffDeparture}
 				/>
-				{#if data.staffRoleRoster}
+				{#if data.assignmentRoster}
 					<StaffRoleChangeFields
-						roster={data.staffRoleRoster}
+						roster={data.assignmentRoster}
 						users={data.users}
 						{effectiveDate}
 						values={form?.values?.staffRoleChange}
@@ -194,10 +228,10 @@
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
-				{#if data.staffRoleRoster}
+				{#if data.assignmentRoster}
 					<TeachingAssignmentChoices
 						operations={form.preview.operations}
-						roster={data.staffRoleRoster}
+						roster={data.assignmentRoster}
 						effectiveDate={form.preview.effectiveDate}
 					/>
 				{/if}

@@ -5,6 +5,7 @@ import type {
 	RosterRecordChange,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
+import { applyClassPlacement } from './apply-class-placement';
 import { applyDistrictDeparture } from './apply-district-departure';
 import { advanceGrades } from './apply-grade-progression';
 import { applyRosterArrival } from './apply-roster-arrival';
@@ -25,16 +26,22 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
 	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
 	for (const operation of operations) {
+		if (operation.kind === 'copy-class-schedule') {
+			copyClassSchedule(dataset, operation, createdCalendar);
+		}
+	}
+	for (const operation of operations) {
 		switch (operation.kind) {
 			case 'create-school-year':
+			case 'copy-class-schedule':
 			case 'departure':
 			case 'graduation':
 				break;
-			case 'copy-class-schedule':
-				copyClassSchedule(dataset, operation, createdCalendar);
-				break;
 			case 'access':
 				applyAccessChange(dataset, operation);
+				break;
+			case 'class-placement':
+				applyClassPlacement(source, dataset, operation, input.effectiveDate);
 				break;
 			case 'class-enrollment-change':
 				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
@@ -46,7 +53,7 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 				applyRosterArrival(dataset, operation, input.effectiveDate);
 				break;
 			case 'staff-role-change':
-				applyStaffRoleChange(dataset, operation, input.effectiveDate);
+				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);
 				break;
 			case 'advance-grade':
 				advanceGrades(source, dataset, operation, input.effectiveDate);

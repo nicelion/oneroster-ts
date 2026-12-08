@@ -356,3 +356,52 @@ test('flags multiple transfers for the same student before a chained move create
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
 	expect(getRosterSnapshot(id)?.dataset).toEqual(baseline);
 });
+
+test('cannot end a saved assignment on its own start date in another scenario', () => {
+	const { id } = createBaseline();
+	const userId = 'student-1';
+	const transfer = {
+		kind: 'school-transfer',
+		userId,
+		sourceSchoolId,
+		destinationSchoolId,
+		destinationClassIds: []
+	} as const;
+
+	const start = previewRosterScenario(id, { effectiveDate, operations: [transfer] }, modifiedAt);
+	expect(saveRosterScenario(id, start.token)).toBe(2);
+	const reverse = {
+		...transfer,
+		sourceSchoolId: destinationSchoolId,
+		destinationSchoolId: sourceSchoolId
+	};
+	expect(() =>
+		previewRosterScenario(id, { effectiveDate, operations: [reverse] }, modifiedAt)
+	).toThrow(/Cannot end assignment .* on the day it begins/);
+	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([2, 1]);
+});
+
+test('rejects adding a class for a person selected for District departure regardless of operation order', () => {
+	const userId = 'student-1';
+	const { id, baseline } = createBaseline(userId);
+	const [, section] = baseline.classes.filter(
+		({ schoolSourcedId }) => schoolSourcedId === sourceSchoolId
+	);
+	const operations = [
+		{
+			kind: 'class-placement',
+			userId,
+			schoolId: sourceSchoolId,
+			role: 'student',
+			classIds: [section.sourcedId]
+		},
+		{ kind: 'departure', group: 'student', schoolId: sourceSchoolId, grade: '09', count: 1 }
+	] as const;
+
+	for (const order of [operations, operations.toReversed()]) {
+		expect(() =>
+			previewRosterScenario(id, { effectiveDate, operations: order }, modifiedAt)
+		).toThrow(/student-1.*District departure.*Class placement/i);
+	}
+	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
+});

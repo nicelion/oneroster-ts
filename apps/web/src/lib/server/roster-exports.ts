@@ -73,7 +73,12 @@ export function saveBulkExport(districtId: string, requested?: ExportFile[], rev
 			if (!included.has(file)) dataset[file] = [];
 		}
 	}
-	return saveExportArchive(districtId, source.revision, dataset);
+	return saveExportArchive(
+		districtId,
+		source.revision,
+		dataset,
+		requested && { customFiles: true }
+	);
 }
 
 function publishedUserIds(districtId: string) {
@@ -108,7 +113,7 @@ export function getBulkOmissionUsers(districtId: string, revision: number) {
 function buildBulkOmission(districtId: string, revision: number, userId: string) {
 	const source = getExportSource(districtId, revision);
 	if (!publishedUserIds(districtId).has(userId)) {
-		throw new RosterInputError('Choose a user included in a saved ordinary Bulk export.');
+		throw new RosterInputError('Choose a user included in a saved Bulk export.');
 	}
 	return omitUser(source.dataset, userId);
 }
@@ -119,14 +124,14 @@ export function previewBulkOmission(districtId: string, revision: number, userId
 
 export function saveBulkOmission(districtId: string, revision: number, userId: string) {
 	const { dataset, details } = buildBulkOmission(districtId, revision, userId);
-	return saveExportArchive(districtId, revision, dataset, details);
+	return saveExportArchive(districtId, revision, dataset, { omission: details });
 }
 
 function saveExportArchive(
 	districtId: string,
 	revision: number,
 	dataset: OneRosterDataset,
-	omission?: BulkOmission
+	test?: { omission: BulkOmission } | { customFiles: true }
 ) {
 	const district = dataset.orgs.find((org) => org.type === 'district');
 	const districtSlug =
@@ -144,7 +149,8 @@ function saveExportArchive(
 
 	const id = randomUUID();
 	const createdAt = new Date().toISOString();
-	const kind = omission ? 'bulk-omission' : 'bulk';
+	const omission = test && 'omission' in test ? test.omission : undefined;
+	const kind = omission ? 'bulk-omission' : test ? 'bulk-custom-files' : 'bulk';
 	const filename = `${districtSlug}-${kind}-${id.slice(0, 8)}.zip`;
 	withDatabase((db) => {
 		db.exec('BEGIN');

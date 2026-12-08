@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { ClassPlacement } from '#lib/class-placement.js';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
 import { generateDistrictBaseline } from './district-roster';
@@ -86,28 +87,16 @@ test('adds a school year and its terms without touching users, grades, or class 
 		}
 	});
 	expect(preview.changes).toHaveLength(3);
-	expect(preview.changes).toEqual(
-		expect.arrayContaining([
-			expect.objectContaining({
-				file: 'academicSessions',
-				after: expect.objectContaining({
-					title: 'Autumn',
-					type: 'term',
-					schoolYear: '2028',
-					parentSourcedId: year!.sourcedId
-				})
-			}),
-			expect.objectContaining({
-				file: 'academicSessions',
-				after: expect.objectContaining({
-					title: 'Spring',
-					type: 'term',
-					schoolYear: '2028',
-					parentSourcedId: year!.sourcedId
-				})
-			})
-		])
-	);
+	for (const title of ['Autumn', 'Spring']) {
+		expect(
+			preview.changes.find(
+				(change) => change.file === 'academicSessions' && change.after?.title === title
+			)
+		).toMatchObject({
+			file: 'academicSessions',
+			after: { type: 'term', schoolYear: '2028', parentSourcedId: year!.sourcedId }
+		});
+	}
 	expect(preview.changes.every((change) => !change.before)).toBe(true);
 
 	const revision = saveRosterScenario(id, preview.token);
@@ -220,4 +209,104 @@ test('can target terms created in the same preview even when schedule copy is li
 		classes[0].after
 	]);
 	expect(parsed.enrollments).toEqual(exportRoster(id, 1).enrollments);
+});
+
+test('places returning students and teachers in a copied class without replacing historical assignments', () => {
+	const { id, baseline } = createBaseline();
+	const oldYear = baseline.dataset.academicSessions.find((row) => row.type === 'schoolYear')!;
+	const oldTerm = baseline.dataset.academicSessions.find((row) => row.type === 'term')!;
+	const calendar = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				newYear,
+				{
+					kind: 'copy-class-schedule',
+					sourceYearId: oldYear.sourcedId,
+					destination: {
+						kind: 'created',
+						termMappings: [{ sourceTermId: oldTerm.sourcedId, destinationTerms: [0] }]
+					}
+				}
+			]
+		},
+		modifiedAt
+	);
+	const scheduleRevision = saveRosterScenario(id, calendar.token);
+	const before = exportRoster(id, scheduleRevision);
+	const section = calendar.changes.find(
+		(row) => row.file === 'classes' && row.after?.schoolSourcedId === 'cedar-north'
+	)!;
+	const operations = ['student-1', 'teacher-1'].map((userId) => ({
+		kind: 'class-placement' as const,
+		userId,
+		schoolId: 'cedar-north',
+		role: userId === 'student-1' ? ('student' as const) : ('teacher' as const),
+		classIds: [section.sourcedId]
+	}));
+	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
+	const assignments = [
+		{
+			userSourcedId: 'student-1',
+			role: 'student',
+			classSourcedId: section.sourcedId,
+			schoolSourcedId: 'cedar-north',
+			beginDate: '2027-08-01',
+			endDate: '2027-12-20',
+			primary: ''
+		},
+		{
+			userSourcedId: 'teacher-1',
+			role: 'teacher',
+			classSourcedId: section.sourcedId,
+			schoolSourcedId: 'cedar-north',
+			beginDate: '2027-08-01',
+			endDate: '2027-12-20',
+			primary: 'false'
+		}
+	];
+	expect(preview.changes).toMatchObject(
+		assignments.map((after) => ({ file: 'enrollments', after }))
+	);
+	expect(preview.changes.every(({ before }) => before === undefined)).toBe(true);
+
+	const revision = saveRosterScenario(id, preview.token);
+	const after = exportRoster(id, revision);
+	expect(after.users).toEqual(before.users);
+	expect(after.roles).toEqual(before.roles);
+	expect(after.academicSessions).toEqual(before.academicSessions);
+	expect(after.classes).toEqual(before.classes);
+	expect(after.enrollments.slice(0, before.enrollments.length)).toEqual(before.enrollments);
+	expect(after.enrollments.slice(before.enrollments.length)).toMatchObject(assignments);
+	expect(getRosterSnapshot(id, 1)).toEqual(baseline);
+});
+
+test('rejects class placements outside the selected school, role, or term', () => {
+	const { id, baseline } = createBaseline();
+	const northClass = baseline.dataset.classes.find((row) => row.schoolSourcedId === 'cedar-north')!;
+	const southClass = baseline.dataset.classes.find((row) => row.schoolSourcedId === 'cedar-south')!;
+	const placement = {
+		kind: 'class-placement',
+		userId: 'student-1',
+		schoolId: 'cedar-north',
+		role: 'student',
+		classIds: [northClass.sourcedId]
+	} as const;
+
+	function preview(operation: ClassPlacement, date: string) {
+		return previewRosterScenario(id, { effectiveDate: date, operations: [operation] }, modifiedAt);
+	}
+	expect(() => preview({ ...placement, schoolId: 'cedar-south' }, effectiveDate)).toThrow(
+		'matching active role'
+	);
+	expect(() => preview({ ...placement, role: 'teacher' }, effectiveDate)).toThrow(
+		'matching active role'
+	);
+	expect(() => preview({ ...placement, classIds: [southClass.sourcedId] }, effectiveDate)).toThrow(
+		'destination class at the selected school'
+	);
+	expect(() => preview(placement, effectiveDate)).toThrow('no term on the Effective date');
+	expect(() => preview(placement, '2026-10-15')).toThrow('overlapping enrollment');
+	expect(getRosterSnapshot(id)).toEqual(baseline);
 });

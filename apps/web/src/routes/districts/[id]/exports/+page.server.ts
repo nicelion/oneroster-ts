@@ -31,7 +31,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 	};
 };
 
-async function createExport(id: string, form: FormData, files?: ExportFile[]) {
+function createExport(id: string, form: FormData, files?: ExportFile[]) {
 	if (!getDistrictProfile(id)) error(404, 'District profile not found.');
 	const requested = form.get('revision');
 	const revision = parseExportRevision(requested);

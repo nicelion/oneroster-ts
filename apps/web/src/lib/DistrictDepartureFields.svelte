@@ -18,7 +18,7 @@
 		grades: string[];
 		values?: DepartureFields;
 	} = $props();
-	let selected = $state(false);
+	let selected = $derived(values?.selected ?? false);
 	let student = $derived(group === 'student');
 	let prefix = $derived(departureFieldPrefixes[group]);
 	let scopeOrgs = $derived(
@@ -27,10 +27,6 @@
 	let qualifications = $derived(
 		student ? grades.map((grade) => [grade, grade]) : Object.entries(staffRoleNames)
 	);
-
-	$effect(() => {
-		selected = values?.selected ?? false;
-	});
 </script>
 
 <label class="mt-4 flex items-center gap-2 text-sm font-semibold">

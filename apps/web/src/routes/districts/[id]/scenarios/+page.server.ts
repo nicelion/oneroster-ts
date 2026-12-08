@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
@@ -8,6 +9,10 @@ import {
 } from '#lib/student-movement-fields.js';
 import { gradeStudents } from '#lib/server/apply-grade-progression.js';
 import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
+import {
+	classPlacementOperation,
+	readClassPlacementFields
+} from '#lib/server/class-placement-form.js';
 import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
 import { RosterInputError } from '#lib/server/district-roster.js';
@@ -47,21 +52,14 @@ export const load: PageServerLoad = ({ params, url }) => {
 		latest,
 		selected,
 		gradeStudents: snapshot ? gradeStudents(snapshot.dataset) : [],
-		movementRoster: snapshot
+		assignmentRoster: snapshot
 			? {
 					academicSessions: snapshot.dataset.academicSessions,
 					classes: snapshot.dataset.classes,
-					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'student'),
-					roles: snapshot.dataset.roles.filter(({ role }) => role === 'student'),
-					orgs: snapshot.dataset.orgs
-				}
-			: undefined,
-		staffRoleRoster: snapshot
-			? {
-					academicSessions: snapshot.dataset.academicSessions,
-					classes: snapshot.dataset.classes,
-					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'teacher'),
-					roles: snapshot.dataset.roles.filter(({ role }) => isStaffRole(role)),
+					enrollments: snapshot.dataset.enrollments,
+					roles: snapshot.dataset.roles.filter(
+						({ role }) => role === 'student' || isStaffRole(role)
+					),
 					orgs: snapshot.dataset.orgs
 				}
 			: undefined,
@@ -88,6 +86,29 @@ export const load: PageServerLoad = ({ params, url }) => {
 	};
 };
 
+function scheduleKey(revision: number, operations: readonly RosterOperation[]) {
+	return createHash('sha256')
+		.update(JSON.stringify([revision, operations]))
+		.digest('base64url');
+}
+
+function copiedOptions(
+	preview: ReturnType<typeof previewRosterScenario>,
+	schedule: readonly RosterOperation[]
+) {
+	const classes = preview.changes.flatMap((change) =>
+		change.file === 'classes' && !change.before && change.after ? [change.after] : []
+	);
+	if (!classes.length) return;
+	return {
+		key: scheduleKey(preview.sourceRevision, schedule),
+		classes,
+		academicSessions: preview.changes.flatMap((change) =>
+			change.file === 'academicSessions' && !change.before && change.after ? [change.after] : []
+		)
+	};
+}
+
 export const actions: Actions = {
 	preview: async ({ params, request }) => {
 		if (!getDistrictProfile(params.id)) error(404, 'District profile not found.');
@@ -105,6 +126,7 @@ export const actions: Actions = {
 		const values = {
 			effectiveDate: read('effectiveDate'),
 			studentMovements: readStudentMovementFields(fields),
+			classPlacement: readClassPlacementFields(fields, read),
 			access: fields.get('access') === 'on',
 			schoolYear: readSchoolYearFields(fields),
 			userId: read('access.userId'),
@@ -119,7 +141,26 @@ export const actions: Actions = {
 		};
 
 		try {
-			const operations: RosterOperation[] = schoolYearOperations(values.schoolYear);
+			const schedule = schoolYearOperations(values.schoolYear);
+			const modifiedAt = new Date().toISOString();
+			if (read('review') === 'schedule') {
+				const preview = previewRosterScenario(
+					params.id,
+					{ effectiveDate: values.effectiveDate, operations: schedule },
+					modifiedAt
+				);
+				return { values, copiedOptions: copiedOptions(preview, schedule) };
+			}
+
+			if (read('scheduleKey')) {
+				const source = getRosterSnapshot(params.id);
+				if (!source || scheduleKey(source.revision, schedule) !== read('scheduleKey')) {
+					throw new RosterInputError(
+						'The schedule or roster revision changed. Preview the copied classes again.'
+					);
+				}
+			}
+			const operations: RosterOperation[] = [...schedule];
 			if (values.access) {
 				const { userId, enabledUser } = values;
 				if (enabledUser !== 'true' && enabledUser !== 'false') {
@@ -128,6 +169,8 @@ export const actions: Actions = {
 				operations.push({ kind: 'access', userId, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
+			if (values.classPlacement.selected)
+				operations.push(classPlacementOperation(values.classPlacement));
 			if (values.studentArrival.selected) {
 				operations.push(arrivalOperation('student', values.studentArrival));
 			}
@@ -151,9 +194,9 @@ export const actions: Actions = {
 			const preview = previewRosterScenario(
 				params.id,
 				{ effectiveDate: values.effectiveDate, operations },
-				new Date().toISOString()
+				modifiedAt
 			);
-			return { values, preview };
+			return { values, preview, copiedOptions: copiedOptions(preview, schedule) };
 		} catch (cause) {
 			if (cause instanceof RosterInputError) return fail(400, { values, error: cause.message });
 			throw cause;

@@ -1,17 +1,10 @@
-import { type EnrollmentRow, type OneRosterDataset, type SourcedId } from '@nicelion/oneroster-ts';
-import {
-	classTermDates,
-	classTermEndOn,
-	isActiveOn,
-	isEnrollmentActiveOn
-} from '#lib/assignment-dates.js';
-import type {
-	ClassEnrollmentChange,
-	RosterOperation,
-	SchoolTransfer
-} from '#lib/roster-scenario.js';
+import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
+import type { ClassEnrollmentChange, SchoolTransfer } from '#lib/roster-scenario.js';
 import { nextAssignmentId } from './assignment-ids';
+import { addClassEnrollment } from './class-enrollments';
 import { RosterInputError } from './district-roster';
+import { endAssignmentOn } from './end-assignment';
 
 function studentAtSchool(
 	dataset: OneRosterDataset,
@@ -26,51 +19,6 @@ function studentAtSchool(
 			role.role === 'student' &&
 			isActiveOn(role, date)
 	);
-}
-
-function addStudentEnrollment(
-	dataset: OneRosterDataset,
-	userId: SourcedId,
-	schoolId: SourcedId,
-	classId: string,
-	date: string,
-	termsByClass: ReturnType<typeof classTermDates>
-) {
-	const section = dataset.classes.find(
-		(row) => row.schoolSourcedId === schoolId && row.sourcedId === classId
-	);
-	if (!section) throw new RosterInputError('Choose a destination class at the selected school.');
-	const endDate = classTermEndOn(section.sourcedId, date, termsByClass);
-	if (!endDate) {
-		throw new RosterInputError(
-			`The destination class ${section.title} has no term on the Effective date.`
-		);
-	}
-	const alreadyEnrolled = dataset.enrollments.some((row) => {
-		if (row.userSourcedId !== userId || row.classSourcedId !== classId || row.role !== 'student') {
-			return false;
-		}
-		const overlapStart = row.beginDate > date ? row.beginDate : date;
-		return overlapStart < endDate && isEnrollmentActiveOn(row, overlapStart, termsByClass);
-	});
-	if (alreadyEnrolled) {
-		throw new RosterInputError(
-			`This student already has an overlapping enrollment in ${section.title}.`
-		);
-	}
-	const enrollment: EnrollmentRow = {
-		sourcedId: nextAssignmentId(dataset, 'enrollment'),
-		status: '',
-		dateLastModified: '',
-		classSourcedId: section.sourcedId,
-		schoolSourcedId: schoolId,
-		userSourcedId: userId,
-		role: 'student',
-		primary: '',
-		beginDate: date,
-		endDate
-	};
-	dataset.enrollments.push(enrollment);
 }
 
 export function applyClassEnrollmentChange(
@@ -98,15 +46,18 @@ export function applyClassEnrollmentChange(
 	if (source.classSourcedId === operation.destinationClassId) {
 		throw new RosterInputError('Choose a different class for the section change.');
 	}
-	addStudentEnrollment(
+	addClassEnrollment(
 		dataset,
-		source.userSourcedId,
-		source.schoolSourcedId,
-		operation.destinationClassId,
+		{
+			userId: source.userSourcedId,
+			schoolId: source.schoolSourcedId,
+			classId: operation.destinationClassId,
+			role: 'student'
+		},
 		date,
 		termsByClass
 	);
-	source.endDate = date;
+	endAssignmentOn(source, date);
 }
 
 export function applySchoolTransfer(
@@ -155,20 +106,18 @@ export function applySchoolTransfer(
 			enrollment.schoolSourcedId === sourceSchoolId &&
 			isEnrollmentActiveOn(enrollment, date, termsByClass)
 		) {
-			enrollment.endDate = date;
+			endAssignmentOn(enrollment, date);
 		}
 	}
 	for (const classId of destinationClassIds) {
-		addStudentEnrollment(
+		addClassEnrollment(
 			dataset,
-			user.sourcedId,
-			destination.sourcedId,
-			classId,
+			{ userId: user.sourcedId, schoolId: destination.sourcedId, classId, role: 'student' },
 			date,
 			termsByClass
 		);
 	}
-	for (const role of sourceRoles) role.endDate = date;
+	for (const role of sourceRoles) endAssignmentOn(role, date);
 
 	const previous = sourceRoles.find(({ roleType }) => roleType === 'primary') ?? sourceRoles[0];
 	dataset.roles.push({

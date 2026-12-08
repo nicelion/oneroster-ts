@@ -68,7 +68,7 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
 
-test('downloads a two-school baseline and previews, saves, and exports exact student arrivals', async ({
+test('downloads a two-school baseline and exports dated arrivals and rollover assignments', async ({
 	page,
 	request
 }) => {
@@ -152,6 +152,7 @@ test('downloads a two-school baseline and previews, saves, and exports exact stu
 	await page.getByRole('button', { name: 'Clear all' }).click();
 	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
 	await page.getByRole('button', { name: 'Create custom export' }).click();
+	await expect(page.getByText(/bulk-custom-files/)).toBeVisible();
 	await expect(files.getByRole('link')).toHaveCount(2);
 	await expect(page.getByRole('row', { name: 'file.users absent' })).toBeVisible();
 	await files.getByRole('link', { name: /^orgs.csv/ }).click();
@@ -205,4 +206,104 @@ test('downloads a two-school baseline and previews, saves, and exports exact stu
 			beginDate: '2026-10-01'
 		}))
 	);
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+	await page.getByLabel('Effective date').fill('2027-08-01');
+	await page.getByRole('checkbox', { name: 'Create a school year' }).check();
+	await page.getByLabel('School year name').fill('2027–2028');
+	await page.getByLabel('School year start').fill('2027-08-01');
+	await page.getByLabel('School year end').fill('2028-07-01');
+	const term = page.getByRole('group', { name: 'Term 1', exact: true });
+	await term.getByLabel('Name').fill('Autumn 2027');
+	await term.getByLabel('Start').fill('2027-08-01');
+	await term.getByLabel('End').fill('2027-12-20');
+	await page.getByRole('checkbox', { name: 'Copy a class schedule' }).check();
+	await page
+		.getByRole('group', { name: 'Copy from Autumn 2026' })
+		.getByRole('checkbox', { name: 'Autumn 2027' })
+		.check();
+	await page.getByRole('button', { name: 'Preview copied classes' }).click();
+	await expect(page.getByText('Copied classes are ready to select.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Save roster scenario' })).toHaveCount(0);
+
+	const returning = parsed.dataset.users.find(
+		({ role, orgSourcedIds }) =>
+			role === 'student' && orgSourcedIds.includes(firstClass.schoolSourcedId)
+	)!;
+	await page.getByRole('checkbox', { name: 'Class placement' }).check();
+	await page.getByLabel('Person to place').selectOption(returning.sourcedId);
+	await page.getByLabel('Placement school').selectOption(firstClass.schoolSourcedId);
+	await page.getByLabel('Placement role').selectOption('student');
+	const placement = page
+		.getByRole('group', { name: 'Classes to join' })
+		.getByRole('checkbox', { name: /copy-class-2028/ })
+		.first();
+	const placementClassId = (await placement.getAttribute('value'))!;
+	await placement.check();
+
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption(firstClass.schoolSourcedId);
+	await page.getByLabel('Arrival grade').selectOption('10');
+	await page.getByLabel('Student arrival count').fill('1');
+	await page
+		.getByRole('group', { name: 'Initial class enrollments' })
+		.locator(`input[value="${placementClassId}"]`)
+		.check();
+
+	const transferring = parsed.dataset.users.find(
+		({ role, orgSourcedIds }) =>
+			role === 'student' && !orgSourcedIds.includes(firstClass.schoolSourcedId)
+	)!;
+	await page.getByRole('checkbox', { name: 'School transfer' }).check();
+	await page.getByLabel('Student transferring').selectOption(transferring.sourcedId);
+	await page.getByLabel('School to leave').selectOption(transferring.orgSourcedIds[0]);
+	await page
+		.getByRole('combobox', { name: 'Destination school', exact: true })
+		.selectOption(firstClass.schoolSourcedId);
+	await page
+		.getByRole('group', { name: 'Destination classes (optional)' })
+		.locator(`input[value="${placementClassId}"]`)
+		.check();
+
+	await page.getByRole('button', { name: 'Preview changes' }).click();
+	await expect(preview.getByText('Effective 2027-08-01 · From revision 2')).toBeVisible();
+	await page.getByRole('button', { name: 'Save roster scenario' }).click();
+	await expect(page.getByRole('heading', { name: 'Roster revision 3' })).toBeVisible();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByText('Custom file-selection test', { exact: true }).click();
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	await expect(page.getByRole('heading', { name: 'Export preview' })).toBeVisible();
+	const rolloverUrl = (await page
+		.getByRole('link', { name: 'Download ZIP' })
+		.getAttribute('href'))!;
+	const rollover = parseOneRoster12BulkZip(await (await request.get(rolloverUrl)).body());
+	expect(rollover.valid).toBe(true);
+	if (!rollover.valid) return;
+	expect(rollover.dataset.academicSessions).toEqual(
+		expect.arrayContaining(parsed.dataset.academicSessions)
+	);
+	expect(rollover.dataset.classes).toEqual(expect.arrayContaining(parsed.dataset.classes));
+	expect(rollover.dataset.enrollments).toEqual(
+		expect.arrayContaining(downloaded.dataset.enrollments)
+	);
+	expect(
+		rollover.dataset.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)
+	).toEqual([returning]);
+	const placedEnrollments = rollover.dataset.enrollments.filter(
+		({ classSourcedId }) => classSourcedId === placementClassId
+	);
+	expect(placedEnrollments).toHaveLength(3);
+	for (const userSourcedId of [
+		returning.sourcedId,
+		transferring.sourcedId,
+		rollover.dataset.users.at(-1)?.sourcedId
+	]) {
+		expect(
+			placedEnrollments.find((enrollment) => enrollment.userSourcedId === userSourcedId)
+		).toMatchObject({ beginDate: '2027-08-01', endDate: '2027-12-20' });
+	}
 });

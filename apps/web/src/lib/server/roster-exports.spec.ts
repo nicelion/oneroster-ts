@@ -72,14 +72,14 @@ test('a complete Bulk export can use a specified saved Roster snapshot', () => {
 	expect(() => saveBulkExport(id, undefined, 2)).toThrow('Roster revision 2 not found.');
 });
 
-test('an ordinary Bulk export must contain a user before they can be omitted', () => {
+test('a saved Bulk export must contain a user before they can be omitted', () => {
 	const { id, baseline } = saveDistrict();
 	const [user] = baseline.users;
 	const orgExport = saveBulkExport(id, ['orgs'], 1);
 
 	expect(getBulkOmissionUsers(id, 1)).toEqual([]);
-	expect(() => previewBulkOmission(id, 1, user.sourcedId)).toThrow('saved ordinary Bulk export');
-	expect(() => saveBulkOmission(id, 1, user.sourcedId)).toThrow('saved ordinary Bulk export');
+	expect(() => previewBulkOmission(id, 1, user.sourcedId)).toThrow('saved Bulk export');
+	expect(() => saveBulkOmission(id, 1, user.sourcedId)).toThrow('saved Bulk export');
 	expect(listExports(id).map(({ id }) => id)).toEqual([orgExport]);
 });
 

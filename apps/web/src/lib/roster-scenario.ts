@@ -1,4 +1,5 @@
 import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { ClassPlacement } from './class-placement.js';
 import type { DistrictDeparture } from './district-departure.js';
 import type { ExportFile } from './export-selection.js';
 import type { GradeAdvancement, Graduation } from './grade-progression.js';
@@ -30,6 +31,7 @@ export type SchoolTransfer = {
 export type RosterOperation =
 	| AccessChange
 	| ClassEnrollmentChange
+	| ClassPlacement
 	| SchoolTransfer
 	| DistrictDeparture
 	| StaffRoleChange

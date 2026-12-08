@@ -234,4 +234,11 @@
 			</fieldset>
 		{/each}
 	{/if}
+	<button type="submit" name="review" value="schedule" formnovalidate class="secondary-button mt-3">
+		Preview copied classes
+	</button>
+	<p class="mt-2 text-sm text-slate-600">
+		To assign people to these classes in this run, preview the copied classes first, select your
+		assignments below, then preview the full scenario.
+	</p>
 {/if}

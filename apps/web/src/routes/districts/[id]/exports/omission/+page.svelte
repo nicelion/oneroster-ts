@@ -21,7 +21,7 @@
 
 {#if form?.error || data.selectionError}
 	<p role="alert" class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-		{form?.error ?? 'Choose a user included in a saved ordinary Bulk export.'}
+		{form?.error ?? 'Choose a user included in a saved Bulk export.'}
 	</p>
 {/if}
 
@@ -48,7 +48,7 @@
 		</form>
 	{:else}
 		<p class="mt-1 max-w-prose text-sm text-slate-600">
-			Save an ordinary Bulk export containing users from this roster to establish a control.
+			Save a complete Bulk export from this roster to establish a control and choose a user.
 		</p>
 		<a class="secondary-button mt-4" href={exportsHref}>Open Bulk exports</a>
 	{/if}
