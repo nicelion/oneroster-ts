@@ -1,5 +1,16 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { manifestRowSchema, sourcedIdSchema, userRowSchema, type ManifestRow } from "../src/schemas.js";
+import {
+  enrollmentRoleSchema,
+  manifestRowSchema,
+  orgTypeSchema,
+  sourcedIdSchema,
+  userRoleSchema,
+  userRowSchema,
+  type EnrollmentRole,
+  type ManifestRow,
+  type OrgType,
+  type UserRole
+} from "../src/schemas.js";
 
 describe("schemas", () => {
   it("brands CSV-safe sourcedIds", () => {
@@ -38,6 +49,23 @@ describe("schemas", () => {
 
   it("rejects unknown manifest property names", () => {
     expect(() => manifestRowSchema.parse({ propertyName: "file.unknown", value: "bulk" })).toThrow();
+  });
+
+  it("exports reusable enum schemas and inferred enum types", () => {
+    expect(userRoleSchema.parse("student")).toBe("student");
+    expect(orgTypeSchema.parse("school")).toBe("school");
+    expect(enrollmentRoleSchema.parse("teacher")).toBe("teacher");
+    expect(() => userRoleSchema.parse("principal")).toThrow();
+
+    expectTypeOf<UserRole>().toEqualTypeOf<
+      "administrator" | "aide" | "guardian" | "parent" | "proctor" | "relative" | "student" | "teacher"
+    >();
+    expectTypeOf<OrgType>().toEqualTypeOf<
+      "department" | "school" | "district" | "local" | "state" | "national"
+    >();
+    expectTypeOf<EnrollmentRole>().toEqualTypeOf<
+      "administrator" | "aide" | "proctor" | "student" | "teacher"
+    >();
   });
 
   it("decodes OneRoster list fields into arrays", () => {

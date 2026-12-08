@@ -127,6 +127,54 @@ describe("generateOneRosterDataset", () => {
     expect(validateOneRosterDataset(dataset).errors).toEqual([]);
   });
 
+  it("supports fixed district and school sourcedIds", () => {
+    const dataset = generateOneRosterDataset({
+      seed: 81,
+      districtDefaults: [
+        {
+          name: "Greenville County School District",
+          sourcedId: "greenville-csd"
+        }
+      ],
+      schoolDefaults: [
+        {
+          name: "J.L. Mann High School",
+          sourcedId: "jl-mann-high"
+        },
+        {
+          name: "Eastside High School",
+          sourcedId: "eastside-high"
+        }
+      ],
+      counts: {
+        districts: 1,
+        schoolsPerDistrict: 1,
+        studentsPerSchool: 1,
+        teachersPerSchool: 1,
+        adminsPerSchool: 0,
+        parentsPerStudent: 0,
+        coursesPerSchool: 1,
+        classesPerSchool: 1
+      }
+    });
+
+    const district = dataset.orgs.find((org) => org.name === "Greenville County School District");
+    const mann = dataset.orgs.find((org) => org.name === "J.L. Mann High School");
+    const eastside = dataset.orgs.find((org) => org.name === "Eastside High School");
+
+    expect(district?.sourcedId).toBe("greenville-csd");
+    expect(mann?.sourcedId).toBe("jl-mann-high");
+    expect(mann?.parentSourcedId).toBe("greenville-csd");
+    expect(eastside?.sourcedId).toBe("eastside-high");
+    expect(eastside?.parentSourcedId).toBe("greenville-csd");
+    expect(dataset.users.some((user) => user.orgSourcedIds.some((orgId) => orgId === "jl-mann-high"))).toBe(true);
+    expect(dataset.roles.some((role) => role.orgSourcedId === "eastside-high")).toBe(true);
+    expect(dataset.courses.some((course) => course.orgSourcedId === "jl-mann-high")).toBe(true);
+    expect(dataset.classes.some((classRow) => classRow.schoolSourcedId === "eastside-high")).toBe(true);
+    expect(dataset.enrollments.some((enrollment) => enrollment.schoolSourcedId === "jl-mann-high")).toBe(true);
+    expect(validateOneRosterDataset(dataset).errors).toEqual([]);
+  });
+
   it("uses school default domains for generated school users", () => {
     const dataset = generateOneRosterDataset({
       seed: 80,

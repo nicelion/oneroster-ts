@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { generateOneRosterDataset } from "../src/generator.js";
 import { validateOneRosterDataset } from "../src/validation.js";
 
@@ -22,6 +22,12 @@ describe("validateOneRosterDataset", () => {
     };
 
     const result = validateOneRosterDataset(dataset);
+    expect(result.valid).toBe(false);
+    if (result.valid) {
+      expectTypeOf(result.errors).toEqualTypeOf<[]>();
+    } else {
+      expectTypeOf(result.errors).toEqualTypeOf<typeof result.errors>();
+    }
     expect(result.errors).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

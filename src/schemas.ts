@@ -38,11 +38,78 @@ const requiredSourcedIdListSchema = sourcedIdListSchema.refine(
   },
 );
 
+/** Optional metadata object used by row schemas even though metadata columns are not emitted yet. */
+export const metadataSchema = z.record(z.string(), z.string()).optional();
+
 /** OneRoster row status values. Bulk rows use the blank value. */
 export const statusSchema = z.enum(["", "active", "tobedeleted"]);
 
-/** Optional metadata object used by row schemas even though metadata columns are not emitted yet. */
-export const metadataSchema = z.record(z.string(), z.string()).optional();
+/** Academic session categories supported by OneRoster. */
+export const academicSessionTypeSchema = z.enum([
+  "gradingPeriod",
+  "semester",
+  "schoolYear",
+  "term",
+]);
+
+/** Organization types supported by OneRoster orgs.csv. */
+export const orgTypeSchema = z.enum([
+  "department",
+  "school",
+  "district",
+  "local",
+  "state",
+  "national",
+]);
+
+/** Class section types supported by OneRoster classes.csv. */
+export const classTypeSchema = z.enum(["homeroom", "scheduled"]);
+
+/** Boolean-style enabledUser values as represented in OneRoster CSV. */
+export const enabledUserSchema = z.enum(["true", "false"]);
+
+/** Legacy users.csv role values supported by OneRoster. */
+export const userRoleSchema = z.enum([
+  "administrator",
+  "aide",
+  "guardian",
+  "parent",
+  "proctor",
+  "relative",
+  "student",
+  "teacher",
+]);
+
+/** Whether a roles.csv assignment is primary or secondary for the user/org. */
+export const roleTypeSchema = z.enum(["primary", "secondary"]);
+
+/** Role values supported by OneRoster roles.csv. */
+export const roleRoleSchema = z.enum([
+  "aide",
+  "counselor",
+  "districtAdministrator",
+  "guardian",
+  "parent",
+  "principal",
+  "proctor",
+  "relative",
+  "siteAdministrator",
+  "student",
+  "systemAdministrator",
+  "teacher",
+]);
+
+/** Class enrollment role values supported by OneRoster enrollments.csv. */
+export const enrollmentRoleSchema = z.enum([
+  "administrator",
+  "aide",
+  "proctor",
+  "student",
+  "teacher",
+]);
+
+/** Primary-teacher marker values as represented in OneRoster enrollments.csv. */
+export const enrollmentPrimarySchema = z.enum(["", "true", "false"]);
 
 /** All manifest property names supported by this package. */
 export const allOneRosterManifestProperties = [
@@ -92,7 +159,7 @@ export const academicSessionRowSchema = z.object({
   /** Human-readable session name, such as 2025-2026 or Fall Term. */
   title: csvString.min(1),
   /** OneRoster academic session category. */
-  type: z.enum(["gradingPeriod", "semester", "schoolYear", "term"]),
+  type: academicSessionTypeSchema,
   /** First calendar date included in the academic session. */
   startDate: z.string().regex(datePattern),
   /** Last calendar date included in the academic session. */
@@ -116,14 +183,7 @@ export const orgRowSchema = z.object({
   /** Human-readable organization name. */
   name: csvString.min(1),
   /** OneRoster organization type, commonly district or school for rostering. */
-  type: z.enum([
-    "department",
-    "school",
-    "district",
-    "local",
-    "state",
-    "national",
-  ]),
+  type: orgTypeSchema,
   /** Optional local organization identifier assigned by the source system. */
   identifier: optionalCsvString,
   /** Parent organization sourcedId, such as a school pointing to its district. */
@@ -175,7 +235,7 @@ export const classRowSchema = z.object({
   /** Optional local class code or section code. */
   classCode: optionalCsvString,
   /** OneRoster class type, such as scheduled or homeroom. */
-  classType: z.enum(["homeroom", "scheduled"]),
+  classType: classTypeSchema,
   /** Optional physical or virtual location for the class. */
   location: optionalCsvString,
   /** sourcedId of the school organization where this class is offered. */
@@ -201,20 +261,11 @@ export const userRowSchema = z.object({
   /** Timestamp for the last change in delta exports; blank for bulk exports. */
   dateLastModified: z.union([z.literal(""), z.string().regex(dateTimePattern)]),
   /** Whether the user account is enabled for access. */
-  enabledUser: z.enum(["true", "false"]),
+  enabledUser: enabledUserSchema,
   /** Organization sourcedIds associated with the user. */
   orgSourcedIds: requiredSourcedIdListSchema,
   /** Primary legacy user role in the rostering context. */
-  role: z.enum([
-    "administrator",
-    "aide",
-    "guardian",
-    "parent",
-    "proctor",
-    "relative",
-    "student",
-    "teacher",
-  ]),
+  role: userRoleSchema,
   /** Login username for the user. */
   username: csvString.min(1),
   /** Optional external user identifiers supplied by the source system. */
@@ -254,22 +305,9 @@ export const roleRowSchema = z.object({
   /** sourcedId of the user receiving this role assignment. */
   userSourcedId: sourcedIdSchema,
   /** Whether this role is the user's primary or secondary role for the organization. */
-  roleType: z.enum(["primary", "secondary"]),
+  roleType: roleTypeSchema,
   /** OneRoster role assigned to the user for the organization. */
-  role: z.enum([
-    "aide",
-    "counselor",
-    "districtAdministrator",
-    "guardian",
-    "parent",
-    "principal",
-    "proctor",
-    "relative",
-    "siteAdministrator",
-    "student",
-    "systemAdministrator",
-    "teacher",
-  ]),
+  role: roleRoleSchema,
   /** Optional first date the role assignment is active. */
   beginDate: z.union([z.literal(""), z.string().regex(datePattern)]),
   /** Optional last date the role assignment is active. */
@@ -297,9 +335,9 @@ export const enrollmentRowSchema = z.object({
   /** sourcedId of the user enrolled in or assigned to the class. */
   userSourcedId: sourcedIdSchema,
   /** User role within this class enrollment. */
-  role: z.enum(["administrator", "aide", "proctor", "student", "teacher"]),
+  role: enrollmentRoleSchema,
   /** Indicates whether this is the primary teacher enrollment when applicable. */
-  primary: z.enum(["", "true", "false"]),
+  primary: enrollmentPrimarySchema,
   /** Optional first date the enrollment is active. */
   beginDate: z.union([z.literal(""), z.string().regex(datePattern)]),
   /** Optional last date the enrollment is active. */
@@ -308,14 +346,61 @@ export const enrollmentRowSchema = z.object({
   metadata: metadataSchema,
 });
 
+/** Type for a manifest.csv row. */
 export type ManifestRow = z.infer<typeof manifestRowSchema>;
+
+/** Literal union of supported manifest property names. */
 export type ManifestPropertyName = z.infer<typeof manifestPropertyNameSchema>;
+
+/** OneRoster row status value; blank is used for bulk exports. */
+export type Status = z.infer<typeof statusSchema>;
+
+/** OneRoster academic session type, such as schoolYear, term, semester, or gradingPeriod. */
+export type AcademicSessionType = z.infer<typeof academicSessionTypeSchema>;
+
+/** OneRoster organization type, such as district or school. */
+export type OrgType = z.infer<typeof orgTypeSchema>;
+
+/** OneRoster class section type, such as scheduled or homeroom. */
+export type ClassType = z.infer<typeof classTypeSchema>;
+
+/** String boolean value used by users.csv enabledUser. */
+export type EnabledUser = z.infer<typeof enabledUserSchema>;
+
+/** Legacy role value used on users.csv rows. */
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+/** Primary or secondary role assignment marker used by roles.csv. */
+export type RoleType = z.infer<typeof roleTypeSchema>;
+
+/** Role value used on roles.csv rows. */
+export type RoleRole = z.infer<typeof roleRoleSchema>;
+
+/** Role value used on enrollments.csv rows. */
+export type EnrollmentRole = z.infer<typeof enrollmentRoleSchema>;
+
+/** Primary-teacher marker value used on enrollments.csv rows. */
+export type EnrollmentPrimary = z.infer<typeof enrollmentPrimarySchema>;
+
+/** Type for an academicSessions.csv row. */
 export type AcademicSessionRow = z.infer<typeof academicSessionRowSchema>;
+
+/** Type for an orgs.csv row. */
 export type OrgRow = z.infer<typeof orgRowSchema>;
+
+/** Type for a courses.csv row. */
 export type CourseRow = z.infer<typeof courseRowSchema>;
+
+/** Type for a classes.csv row. */
 export type ClassRow = z.infer<typeof classRowSchema>;
+
+/** Type for a users.csv row. */
 export type UserRow = z.infer<typeof userRowSchema>;
+
+/** Type for a roles.csv row. */
 export type RoleRow = z.infer<typeof roleRowSchema>;
+
+/** Type for an enrollments.csv row. */
 export type EnrollmentRow = z.infer<typeof enrollmentRowSchema>;
 
 /** In-memory representation of the supported OneRoster rostering CSV package. */

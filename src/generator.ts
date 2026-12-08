@@ -30,6 +30,8 @@ export interface OneRosterGeneratorConfig {
   files?: GeneratedDataFile[];
   /** Global generation counts used by every generated school unless overridden by schoolDefaults. */
   counts?: Partial<GeneratorCounts>;
+  /** District defaults used before districtNames, including optional fixed sourcedIds. */
+  districtDefaults?: DistrictGeneratorDefaults[];
   /** District names to use before falling back to faker-generated names. */
   districtNames?: string[];
   /** School names to use before falling back to faker-generated names. */
@@ -69,10 +71,20 @@ export interface GeneratorCounts {
 
 export type SchoolCounts = Omit<GeneratorCounts, "districts" | "schoolsPerDistrict">;
 
+/** Per-district overrides applied to a specific generated district. */
+export interface DistrictGeneratorDefaults {
+  /** District name to write into orgs.csv. */
+  name: string;
+  /** Fixed district sourcedId to use instead of the generated district prefix and ordinal. */
+  sourcedId?: string;
+}
+
 /** Per-school overrides applied to a specific generated school. */
 export interface SchoolGeneratorDefaults {
   /** School name to write into orgs.csv. */
   name: string;
+  /** Fixed school sourcedId to use instead of the generated school prefix and ordinal. */
+  sourcedId?: string;
   /** District name for this school. Created automatically if not already listed in districtNames. */
   districtName?: string;
   /** Email domain for generated users at this school. */
@@ -116,6 +128,11 @@ interface GeneratedSchool {
   parents: UserRow[];
   courses: CourseRow[];
   classes: ClassRow[];
+}
+
+interface DistrictPlan {
+  name: string;
+  sourcedId?: string;
 }
 
 const defaultCounts: GeneratorCounts = {
@@ -182,19 +199,19 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
   const gradeBands = config.gradeBands ?? ["09", "10", "11", "12"];
   const courseNames = config.courseNames ?? defaultCourseNames;
   const schoolDefaults = config.schoolDefaults ?? [];
-
-  // School defaults can introduce district names, so merge them before deciding totals.
-  const resolvedDistrictNames = withUniqueExtras(
+  const districtPlans = buildDistrictPlans(
+    config.districtDefaults ?? [],
     config.districtNames ?? [],
-    schoolDefaults.map((school) => school.districtName).filter(isDefined)
+    schoolDefaults
   );
+
   const namedSchoolCount = Math.max(config.schoolNames?.length ?? 0, schoolDefaults.length);
 
   // Counts are targets, while named entities are minimums. This lets a config list
   // two real schools even when counts omit districts/schools entirely.
   const totalDistricts = Math.max(
     counts.districts,
-    resolvedDistrictNames.length,
+    districtPlans.length,
     namedSchoolCount > 0 ? 1 : 0
   );
   const totalSchools = Math.max(
@@ -236,14 +253,17 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
   const schools: GeneratedSchool[] = [];
 
   const districtIdByName = new Map<string, string>();
+  const districtIds: string[] = [];
 
   // Districts are generated first so schoolDefaults can attach schools by name.
   for (let districtIndex = 0; districtIndex < totalDistricts; districtIndex += 1) {
     const districtOrdinal = districtIndex + 1;
-    const districtId = `${prefixes.district}-${districtOrdinal}`;
+    const districtPlan = districtPlans[districtIndex];
+    const districtId = districtPlan?.sourcedId ?? `${prefixes.district}-${districtOrdinal}`;
     const districtName =
-      resolvedDistrictNames[districtIndex] ?? `${faker.location.city()} Unified District`;
+      districtPlan?.name ?? `${faker.location.city()} Unified District`;
     districtIdByName.set(districtName, districtId);
+    districtIds.push(districtId);
     orgs.push({
       sourcedId: asSourcedId(districtId),
       status,
@@ -259,11 +279,12 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
   for (let schoolIndex = 0; schoolIndex < totalSchools; schoolIndex += 1) {
     const schoolDefault = schoolDefaults[schoolIndex];
     const schoolOrdinal = schoolIndex + 1;
-    const schoolId = `${prefixes.school}-${schoolOrdinal}`;
+    const schoolId = schoolDefault?.sourcedId ?? `${prefixes.school}-${schoolOrdinal}`;
     const schoolName =
       schoolDefault?.name ?? config.schoolNames?.[schoolIndex] ?? `${faker.location.street()} School`;
     const districtId =
       (schoolDefault?.districtName ? districtIdByName.get(schoolDefault.districtName) : undefined) ??
+      districtIds[schoolIndex % totalDistricts] ??
       `${prefixes.district}-${(schoolIndex % totalDistricts) + 1}`;
     const schoolCounts = resolveSchoolCounts(counts, schoolDefault?.counts);
     const school: GeneratedSchool = {
@@ -632,18 +653,42 @@ function resolveSchoolCounts(
   };
 }
 
-function withUniqueExtras(primary: string[], extras: string[]): string[] {
-  const seen = new Set(primary);
-  const combined = [...primary];
-  for (const value of extras) {
-    if (!seen.has(value)) {
-      seen.add(value);
-      combined.push(value);
+function buildDistrictPlans(
+  districtDefaults: DistrictGeneratorDefaults[],
+  districtNames: string[],
+  schoolDefaults: SchoolGeneratorDefaults[]
+): DistrictPlan[] {
+  const plans: DistrictPlan[] = [];
+  const seen = new Set<string>();
+
+  const addDistrict = (name: string, sourcedId?: string) => {
+    const existing = plans.find((plan) => plan.name === name);
+    if (existing) {
+      existing.sourcedId ??= sourcedId;
+      return;
+    }
+
+    if (!seen.has(name)) {
+      seen.add(name);
+      plans.push({ name, sourcedId });
+    }
+  };
+
+  for (const districtDefault of districtDefaults) {
+    addDistrict(districtDefault.name, districtDefault.sourcedId);
+  }
+
+  for (const districtName of districtNames) {
+    addDistrict(districtName);
+  }
+
+  // A school default can name a district that was not listed globally. Add it
+  // so the generated school always has a real parent org row to reference.
+  for (const schoolDefault of schoolDefaults) {
+    if (schoolDefault.districtName) {
+      addDistrict(schoolDefault.districtName);
     }
   }
-  return combined;
-}
 
-function isDefined<T>(value: T | undefined): value is T {
-  return value !== undefined;
+  return plans;
 }

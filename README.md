@@ -104,11 +104,17 @@ Example `oneroster.config.json`:
   "files": ["academicSessions", "orgs", "courses", "classes", "users", "roles", "enrollments"],
   "systemName": "Example SIS",
   "systemCode": "example-sis",
-  "districtNames": ["North Valley District"],
+  "districtDefaults": [
+    {
+      "name": "North Valley District",
+      "sourcedId": "north-valley-district"
+    }
+  ],
   "schoolNames": ["North Valley High School", "North Valley Middle School"],
   "schoolDefaults": [
     {
       "name": "North Valley High School",
+      "sourcedId": "north-valley-high",
       "districtName": "North Valley District",
       "domain": "northvalley.example.edu",
       "counts": {
@@ -159,16 +165,19 @@ Example `oneroster.config.json`:
 }
 ```
 
+Use `districtDefaults` when a district needs a stable sourcedId instead of the generated `district-1` style IDs. `districtNames` is still supported for simple named districts without fixed IDs.
+
 `schoolDefaults` entries are useful when specific schools should have their own roster sizes. A school default can include:
 
 - `name`
+- `sourcedId`
 - `districtName`
 - `domain`
 - `counts`
 - `gradeBands`
 - `courseNames`
 
-School-level `counts`, `gradeBands`, `courseNames`, and `domain` override the global config for that school only. When `domain` is set, generated users for that school receive email addresses on that domain.
+School-level `sourcedId`, `counts`, `gradeBands`, `courseNames`, and `domain` override the global config for that school only. When `domain` is set, generated users for that school receive email addresses on that domain.
 
 Run it:
 
@@ -309,6 +318,28 @@ const fromDirectory = await parseOneRosterCsv("./oneroster-csv-directory");
 const fromBuffer = await parseOneRosterCsv(zipBuffer);
 const fromS3 = await parseOneRosterCsv(s3GetObjectResult);
 const fromS3Body = await parseOneRosterCsv(s3GetObjectResult.Body);
+```
+
+In browser apps such as SvelteKit client components, bundlers resolve a browser-specific build that accepts `File` and `Blob` ZIPs without importing Node-only modules:
+
+```ts
+import { parseOneRosterCsv } from "@nicelion/oneroster-ts";
+
+const result = await parseOneRosterCsv(file);
+```
+
+If `file` came from a Supabase Storage download, pass the returned `Blob` directly:
+
+```ts
+const { data: download } = await supabase.storage
+  .from("uploads")
+  .download(pathToZip);
+
+if (!download) {
+  throw new Error("No OneRoster ZIP downloaded");
+}
+
+const result = await parseOneRosterCsv(download);
 ```
 
 Other exported helpers include:

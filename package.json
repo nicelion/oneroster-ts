@@ -9,6 +9,10 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
       "import": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
@@ -35,6 +39,7 @@
   "dependencies": {
     "@faker-js/faker": "^9.6.0",
     "adm-zip": "^0.5.16",
+    "fflate": "^0.8.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {

@@ -66,7 +66,7 @@ export function validateOneRosterDataset(
   validateManifest(dataset, errors);
   validateReferences(dataset, errors, { allowExternalReferences });
 
-  return { valid: errors.length === 0, errors };
+  return errors.length === 0 ? { valid: true, errors: [] } : { valid: false, errors };
 }
 
 function isPartialDataset(dataset: OneRosterDataset): boolean {

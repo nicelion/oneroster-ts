@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { parseOneRosterCsv, parseOneRosterDirectory, parseOneRosterZip } from "../src/parser.js";
 import { generateOneRosterDataset } from "../src/generator.js";
 import { stringifyCsv } from "../src/csv.js";
@@ -31,7 +31,9 @@ describe("parser and writer", () => {
 
     const result = await parseOneRosterZip(zipPath);
     expect(result.valid).toBe(true);
-    expect(result.errors).toEqual([]);
+    if (!result.valid) {
+      throw new Error("Expected valid parse result");
+    }
     expect(result.dataset.users.length).toBe(4);
     expect(result.dataset.users.find((user) => user.role === "student")?.agentSourcedIds).toEqual([
       "parent-1"
@@ -76,6 +78,9 @@ describe("parser and writer", () => {
 
     const result = await parseOneRosterDirectory(dir);
     expect(result.valid).toBe(true);
+    if (!result.valid) {
+      throw new Error("Expected valid parse result");
+    }
     expect(result.dataset.classes).toHaveLength(1);
     expect(result.dataset.classes[0]?.termSourcedIds).toEqual(["term-2026-fall"]);
   });
@@ -105,6 +110,18 @@ describe("parser and writer", () => {
 
     const result = await parseOneRosterCsv(body);
     expect(result.valid).toBe(true);
+  });
+
+  it("narrows parse results by valid", async () => {
+    const bytes = createOneRosterZip(generateOneRosterDataset(config)).toBuffer();
+    const result = await parseOneRosterCsv(bytes);
+
+    if (result.valid) {
+      expect(result.dataset.users.length).toBeGreaterThan(0);
+    } else {
+      expect(result.errors.length).toBeGreaterThan(0);
+      expectTypeOf(result.dataset).toEqualTypeOf<undefined>();
+    }
   });
 
   it("encodes array fields as CSV-safe list cells", () => {

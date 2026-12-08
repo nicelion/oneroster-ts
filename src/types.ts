@@ -13,11 +13,26 @@ export interface ValidationError {
   message: string;
 }
 
-export interface ValidationResult {
-  valid: boolean;
+export interface ValidValidationResult {
+  valid: true;
+  errors: [];
+}
+
+export interface InvalidValidationResult {
+  valid: false;
   errors: ValidationError[];
 }
 
-export interface OneRosterParseResult<TDataset> extends ValidationResult {
+export type ValidationResult = ValidValidationResult | InvalidValidationResult;
+
+export interface ValidOneRosterParseResult<TDataset> extends ValidValidationResult {
   dataset: TDataset;
 }
+
+export interface InvalidOneRosterParseResult extends InvalidValidationResult {
+  dataset?: never;
+}
+
+export type OneRosterParseResult<TDataset> =
+  | ValidOneRosterParseResult<TDataset>
+  | InvalidOneRosterParseResult;
