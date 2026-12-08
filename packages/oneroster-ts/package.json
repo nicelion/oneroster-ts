@@ -24,9 +24,6 @@
     },
     "./package.json": "./package.json"
   },
-  "bin": {
-    "oneroster": "./dist/cli.js"
-  },
   "files": [
     "dist"
   ],

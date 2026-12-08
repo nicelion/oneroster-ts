@@ -1,6 +1,6 @@
 # OneRoster TypeScript
 
-The library and CLI live in `packages/oneroster-ts`. Preserve their public behavior when building the local test harness in `apps/web`. Use the [`@nicelion/oneroster-ts` exports](packages/oneroster-ts/src/index.ts) for generation, parsing, validation, and packaging. Run `pnpm check` from the workspace root to verify library or CLI changes.
+The library lives in `packages/oneroster-ts` and the CLI in `packages/oneroster-cli`. Preserve their public behavior when building the local test harness in `apps/web`. Use the [`@nicelion/oneroster-ts` exports](packages/oneroster-ts/src/index.ts) for generation, parsing, validation, and packaging. Run `pnpm check` from the workspace root to verify library or CLI changes.
 
 ## Local ingestion test harness
 

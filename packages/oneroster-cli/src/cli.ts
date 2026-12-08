@@ -2,11 +2,16 @@
 import { realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { generateOneRosterDataset, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./generator.js";
-import { parseOneRosterDirectory, parseOneRosterZip } from "./parser.js";
-import { validateOneRosterDataset } from "./validation.js";
-import { writeOneRosterZip } from "./writer.js";
-import type { OneRosterMode } from "./types.js";
+import {
+  generateOneRosterDataset,
+  parseOneRosterDirectory,
+  parseOneRosterZip,
+  validateOneRosterDataset,
+  writeOneRosterZip,
+  type GeneratedDataFile,
+  type OneRosterGeneratorConfig,
+  type OneRosterMode
+} from "@nicelion/oneroster-ts";
 
 interface ParsedArgs {
   command?: string;

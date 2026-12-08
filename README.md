@@ -2,7 +2,8 @@
 
 A pnpm and Turborepo workspace for the OneRoster 1.2 CSV library and local ingestion test harness.
 
-- [`packages/oneroster-ts`](packages/oneroster-ts) contains the publishable `@nicelion/oneroster-ts` library and `oneroster` CLI. See the [package documentation](packages/oneroster-ts/README.md) for API and CLI usage.
+- [`packages/oneroster-ts`](packages/oneroster-ts/README.md) is the publishable `@nicelion/oneroster-ts` library for parsing, validation, generation, and ZIP handling.
+- [`packages/oneroster-cli`](packages/oneroster-cli/README.md) is the publishable `@nicelion/oneroster-cli` package that provides the `oneroster` command.
 - [`apps/web`](apps/web) is the private workspace for the future web UI. When adding the app, declare `@nicelion/oneroster-ts` as a `workspace:*` dependency to use the local library.
 
 ## Development
@@ -14,13 +15,16 @@ pnpm install
 pnpm check
 ```
 
-Run an individual task with `pnpm build`, `pnpm test`, or `pnpm typecheck`. The build writes the CLI to `packages/oneroster-ts/dist/cli.js`.
+Run an individual task with `pnpm build`, `pnpm test`, or `pnpm typecheck`. After building, run the CLI from the repository root with `node packages/oneroster-cli/dist/cli.js`.
 
-## Package tarball
+## Package tarballs
 
-Build and pack the library from the repository root.
+Build and pack both packages from the repository root.
 
 ```bash
 pnpm build
 pnpm --dir packages/oneroster-ts pack
+pnpm --dir packages/oneroster-cli pack
 ```
+
+Publish the library before the CLI so the CLI's library dependency is available to install.
