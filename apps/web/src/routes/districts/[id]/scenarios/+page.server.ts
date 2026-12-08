@@ -1,6 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
+import {
+	readStudentMovementFields,
+	studentMovementOperations
+} from '#lib/student-movement-fields.js';
 import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
 import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
@@ -30,6 +34,15 @@ export const load: PageServerLoad = ({ params, url }) => {
 		revisions,
 		latest,
 		selected,
+		movementRoster: snapshot
+			? {
+					academicSessions: snapshot.dataset.academicSessions,
+					classes: snapshot.dataset.classes,
+					enrollments: snapshot.dataset.enrollments.filter(({ role }) => role === 'student'),
+					roles: snapshot.dataset.roles.filter(({ role }) => role === 'student'),
+					orgs: snapshot.dataset.orgs
+				}
+			: undefined,
 		departureScopes: {
 			orgs:
 				snapshot?.dataset.orgs.map(({ sourcedId, type, name }) => ({ sourcedId, type, name })) ??
@@ -62,6 +75,7 @@ export const actions: Actions = {
 		};
 		const values = {
 			effectiveDate: read('effectiveDate'),
+			studentMovements: readStudentMovementFields(fields),
 			access: fields.get('access') === 'on',
 			userId: read('access.userId'),
 			enabledUser: read('access.enabledUser'),
@@ -78,6 +92,7 @@ export const actions: Actions = {
 				}
 				operations.push({ kind: 'access', userId, enabledUser });
 			}
+			operations.push(...studentMovementOperations(values.studentMovements));
 			if (values.studentDeparture.selected) {
 				operations.push(departureOperation('student', values.studentDeparture));
 			}

@@ -32,8 +32,8 @@
 	{#each changes as change (`${change.file}/${change.sourcedId}`)}
 		{@const user = change.file === 'users' ? (change.after ?? change.before) : undefined}
 		{@const assignment =
-			change.before && (change.file === 'roles' || change.file === 'enrollments')
-				? change.before
+			change.file === 'roles' || change.file === 'enrollments'
+				? (change.after ?? change.before)
 				: undefined}
 		<li class="min-w-0 rounded-lg border border-slate-200 p-4">
 			<p class="font-semibold">
@@ -50,7 +50,7 @@
 				<p class="mt-1 text-sm text-slate-600">
 					{assignment.role} · User {assignment.userSourcedId} ·
 					{#if 'classSourcedId' in assignment}
-						Class {assignment.classSourcedId}
+						School {assignment.schoolSourcedId} · Class {assignment.classSourcedId}
 					{:else}
 						Organization {assignment.orgSourcedId}
 					{/if}

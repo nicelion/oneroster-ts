@@ -8,7 +8,23 @@ export type AccessChange = {
 	enabledUser: EnabledUser;
 };
 
-export type RosterOperation = AccessChange | DistrictDeparture;
+export type ClassEnrollmentChange = {
+	kind: 'class-enrollment-change';
+	userId: string;
+	sourceEnrollmentId: string;
+	destinationClassId: string;
+};
+
+export type SchoolTransfer = {
+	kind: 'school-transfer';
+	userId: string;
+	sourceSchoolId: string;
+	destinationSchoolId: string;
+	destinationClassIds: readonly string[];
+};
+
+export type RosterOperation =
+	AccessChange | ClassEnrollmentChange | SchoolTransfer | DistrictDeparture;
 
 export type RosterScenarioInput = {
 	effectiveDate: string;

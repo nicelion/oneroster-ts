@@ -4,15 +4,18 @@
 	import DepartureSelections from '#lib/DepartureSelections.svelte';
 	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
+	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	let access = $state(true);
+	let access = $state(false);
 	let dirty = $state(false);
+	let effectiveDate = $state('');
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
-		access = form?.values?.access ?? true;
+		access = form?.values?.access ?? false;
+		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
 	});
 </script>
@@ -85,7 +88,7 @@
 					name="effectiveDate"
 					required
 					min={data.latest.scenario?.effectiveDate}
-					value={form?.values?.effectiveDate ?? data.latest.scenario?.effectiveDate ?? ''}
+					bind:value={effectiveDate}
 				/>
 			</label>
 			<fieldset class="mt-5 rounded-lg border border-slate-200 px-4 pb-4">
@@ -104,6 +107,14 @@
 						users={data.users}
 						userId={form?.values?.userId}
 						enabledUser={form?.values?.enabledUser}
+					/>
+				{/if}
+				{#if data.movementRoster}
+					<StudentMovementFields
+						roster={data.movementRoster}
+						users={data.users}
+						{effectiveDate}
+						values={form?.values?.studentMovements}
 					/>
 				{/if}
 				<DistrictDepartureFields
