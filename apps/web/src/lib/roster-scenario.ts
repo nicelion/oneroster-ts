@@ -1,5 +1,6 @@
 import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
 import type { ExportFile } from './export-selection.js';
+import type { CopyClassSchedule, CreateSchoolYear } from './school-year-scenario.js';
 
 export type AccessChange = {
 	kind: 'access';
@@ -7,7 +8,7 @@ export type AccessChange = {
 	enabledUser: EnabledUser;
 };
 
-export type RosterOperation = AccessChange;
+export type RosterOperation = AccessChange | CreateSchoolYear | CopyClassSchedule;
 
 export type RosterScenarioInput = {
 	effectiveDate: string;

@@ -5,14 +5,23 @@ import type {
 	RosterRecordChange,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
+import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { RosterInputError, validationMessage } from './district-roster';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
 	const dataset = structuredClone(source);
+	const calendars = input.operations.filter((operation) => operation.kind === 'create-school-year');
+	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
+	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
 	for (const operation of input.operations) {
 		switch (operation.kind) {
+			case 'create-school-year':
+				break;
+			case 'copy-class-schedule':
+				copyClassSchedule(dataset, operation, createdCalendar);
+				break;
 			case 'access':
 				applyAccessChange(dataset, operation);
 				break;

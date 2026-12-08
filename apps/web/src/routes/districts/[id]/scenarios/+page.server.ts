@@ -7,6 +7,11 @@ import { RosterInputError } from '#lib/server/district-roster.js';
 import { saveBulkExport } from '#lib/server/roster-exports.js';
 import { previewRosterScenario, saveRosterScenario } from '#lib/server/roster-scenarios.js';
 import { getRosterSnapshot, listRosterRevisions } from '#lib/server/roster-snapshots.js';
+import {
+	readSchoolYearFields,
+	schoolYearOperations,
+	schoolYearOptions
+} from '#lib/server/school-year-scenario-form.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, url }) => {
@@ -30,6 +35,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 		latest,
 		selected,
 		savedChanges: source && snapshot ? rosterRecordChanges(source.dataset, snapshot.dataset) : [],
+		schoolYears: snapshot ? schoolYearOptions(snapshot.dataset) : [],
 		users:
 			snapshot?.dataset.users.map(({ sourcedId, givenName, familyName, enabledUser }) => ({
 				sourcedId,
@@ -51,12 +57,13 @@ export const actions: Actions = {
 		const values = {
 			effectiveDate: read('effectiveDate'),
 			access: fields.get('access') === 'on',
+			schoolYear: readSchoolYearFields(fields),
 			userId: read('access.userId'),
 			enabledUser: read('access.enabledUser')
 		};
 
 		try {
-			const operations: RosterOperation[] = [];
+			const operations: RosterOperation[] = schoolYearOperations(values.schoolYear);
 			if (values.access) {
 				const { userId, enabledUser } = values;
 				if (enabledUser !== 'true' && enabledUser !== 'false') {

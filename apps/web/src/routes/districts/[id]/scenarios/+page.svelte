@@ -2,15 +2,16 @@
 	import { resolve } from '$app/paths';
 	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
+	import SchoolYearScenarioFields from '#lib/SchoolYearScenarioFields.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-	let access = $state(true);
+	let access = $state(false);
 	let dirty = $state(false);
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
-		access = form?.values?.access ?? true;
+		access = form?.values?.access ?? false;
 		dirty = false;
 	});
 </script>
@@ -101,6 +102,11 @@
 						enabledUser={form?.values?.enabledUser}
 					/>
 				{/if}
+				<SchoolYearScenarioFields
+					years={data.schoolYears}
+					values={form?.values?.schoolYear}
+					onedit={() => (dirty = true)}
+				/>
 			</fieldset>
 			<button class="primary-button mt-5">Preview changes</button>
 		</form>
