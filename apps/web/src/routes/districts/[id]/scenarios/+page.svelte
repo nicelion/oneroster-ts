@@ -1,0 +1,157 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
+	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	let access = $state(true);
+	let dirty = $state(false);
+	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
+
+	$effect(() => {
+		access = form?.values?.access ?? true;
+		dirty = false;
+	});
+</script>
+
+<svelte:head><title>Roster changes | OneRoster</title></svelte:head>
+
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold text-teal-800">
+	<a class="hover:underline" href={resolve('/districts/[id]', { id: data.id })}>
+		← District settings
+	</a>
+	<a class="hover:underline" href={resolve('/districts/[id]/exports', { id: data.id })}>
+		Roster exports
+	</a>
+</div>
+<h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Roster changes</h1>
+<p class="mt-2 text-slate-600">{data.districtName}</p>
+
+{#if form?.error}
+	<p role="alert" class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+		{form.error}
+	</p>
+{/if}
+
+{#if data.selected}
+	{@const revision = data.selected.revision}
+	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 class="text-lg font-semibold">Roster revision {revision}</h2>
+				{#if data.selected.scenario}
+					<p class="mt-1 text-sm text-slate-600">
+						Effective {data.selected.scenario.effectiveDate} · From revision
+						{data.selected.scenario.sourceRevision}
+					</p>
+					<p class="mt-1 text-sm text-slate-600">
+						Modified <time datetime={data.selected.scenario.modifiedAt}>
+							{historyDate(data.selected.scenario.modifiedAt)} UTC
+						</time>
+					</p>
+				{:else}
+					<p class="mt-1 text-sm text-slate-600">Baseline roster</p>
+				{/if}
+			</div>
+			<form method="POST" action="?/export">
+				<input type="hidden" name="revision" value={revision} />
+				<button class="secondary-button">Create complete Bulk export</button>
+			</form>
+		</div>
+		{#if data.savedChanges.length}
+			<ScenarioChanges changes={data.savedChanges} />
+		{/if}
+	</section>
+
+	{#if revision === data.latest?.revision}
+		<form
+			method="POST"
+			action="?/preview"
+			oninput={() => (dirty = true)}
+			class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+		>
+			<h2 class="text-lg font-semibold">New roster scenario</h2>
+			<label class="mt-4 block max-w-xs text-sm font-semibold">
+				Effective date
+				<input
+					class="form-input"
+					type="date"
+					name="effectiveDate"
+					required
+					min={data.latest.scenario?.effectiveDate}
+					value={form?.values?.effectiveDate ?? data.latest.scenario?.effectiveDate ?? ''}
+				/>
+			</label>
+			<fieldset class="mt-5 rounded-lg border border-slate-200 px-4 pb-4">
+				<legend class="px-1 font-semibold">Operations</legend>
+				<label class="flex items-center gap-2 text-sm font-semibold">
+					<input
+						type="checkbox"
+						name="access"
+						bind:checked={access}
+						class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+					/>
+					Access-only change
+				</label>
+				{#if access}
+					<AccessChangeFields
+						users={data.users}
+						userId={form?.values?.userId}
+						enabledUser={form?.values?.enabledUser}
+					/>
+				{/if}
+			</fieldset>
+			<button class="primary-button mt-5">Preview changes</button>
+		</form>
+
+		{#if form?.preview && !dirty}
+			<section class="mt-7 rounded-xl border border-teal-200 bg-white p-5 sm:p-6">
+				<h2 class="text-lg font-semibold">Scenario preview</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
+				</p>
+				<ScenarioChanges changes={form.preview.changes} />
+				<form method="POST" action="?/save" class="mt-5">
+					<input type="hidden" name="token" value={form.preview.token} />
+					<button class="primary-button">Save roster scenario</button>
+				</form>
+			</section>
+		{/if}
+	{:else}
+		<a class="secondary-button mt-5" href={resolve('/districts/[id]/scenarios', { id: data.id })}>
+			Open latest roster revision
+		</a>
+	{/if}
+
+	{#if data.revisions.length > 1}
+		<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+			<h2 class="text-lg font-semibold">Roster history</h2>
+			<ul class="mt-3 divide-y divide-slate-200">
+				{#each data.revisions as entry (entry.revision)}
+					<li class="flex flex-wrap items-baseline justify-between gap-3 py-3">
+						<a
+							class="font-semibold text-teal-800 hover:underline"
+							aria-current={entry.revision === revision ? 'page' : undefined}
+							href={resolve(`/districts/[id]/scenarios?revision=${entry.revision}`, {
+								id: data.id
+							})}
+						>
+							Revision {entry.revision}
+						</a>
+						<span class="text-sm text-slate-600">
+							{entry.scenario ? `Effective ${entry.scenario.effectiveDate}` : 'Baseline roster'}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{:else}
+	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<p>Generate a baseline roster before planning a change.</p>
+		<a class="primary-button mt-4" href={resolve('/districts/[id]/exports', { id: data.id })}>
+			Generate baseline roster
+		</a>
+	</section>
+{/if}

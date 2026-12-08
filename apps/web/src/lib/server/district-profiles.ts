@@ -23,6 +23,17 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				file_counts TEXT NOT NULL CHECK (json_valid(file_counts)),
 				PRIMARY KEY (district_id, revision)
 			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_scenarios (
+				district_id TEXT NOT NULL,
+				revision INTEGER NOT NULL,
+				source_revision INTEGER NOT NULL CHECK (revision = source_revision + 1),
+				effective_date TEXT NOT NULL,
+				modified_at TEXT NOT NULL,
+				operations TEXT NOT NULL CHECK (json_valid(operations)),
+				PRIMARY KEY (district_id, revision),
+				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision),
+				FOREIGN KEY (district_id, revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS roster_exports (
 				id TEXT PRIMARY KEY NOT NULL,
 				district_id TEXT NOT NULL,

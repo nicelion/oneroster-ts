@@ -21,9 +21,17 @@
 <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
 	<h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
 	{#if !data.isNew}
-		<a class="primary-button" href={resolve('/districts/[id]/exports', { id: page.params.id! })}>
-			Roster exports
-		</a>
+		<div class="flex flex-wrap gap-2">
+			<a
+				class="secondary-button"
+				href={resolve('/districts/[id]/scenarios', { id: page.params.id! })}
+			>
+				Roster changes
+			</a>
+			<a class="primary-button" href={resolve('/districts/[id]/exports', { id: page.params.id! })}>
+				Roster exports
+			</a>
+		</div>
 	{/if}
 </div>
 
