@@ -20,3 +20,17 @@ Build a local web app that simulates a district publishing synthetic rosters to 
 2. **Publish a bulk baseline.** Confirm how the receiver picks up files, which export modes it accepts, and which folder and filename conventions it expects. Save host, port, username, remote path, and delivery conventions with the district. Support SSH key and username/password authentication. Done when the receiver ingests the baseline from the configured inbox and a failed upload can be retried from the saved ZIP.
 3. **Replay a midyear transfer.** Move one student between schools and show the affected user, roles, and enrollments before export. Send the delta, or a new bulk snapshot for a bulk-only receiver. Done when the receiver shows one student with the original ID, the old enrollment has ended, and the new one is active. Resend the same ZIP and verify the outcome stays the same. Record expected and observed importer results separately from upload status.
 4. **Expand the scenario suite.** Add new users and enrollments, midyear and end-of-year departures, and school-year rollover. Cover partial deltas, duplicate delivery, and deliberately invalid packages such as missing references. Give each scenario a fixed baseline, dated steps, and observable importer expectations. Automate assertions when the receiver exposes import results or roster state.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues and specs in GitHub Issues for `nicelion/oneroster-ts`. See `docs/agents/issue-tracker.md` for ticket operations.
+
+### Triage labels
+
+Use the five default triage labels. See `docs/agents/triage-labels.md` when assigning a triage state.
+
+### Domain docs
+
+Use the single-context layout. See `docs/agents/domain.md` before exploring the codebase or proposing a change to domain terminology or architecture.
