@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { stat } from "node:fs/promises";
-import { readFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { generateOneRosterDataset, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./generator.js";
 import { parseOneRosterDirectory, parseOneRosterZip } from "./parser.js";
 import { validateOneRosterDataset } from "./validation.js";
@@ -222,7 +223,20 @@ Common generate flags:
   --classes-per-school 12`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+function isCliEntryPoint(entryPath: string | undefined): boolean {
+  if (!entryPath) {
+    return false;
+  }
+
+  try {
+    // Package managers can launch the executable through a symlink.
+    return import.meta.url === pathToFileURL(realpathSync(entryPath)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isCliEntryPoint(process.argv[1])) {
   runCli().then((exitCode) => {
     process.exitCode = exitCode;
   });

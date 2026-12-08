@@ -1,55 +1,17 @@
 {
-  "name": "@nicelion/oneroster-ts",
-  "version": "0.1.0",
-  "description": "Type-safe OneRoster CSV generation, parsing, and validation for TypeScript.",
-  "type": "module",
-  "license": "MIT",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "browser": {
-        "types": "./dist/browser.d.ts",
-        "default": "./dist/browser.js"
-      },
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
-    },
-    "./package.json": "./package.json"
-  },
-  "bin": {
-    "oneroster": "./dist/cli.js"
-  },
-  "files": [
-    "dist"
-  ],
-  "scripts": {
-    "build": "tsup",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
-  },
-  "dependencies": {
-    "@faker-js/faker": "^9.6.0",
-    "adm-zip": "^0.5.16",
-    "fflate": "^0.8.3",
-    "zod": "^4.0.0"
-  },
-  "devDependencies": {
-    "@types/adm-zip": "^0.5.7",
-    "@types/node": "^22.10.0",
-    "tsup": "^8.3.5",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
-  },
+  "name": "oneroster-workspace",
+  "private": true,
+  "packageManager": "pnpm@9.14.4",
   "engines": {
     "node": ">=20"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "check": "turbo run typecheck test build"
+  },
+  "devDependencies": {
+    "turbo": "^2.10.2"
   }
 }

@@ -1,6 +1,6 @@
 # OneRoster TypeScript
 
-This repository provides the OneRoster 1.2 CSV generator, parser, validator, and ZIP writer used by the library and CLI. Preserve their public behavior when adding the local test harness. Reuse the exports in [`src/index.ts`](src/index.ts) for generation, parsing, validation, and packaging. Use `pnpm check` to verify library or CLI changes.
+The library and CLI live in `packages/oneroster-ts`. Preserve their public behavior when building the local test harness in `apps/web`. Use the [`@nicelion/oneroster-ts` exports](packages/oneroster-ts/src/index.ts) for generation, parsing, validation, and packaging. Run `pnpm check` from the workspace root to verify library or CLI changes.
 
 ## Local ingestion test harness
 
