@@ -94,12 +94,13 @@ test('previews and exports exactly two new students with the chosen grade and cl
 	for (const { sourcedId, after } of users) {
 		expect(after).toMatchObject({
 			enabledUser: 'true',
-			givenName: expect.stringMatching(/\S/),
-			familyName: expect.stringMatching(/\S/),
 			grades: ['10'],
 			orgSourcedIds: [schoolId],
 			agentSourcedIds: []
 		});
+		const exported = saved.users.find((user) => user.sourcedId === sourcedId);
+		expect(exported?.givenName).toMatch(/\S/);
+		expect(exported?.familyName).toMatch(/\S/);
 		expect(saved.roles.filter(({ userSourcedId }) => userSourcedId === sourcedId)).toMatchObject([
 			{
 				role: 'student',

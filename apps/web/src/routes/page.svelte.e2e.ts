@@ -186,7 +186,7 @@ test('downloads a two-school baseline and previews, saves, and exports exact stu
 	const startedDownload = page.waitForEvent('download');
 	await page.getByRole('link', { name: 'Download ZIP' }).click();
 	const scenarioZip = await startedDownload;
-	const downloaded = parseOneRoster12BulkZip(await readFile((await scenarioZip.path())!));
+	const downloaded = parseOneRoster12BulkZip(await readFile(await scenarioZip.path()));
 	expect(downloaded.valid).toBe(true);
 	if (!downloaded.valid) return;
 	const arrivals = downloaded.dataset.users.slice(parsed.dataset.users.length);
