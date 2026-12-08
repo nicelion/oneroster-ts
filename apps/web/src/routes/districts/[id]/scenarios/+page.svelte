@@ -3,12 +3,18 @@
 	import AccessChangeFields from '#lib/AccessChangeFields.svelte';
 	import DepartureSelections from '#lib/DepartureSelections.svelte';
 	import DistrictDepartureFields from '#lib/DistrictDepartureFields.svelte';
+	import GradeProgressionFields from '#lib/GradeProgressionFields.svelte';
+	import GraduationDecisions from '#lib/GraduationDecisions.svelte';
 	import ScenarioChanges from '#lib/ScenarioChanges.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let access = $state(true);
 	let dirty = $state(false);
+	let effectiveDate = $derived(
+		form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? ''
+	);
+	const gradeSchools = $derived(data.departureScopes.orgs.filter(({ type }) => type === 'school'));
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
@@ -85,7 +91,7 @@
 					name="effectiveDate"
 					required
 					min={data.latest.scenario?.effectiveDate}
-					value={form?.values?.effectiveDate ?? data.latest.scenario?.effectiveDate ?? ''}
+					bind:value={effectiveDate}
 				/>
 			</label>
 			<fieldset class="mt-5 rounded-lg border border-slate-200 px-4 pb-4">
@@ -116,6 +122,20 @@
 					{...data.departureScopes}
 					values={form?.values?.staffDeparture}
 				/>
+				<GradeProgressionFields
+					operation="advanceGrade"
+					students={data.gradeStudents}
+					schools={gradeSchools}
+					{effectiveDate}
+					values={form?.values?.advanceGrade}
+				/>
+				<GradeProgressionFields
+					operation="graduation"
+					students={data.gradeStudents}
+					schools={gradeSchools}
+					{effectiveDate}
+					values={form?.values?.graduation}
+				/>
 			</fieldset>
 			<button class="primary-button mt-5">Preview changes</button>
 		</form>
@@ -127,6 +147,11 @@
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
+				<GraduationDecisions
+					candidates={form.preview.graduationCandidates}
+					operations={form.preview.operations}
+					students={data.gradeStudents}
+				/>
 				<ScenarioChanges changes={form.preview.changes} />
 				<form method="POST" action="?/save" class="mt-5">
 					<input type="hidden" name="token" value={form.preview.token} />

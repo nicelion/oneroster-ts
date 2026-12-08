@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { OneRosterDataset } from '@nicelion/oneroster-ts';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterScenario, RosterScenarioInput } from '#lib/roster-scenario.js';
+import { graduationCandidates } from './apply-grade-progression';
 import { applyRosterScenario, rosterRecordChanges } from './apply-roster-scenario';
 import { withDatabase } from './district-profiles';
 import { RosterInputError } from './district-roster';
@@ -81,6 +82,11 @@ export function previewRosterScenario(
 	return {
 		...scenario,
 		changes: rosterRecordChanges(source.dataset, dataset),
+		graduationCandidates: operations.some(
+			({ kind }) => kind === 'advance-grade' || kind === 'graduation'
+		)
+			? graduationCandidates(source.dataset, input.effectiveDate)
+			: [],
 		token: previewToken({ ...scenario, districtId, resultDigest: digest(dataset) })
 	};
 }

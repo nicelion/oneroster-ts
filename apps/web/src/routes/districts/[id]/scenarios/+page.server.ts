@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RosterOperation } from '#lib/roster-scenario.js';
+import { gradeStudents } from '#lib/server/apply-grade-progression.js';
 import { rosterRecordChanges } from '#lib/server/apply-roster-scenario.js';
 import { departureOperation, readDepartureFields } from '#lib/server/departure-form.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
@@ -30,6 +31,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 		revisions,
 		latest,
 		selected,
+		gradeStudents: snapshot ? gradeStudents(snapshot.dataset) : [],
 		departureScopes: {
 			orgs:
 				snapshot?.dataset.orgs.map(({ sourcedId, type, name }) => ({ sourcedId, type, name })) ??
@@ -60,13 +62,21 @@ export const actions: Actions = {
 			const value = fields.get(name);
 			return typeof value === 'string' ? value : '';
 		};
+		const readGradeSelections = (name: string) => ({
+			selected: read(name) === 'on',
+			userIds: [
+				...new Set(fields.getAll(`${name}.userId`).filter((value) => typeof value === 'string'))
+			]
+		});
 		const values = {
 			effectiveDate: read('effectiveDate'),
 			access: fields.get('access') === 'on',
 			userId: read('access.userId'),
 			enabledUser: read('access.enabledUser'),
 			studentDeparture: readDepartureFields(read, 'student'),
-			staffDeparture: readDepartureFields(read, 'staff')
+			staffDeparture: readDepartureFields(read, 'staff'),
+			advanceGrade: readGradeSelections('advanceGrade'),
+			graduation: readGradeSelections('graduation')
 		};
 
 		try {
@@ -83,6 +93,12 @@ export const actions: Actions = {
 			}
 			if (values.staffDeparture.selected) {
 				operations.push(departureOperation('staff', values.staffDeparture));
+			}
+			if (values.advanceGrade.selected) {
+				operations.push({ kind: 'advance-grade', userIds: values.advanceGrade.userIds });
+			}
+			if (values.graduation.selected) {
+				operations.push({ kind: 'graduation', userIds: values.graduation.userIds });
 			}
 			const preview = previewRosterScenario(
 				params.id,

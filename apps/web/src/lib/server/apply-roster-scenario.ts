@@ -6,6 +6,7 @@ import type {
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
 import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
+import { advanceGrades, graduateStudents } from './apply-grade-progression';
 import { RosterInputError, validationMessage } from './district-roster';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
@@ -22,6 +23,12 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 				applyDistrictDeparture(dataset, selectedUserIds, input.effectiveDate);
 				return { ...operation, selectedUserIds };
 			}
+			case 'advance-grade':
+				advanceGrades(source, dataset, operation, input.effectiveDate);
+				break;
+			case 'graduation':
+				graduateStudents(source, dataset, operation, input.effectiveDate);
+				break;
 		}
 		return operation;
 	});
