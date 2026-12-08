@@ -5,24 +5,33 @@ import type {
 	RosterRecordChange,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
-import { applyDistrictDeparture, selectDistrictDepartures } from './apply-district-departure';
-import { advanceGrades, graduateStudents } from './apply-grade-progression';
+import { applyDistrictDeparture } from './apply-district-departure';
+import { advanceGrades } from './apply-grade-progression';
 import { applyRosterArrival } from './apply-roster-arrival';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, validationMessage } from './district-roster';
-import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
+import { planRosterDepartures } from './plan-roster-departures';
+import {
+	applyClassEnrollmentChange,
+	applySchoolTransfer,
+	validateStudentMovementConflicts
+} from './student-movements';
 
 export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
+	const { operations, departingUserIds } = planRosterDepartures(source, input);
+	validateStudentMovementConflicts(source, operations);
 	const dataset = structuredClone(source);
-	const calendars = input.operations.filter((operation) => operation.kind === 'create-school-year');
+	const calendars = operations.filter((operation) => operation.kind === 'create-school-year');
 	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
 	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
-	const operations = input.operations.map((operation) => {
+	for (const operation of operations) {
 		switch (operation.kind) {
 			case 'create-school-year':
+			case 'departure':
+			case 'graduation':
 				break;
 			case 'copy-class-schedule':
 				copyClassSchedule(dataset, operation, createdCalendar);
@@ -42,20 +51,13 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 			case 'staff-role-change':
 				applyStaffRoleChange(dataset, operation, input.effectiveDate);
 				break;
-			case 'departure': {
-				const selectedUserIds = selectDistrictDepartures(dataset, operation, input.effectiveDate);
-				applyDistrictDeparture(dataset, selectedUserIds, input.effectiveDate);
-				return { ...operation, selectedUserIds };
-			}
 			case 'advance-grade':
 				advanceGrades(source, dataset, operation, input.effectiveDate);
 				break;
-			case 'graduation':
-				graduateStudents(source, dataset, operation, input.effectiveDate);
-				break;
 		}
-		return operation;
-	});
+	}
+	if (departingUserIds.length)
+		applyDistrictDeparture(dataset, departingUserIds, input.effectiveDate);
 
 	const result = validateOneRosterDataset(dataset, {
 		mode: 'bulk',

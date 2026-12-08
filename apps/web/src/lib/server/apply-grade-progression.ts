@@ -7,7 +7,6 @@ import {
 	type GradeStudent,
 	type Graduation
 } from '#lib/grade-progression.js';
-import { applyDistrictDeparture } from './apply-district-departure';
 import { RosterInputError } from './district-roster';
 
 export function gradeStudents({ users, roles }: OneRosterDataset): GradeStudent[] {
@@ -72,9 +71,8 @@ export function advanceGrades(
 	}
 }
 
-export function graduateStudents(
+export function selectGraduates(
 	source: OneRosterDataset,
-	dataset: OneRosterDataset,
 	operation: Graduation,
 	effectiveDate: string
 ) {
@@ -82,7 +80,7 @@ export function graduateStudents(
 	if (students.some(({ grades }) => !grades.includes(terminalGrade))) {
 		throw new RosterInputError(`Choose Grade ${terminalGrade} students for Graduation.`);
 	}
-	applyDistrictDeparture(dataset, operation.userIds, effectiveDate);
+	return students.map(({ sourcedId }) => sourcedId);
 }
 
 export function graduationCandidates(source: OneRosterDataset, effectiveDate: string) {
