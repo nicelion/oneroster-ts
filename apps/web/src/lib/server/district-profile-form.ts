@@ -1,0 +1,85 @@
+import {
+	countKeys,
+	emailRoleKeys,
+	mapRosterCounts,
+	prefixKeys,
+	type DistrictProfile,
+	type SchoolProfile
+} from '#lib/district-profile.js';
+
+export function toFormValues(profile: DistrictProfile): DistrictProfile<string> {
+	return {
+		...profile,
+		seed: String(profile.seed),
+		schools: profile.schools.map((school) => ({
+			...school,
+			counts: mapRosterCounts((key) => String(school.counts[key]))
+		}))
+	};
+}
+
+export function readDistrictProfileForm(formData: FormData) {
+	const read = (field: string) => {
+		const value = formData.get(field);
+		return typeof value === 'string' ? value.trim() : '';
+	};
+	// Each school row submits its own index so there is no separate count to trust.
+	const schoolIndexes = [
+		...new Set(formData.getAll('school').filter((value) => typeof value === 'string'))
+	];
+	const values: DistrictProfile<string> = {
+		name: read('name'),
+		seed: read('seed'),
+		sourcedId: read('sourcedId'),
+		schools: schoolIndexes.map((index) => ({
+			name: read(`school.${index}.name`),
+			sourcedId: read(`school.${index}.sourcedId`),
+			counts: mapRosterCounts((key) => read(`school.${index}.${key}`))
+		})),
+		idPrefixes: readOptional('prefix', prefixKeys, read),
+		emailTemplates: readOptional('email', emailRoleKeys, read)
+	};
+
+	if (!values.name) return { values, error: 'Enter a district name.' };
+	if (!isInteger(values.seed)) return { values, error: 'Enter a whole number for the seed.' };
+
+	const schools: SchoolProfile[] = [];
+	const names = new Set<string>();
+	const sourcedIds = new Set(values.sourcedId ? [values.sourcedId] : []);
+	for (const [index, school] of values.schools.entries()) {
+		if (!school.name) return { values, error: `Enter a name for school ${index + 1}.` };
+		if (names.has(school.name)) return { values, error: `Enter a unique name for ${school.name}.` };
+		if (school.sourcedId && sourcedIds.has(school.sourcedId)) {
+			return { values, error: `Enter a unique sourcedId override for ${school.name}.` };
+		}
+		if (countKeys.some((key) => !isInteger(school.counts[key]) || Number(school.counts[key]) < 0)) {
+			return {
+				values,
+				error: `Enter nonnegative whole numbers for the roster sizes at ${school.name}.`
+			};
+		}
+
+		names.add(school.name);
+		if (school.sourcedId) sourcedIds.add(school.sourcedId);
+		schools.push({ ...school, counts: mapRosterCounts((key) => Number(school.counts[key])) });
+	}
+
+	return { profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile };
+}
+
+function isInteger(value: string): boolean {
+	return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function readOptional<Key extends string>(
+	group: string,
+	keys: Key[],
+	read: (field: string) => string
+): Partial<Record<Key, string>> {
+	const result: Partial<Record<Key, string>> = {};
+	for (const key of keys) {
+		const value = read(`${group}.${key}`);
+		if (value) result[key] = value;
+	}
+	return result;
+}

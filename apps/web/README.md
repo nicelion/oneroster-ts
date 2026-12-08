@@ -9,6 +9,12 @@ pnpm dev
 
 Turbo builds the library first, then starts the app at `http://127.0.0.1:5173` by default. If you edit the library while the app is running, rebuild it with `pnpm --filter @nicelion/oneroster-ts build`.
 
+## District profiles
+
+Select **New district** to name a district and add schools. Each school has its own roster sizes and optional `sourcedId` override. **Advanced settings** holds the generation seed, the district's `sourcedId` override, ID prefixes, and email templates. Save the district to return to the home list, then select it there to edit its profile.
+
+The app creates a SQLite database at `apps/web/.data/districts.sqlite` on first use. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
+
 `pnpm check` runs the app's typecheck, server tests, and build alongside the library and CLI checks. The web server tests include a smoke test that generates, validates, packages, and parses a synthetic roster through the workspace dependency.
 
 ## Browser tests
@@ -21,4 +27,4 @@ pnpm --filter @nicelion/oneroster-web test:browser
 pnpm --filter @nicelion/oneroster-web test:e2e
 ```
 
-The end-to-end suite builds the app and its library dependency through Turbo, then starts Vite preview on `127.0.0.1:4173`.
+The end-to-end suite builds the app and its library dependency through Turbo, then starts Vite preview on `127.0.0.1:4173` with a temporary database.

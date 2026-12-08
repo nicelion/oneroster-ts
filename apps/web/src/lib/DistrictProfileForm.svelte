@@ -1,0 +1,193 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
+	import {
+		blankSchool,
+		countKeys,
+		emailRoleKeys,
+		emailRoles,
+		prefixKeys,
+		rosterCounts,
+		sourcedIdPrefixes,
+		type DistrictProfile
+	} from './district-profile';
+
+	let { initial, error }: { initial: DistrictProfile<string>; error?: string } = $props();
+	let schools = $state(untrack(() => initial.schools.map((school) => ({ ...school }))));
+	let saving = $state(false);
+	const emailPlaceholder = '{firstName}.{lastName}@example.test';
+</script>
+
+<form
+	method="POST"
+	class="mt-7 space-y-5"
+	use:enhance={() => {
+		saving = true;
+		return async ({ update }) => {
+			try {
+				await update();
+			} finally {
+				saving = false;
+			}
+		};
+	}}
+>
+	{#if error}
+		<p
+			role="alert"
+			class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900"
+		>
+			{error}
+		</p>
+	{/if}
+
+	<section
+		aria-labelledby="district-details"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<h2 id="district-details" class="text-lg font-semibold tracking-tight">District details</h2>
+		<label class="mt-4 block max-w-lg text-sm font-medium">
+			District name
+			<input
+				class="form-input"
+				name="name"
+				value={initial.name}
+				placeholder="Pine Valley School District"
+				required
+			/>
+		</label>
+	</section>
+
+	<section
+		aria-labelledby="district-schools"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div>
+				<h2 id="district-schools" class="text-lg font-semibold tracking-tight">Schools</h2>
+				<p class="mt-1 text-sm text-slate-600">Set the roster size for each school.</p>
+			</div>
+			<button type="button" class="secondary-button" onclick={() => schools.push(blankSchool())}>
+				<span aria-hidden="true">+</span> Add school
+			</button>
+		</div>
+
+		{#each schools as school, index (school)}
+			<fieldset class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
+				<legend class="px-1 text-sm font-semibold">School {index + 1}</legend>
+				<input type="hidden" name="school" value={index} />
+				<div class="grid items-end gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+					<label class="block text-sm font-medium">
+						School name
+						<input
+							class="form-input"
+							name="school.{index}.name"
+							bind:value={school.name}
+							required
+						/>
+					</label>
+					<label class="block text-sm font-medium">
+						School sourcedId override <span class="font-normal text-slate-600">(optional)</span>
+						<input
+							class="form-input"
+							name="school.{index}.sourcedId"
+							bind:value={school.sourcedId}
+						/>
+					</label>
+					<button
+						type="button"
+						class="min-h-9 justify-self-start rounded px-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-red-800"
+						aria-label="Remove school {index + 1}"
+						onclick={() => schools.splice(index, 1)}
+					>
+						Remove
+					</button>
+				</div>
+				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+					{#each countKeys as key (key)}
+						<label class="block text-sm font-medium">
+							{rosterCounts[key].label}
+							<input
+								class="form-input tabular-nums"
+								type="number"
+								name="school.{index}.{key}"
+								value={school.counts[key]}
+								min="0"
+								step="1"
+								required
+							/>
+						</label>
+					{/each}
+				</div>
+			</fieldset>
+		{:else}
+			<p class="mt-4 text-sm text-slate-600">No schools configured.</p>
+		{/each}
+	</section>
+
+	<details class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6" open={Boolean(error)}>
+		<summary class="cursor-pointer rounded-sm text-lg font-semibold tracking-tight">
+			Advanced settings
+		</summary>
+		<div class="mt-5 space-y-6">
+			<label class="block max-w-48 text-sm font-medium">
+				Seed
+				<input
+					class="form-input tabular-nums"
+					type="number"
+					name="seed"
+					value={initial.seed}
+					step="1"
+					required
+				/>
+			</label>
+
+			<label class="block max-w-lg text-sm font-medium">
+				District sourcedId override <span class="font-normal text-slate-600">(optional)</span>
+				<input class="form-input" name="sourcedId" value={initial.sourcedId} />
+			</label>
+
+			<fieldset class="border-t border-slate-200 pt-1">
+				<legend class="pr-3 font-semibold">sourcedId prefixes</legend>
+				<p class="mt-1 text-sm text-slate-600">
+					Leave a prefix blank to use the generator default.
+				</p>
+				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+					{#each prefixKeys as key (key)}
+						<label class="block text-sm font-medium">
+							{sourcedIdPrefixes[key]} prefix
+							<input class="form-input" name="prefix.{key}" value={initial.idPrefixes[key] ?? ''} />
+						</label>
+					{/each}
+				</div>
+			</fieldset>
+
+			<fieldset class="border-t border-slate-200 pt-1">
+				<legend class="pr-3 font-semibold">Email templates</legend>
+				<p class="mt-1 text-sm text-slate-600">
+					Save the address patterns you want to use for synthetic users.
+				</p>
+				<div class="mt-3 grid gap-3 sm:grid-cols-2">
+					{#each emailRoleKeys as role (role)}
+						<label class="block text-sm font-medium">
+							{emailRoles[role]} email template
+							<input
+								class="form-input"
+								name="email.{role}"
+								value={initial.emailTemplates[role] ?? ''}
+								placeholder={emailPlaceholder}
+								spellcheck="false"
+							/>
+						</label>
+					{/each}
+				</div>
+			</fieldset>
+		</div>
+	</details>
+
+	<div class="flex flex-wrap items-center gap-3">
+		<button class="primary-button" disabled={saving}>{saving ? 'Saving…' : 'Save district'}</button>
+		<a href={resolve('/')} class="secondary-button">Cancel</a>
+	</div>
+</form>

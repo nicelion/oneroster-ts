@@ -9,6 +9,9 @@ node_modules
 /.svelte-kit
 /build
 
+# Local district profiles
+/.data/
+
 # OS
 .DS_Store
 Thumbs.db
