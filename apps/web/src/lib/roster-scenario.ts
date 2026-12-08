@@ -4,6 +4,7 @@ import type { ExportFile } from './export-selection.js';
 import type { GradeAdvancement, Graduation } from './grade-progression.js';
 import type { RosterArrival } from './roster-arrival.js';
 import type { CopyClassSchedule, CreateSchoolYear } from './school-year-scenario.js';
+import type { StaffRoleChange } from './staff-role-change.js';
 
 export type AccessChange = {
 	kind: 'access';
@@ -31,6 +32,7 @@ export type RosterOperation =
 	| ClassEnrollmentChange
 	| SchoolTransfer
 	| DistrictDeparture
+	| StaffRoleChange
 	| GradeAdvancement
 	| Graduation
 	| CreateSchoolYear
