@@ -48,13 +48,21 @@
 		<h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Export preview</h1>
 		<p class="mt-2 font-mono text-sm break-all text-slate-600">{data.archive.filename}</p>
 	</div>
-	<a
-		class="primary-button"
-		href={resolve('/districts/[id]/exports/[exportId]/download', data.params)}
-		download
-	>
-		Download ZIP
-	</a>
+	<div class="flex flex-wrap gap-2">
+		<a
+			class="secondary-button"
+			href={resolve('/districts/[id]/exports/[exportId]/receiver-results', data.params)}
+		>
+			Receiver results
+		</a>
+		<a
+			class="primary-button"
+			href={resolve('/districts/[id]/exports/[exportId]/download', data.params)}
+			download
+		>
+			Download ZIP
+		</a>
+	</div>
 </div>
 
 <div class="mt-7 grid min-w-0 items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">

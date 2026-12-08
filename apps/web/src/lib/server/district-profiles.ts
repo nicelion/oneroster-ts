@@ -60,6 +60,20 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				PRIMARY KEY (export_id, file, row_number),
 				FOREIGN KEY (export_id, file) REFERENCES export_files(export_id, name)
 			) STRICT, WITHOUT ROWID;
+			CREATE TABLE IF NOT EXISTS receiver_observations (
+				id INTEGER PRIMARY KEY,
+				export_id TEXT NOT NULL REFERENCES roster_exports(id),
+				comparison_export_id TEXT REFERENCES roster_exports(id),
+				recorded_at TEXT NOT NULL,
+				attempt TEXT NOT NULL,
+				delivery_status TEXT NOT NULL,
+				import_outcome TEXT NOT NULL,
+				expected TEXT NOT NULL,
+				observed TEXT NOT NULL,
+				duplicate_users TEXT NOT NULL,
+				duplicate_assignments TEXT NOT NULL
+			) STRICT;
+			CREATE INDEX IF NOT EXISTS receiver_observations_by_export ON receiver_observations(export_id);
 		`);
 		return operation(database);
 	} finally {
