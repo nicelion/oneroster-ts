@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import DistrictProfileForm from '#lib/DistrictProfileForm.svelte';
@@ -6,6 +7,8 @@
 
 	let { data, form }: PageProps = $props();
 	let title = $derived(data.isNew ? 'New district' : 'Edit district');
+	let deleteDialog = $state<HTMLDialogElement>();
+	let deleting = $state(false);
 </script>
 
 <svelte:head>
@@ -31,6 +34,13 @@
 			<a class="primary-button" href={resolve('/districts/[id]/exports', { id: page.params.id! })}>
 				Roster exports
 			</a>
+			<button
+				type="button"
+				class="secondary-button border-red-200 text-red-800 hover:border-red-700 hover:text-red-900"
+				onclick={() => deleteDialog?.showModal()}
+			>
+				Delete district
+			</button>
 		</div>
 	{/if}
 </div>
@@ -38,3 +48,52 @@
 {#key form ?? data}
 	<DistrictProfileForm initial={form?.values ?? data.values} error={form?.error} />
 {/key}
+
+{#if !data.isNew}
+	<dialog
+		bind:this={deleteDialog}
+		aria-labelledby="delete-district-title"
+		aria-describedby="delete-district-description"
+		oncancel={(event) => {
+			if (deleting) event.preventDefault();
+		}}
+		class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 text-slate-950 shadow-xl backdrop:bg-slate-950/40"
+	>
+		<h2 id="delete-district-title" class="text-lg font-semibold">Delete district?</h2>
+		<p id="delete-district-description" class="mt-2 text-sm leading-relaxed text-slate-700">
+			This will permanently delete <strong class="wrap-anywhere">{data.values.name}</strong> and its saved
+			roster snapshots, scenarios, exports, and receiver observations from this app.
+		</p>
+		<form
+			method="POST"
+			action="?/delete"
+			class="mt-5 flex flex-wrap justify-end gap-2"
+			use:enhance={() => {
+				deleting = true;
+				return async ({ update }) => {
+					try {
+						await update();
+					} finally {
+						deleting = false;
+					}
+				};
+			}}
+		>
+			<input type="hidden" name="confirmDistrict" value={page.params.id} />
+			<button
+				type="button"
+				class="secondary-button"
+				disabled={deleting}
+				onclick={() => deleteDialog?.close()}
+			>
+				Cancel
+			</button>
+			<button
+				class="primary-button bg-red-700 hover:bg-red-800 focus-visible:outline-red-700"
+				disabled={deleting}
+			>
+				{deleting ? 'Deleting…' : 'Delete permanently'}
+			</button>
+		</form>
+	</dialog>
+{/if}

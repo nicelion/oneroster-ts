@@ -5,6 +5,7 @@ import { blankSchool, defaultCalendar } from '#lib/district-profile.js';
 import { readDistrictProfileForm, toFormValues } from '#lib/server/district-profile-form.js';
 import {
 	createDistrictProfile,
+	deleteDistrictProfile,
 	getDistrictProfile,
 	updateDistrictProfile
 } from '#lib/server/district-profiles.js';
@@ -55,6 +56,15 @@ export const actions: Actions = {
 		const school = profile.schools[result.editSchoolIndex];
 		if (school)
 			redirect(303, resolve('/districts/[id]/schools/[schoolId]', { id, schoolId: school.id }));
+		redirect(303, resolve('/'));
+	},
+	delete: async ({ params, request }) => {
+		if (params.id === 'new') error(404, 'District profile not found.');
+		const formData = await request.formData();
+		if (formData.get('confirmDistrict') !== params.id) {
+			error(400, 'Confirm district deletion before continuing.');
+		}
+		deleteDistrictProfile(params.id);
 		redirect(303, resolve('/'));
 	}
 };

@@ -150,3 +150,30 @@ export function updateDistrictProfile(id: string, { name, ...settings }: Distric
 		return result.changes > 0;
 	});
 }
+
+export function deleteDistrictProfile(id: string): void {
+	withDatabase((db) => {
+		db.exec('BEGIN IMMEDIATE');
+		try {
+			for (const table of [
+				'receiver_observations',
+				'bulk_omission_tests',
+				'export_rows',
+				'export_files'
+			]) {
+				db.prepare(
+					`DELETE FROM ${table}
+					 WHERE export_id IN (SELECT id FROM roster_exports WHERE district_id = ?)`
+				).run(id);
+			}
+			for (const table of ['roster_exports', 'roster_scenarios', 'roster_snapshots']) {
+				db.prepare(`DELETE FROM ${table} WHERE district_id = ?`).run(id);
+			}
+			db.prepare('DELETE FROM district_profiles WHERE id = ?').run(id);
+			db.exec('COMMIT');
+		} catch (cause) {
+			db.exec('ROLLBACK');
+			throw cause;
+		}
+	});
+}

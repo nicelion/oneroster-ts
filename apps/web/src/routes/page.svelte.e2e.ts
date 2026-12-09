@@ -69,6 +69,53 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
 
+test('deletes only the confirmed district and its saved exports', async ({ page, request }) => {
+	for (const name of ['Cypress Schools', 'Juniper Schools']) {
+		await page.goto('/districts/new');
+		await expect(page.getByRole('button', { name: 'Delete district', exact: true })).toHaveCount(0);
+		await page.getByLabel('District name').fill(name);
+		await page.getByLabel('School name').fill(name + ' High');
+		await page.getByLabel('Students', { exact: true }).fill('2');
+		await page.getByRole('button', { name: 'Save district' }).click();
+		await expect(page.getByRole('link', { name: name + ' 1 school' })).toBeVisible();
+	}
+
+	const district = page.getByRole('link', { name: 'Juniper Schools 1 school' });
+	const districtUrl = (await district.getAttribute('href'))!;
+	await district.click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const downloadUrl = (await page
+		.getByRole('link', { name: 'Download ZIP' })
+		.getAttribute('href'))!;
+	await page.goto(districtUrl);
+
+	const open = page.getByRole('button', { name: 'Delete district', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'Delete district?' });
+	await open.click();
+	await expect(dialog).toContainText('This will permanently delete Juniper Schools');
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).not.toBeVisible();
+	await expect(open).toBeFocused();
+
+	const unconfirmed = await request.post(districtUrl + '?/delete', {
+		headers: { origin: new URL(page.url()).origin },
+		form: {}
+	});
+	expect(unconfirmed.status()).toBe(400);
+	expect((await request.get(downloadUrl)).status()).toBe(200);
+
+	await open.click();
+	await dialog.getByRole('button', { name: 'Delete permanently' }).click();
+	await expect(page.getByRole('heading', { name: 'Districts', exact: true })).toBeVisible();
+	await expect(district).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Cypress Schools 1 school' })).toBeVisible();
+	expect((await request.get(districtUrl)).status()).toBe(404);
+	expect((await request.get(downloadUrl)).status()).toBe(404);
+});
+
 test('saves a school course count and titles and uses them in the baseline export', async ({
 	page,
 	request
