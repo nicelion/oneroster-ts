@@ -4,6 +4,7 @@ A pnpm and Turborepo workspace for the OneRoster 1.2 CSV library and local inges
 
 - [`packages/oneroster-ts`](packages/oneroster-ts/README.md) is the publishable `@nicelion/oneroster-ts` library for parsing, validation, generation, and ZIP handling.
 - [`packages/oneroster-cli`](packages/oneroster-cli/README.md) is the publishable `@nicelion/oneroster-cli` package that provides the `oneroster` command.
+- [`packages/sced-utils`](packages/sced-utils/README.md) is the publishable `@nicelion/sced-utils` package for SCED subject area and course title lookup.
 - [`apps/web`](apps/web) is the private SvelteKit app for the local ingestion test harness. It uses the local `@nicelion/oneroster-ts` package.
 
 ## Development
@@ -21,12 +22,13 @@ Run `pnpm dev` to build the library and start the web app on `http://127.0.0.1:5
 
 ## Package tarballs
 
-Build and pack both packages from the repository root.
+Build and pack the workspace packages from the repository root.
 
 ```bash
 pnpm build
 pnpm --dir packages/oneroster-ts pack
 pnpm --dir packages/oneroster-cli pack
+pnpm --dir packages/sced-utils pack
 ```
 
 Publish the library before the CLI so the CLI's library dependency is available to install.
