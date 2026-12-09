@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
 	import ActionMenu from '#lib/ActionMenu.svelte';
+	import SubjectPicker from '#lib/SubjectPicker.svelte';
 	import type { PageProps } from './$types';
 
 	type SavedCourse = PageProps['data']['catalogCourses'][number];
@@ -183,16 +184,14 @@
 			Course title
 			<input class="form-input" name="title" bind:value={courseTitle} required />
 		</label>
-		<label class="block text-sm font-medium">
-			Subjects <span class="font-normal text-slate-600">(optional)</span>
-			<input
-				class="form-input"
-				name="subjects"
-				bind:value={courseSubjects}
-				aria-describedby="catalog-subjects-help"
+		<div>
+			<SubjectPicker
+				value={courseSubjects}
+				existingSubjects={editingCourse?.subjects}
+				optional
+				onChange={(value: string) => (courseSubjects = value)}
 			/>
-		</label>
-		<p id="catalog-subjects-help" class="text-sm text-slate-600">Separate subjects with commas.</p>
+		</div>
 		<div class="flex flex-wrap justify-end gap-2 pt-2">
 			<button
 				type="button"

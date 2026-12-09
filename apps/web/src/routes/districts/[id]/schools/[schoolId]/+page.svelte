@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { defaultSectionCount } from '#lib/district-profile.js';
+	import { defaultSectionCount, parseCourseSubjects } from '#lib/district-profile.js';
+	import SubjectPicker from '#lib/SubjectPicker.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let districtUrl = $derived(resolve('/districts/[id]', { id: data.districtId }));
 	let courses = $derived(
-		(form?.values?.courseDetails ?? data.courseDetails).map((course) => ({ ...course }))
+		(form?.values?.courseDetails ?? data.courseDetails).map((course) => ({
+			...course,
+			key: Symbol(),
+			existingSubjects: parseCourseSubjects(course.subjects)
+		}))
 	);
 	let courseGroups = $derived([
 		{ label: 'Predefined courses', courses: data.predefinedCourses },
@@ -22,8 +27,10 @@
 		courses = [
 			...courses,
 			{
+				key: Symbol(),
 				title: selectedCourse?.title ?? '',
 				subjects: selectedCourse?.subjects.join(', ') ?? '',
+				existingSubjects: selectedCourse?.subjects ?? [],
 				sections: ''
 			}
 		];
@@ -67,14 +74,12 @@
 			<p class="mt-3 text-sm text-slate-600">
 				Blank titles are generated. Blank class counts use the values shown.
 			</p>
-			<p id="course-subjects-help" class="mt-1 text-sm text-slate-600">
-				Separate multiple subjects with commas. Blank subjects use the course title.
-			</p>
+			<p class="mt-1 text-sm text-slate-600">Courses with no selected subjects use their title.</p>
 		{:else}
 			<p class="mt-3 text-sm text-slate-600">No courses in this plan.</p>
 		{/if}
-		{#each courses as course, index (course)}
-			<div class="mt-3 flex flex-wrap items-end gap-3">
+		{#each courses as course, index (course.key)}
+			<div class="mt-3 flex flex-wrap items-start gap-3">
 				<label class="block min-w-40 flex-1 basis-full text-sm font-medium sm:basis-0">
 					Course title {index + 1}
 					<input
@@ -85,18 +90,17 @@
 						readonly={data.hasBaseline}
 					/>
 				</label>
-				<label class="block min-w-32 flex-1 basis-full text-sm font-medium sm:basis-0">
-					<span aria-hidden="true">Subjects</span>
-					<input
-						aria-label="Subjects for course {index + 1}"
-						aria-describedby="course-subjects-help"
-						class="form-input"
-						name="subjects"
+				<div class="min-w-32 flex-1 basis-full sm:basis-0">
+					<SubjectPicker
+						label="Subjects for course {index + 1}"
 						value={course.subjects}
-						oninput={(event) => (course.subjects = event.currentTarget.value)}
-						readonly={data.hasBaseline}
+						existingSubjects={course.existingSubjects}
+						readOnly={data.hasBaseline}
+						onChange={(subjects: string) => {
+							courses = courses.map((row) => (row.key === course.key ? { ...row, subjects } : row));
+						}}
 					/>
-				</label>
+				</div>
 				<label class="block w-32 text-sm font-medium">
 					<span aria-hidden="true">Classes</span>
 					<input
@@ -117,7 +121,7 @@
 					<button
 						type="button"
 						aria-label="Remove course {index + 1}"
-						class="min-h-9 rounded px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-red-800"
+						class="mt-6 min-h-9 rounded px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-red-800"
 						onclick={() => (courses = courses.filter((item) => item !== course))}
 					>
 						Remove
