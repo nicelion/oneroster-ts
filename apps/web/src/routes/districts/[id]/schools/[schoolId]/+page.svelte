@@ -9,6 +9,26 @@
 	let courses = $derived(
 		(form?.values?.courseDetails ?? data.courseDetails).map((course) => ({ ...course }))
 	);
+	let courseGroups = $derived([
+		{ label: 'Predefined courses', courses: data.predefinedCourses },
+		{ label: 'Saved courses', courses: data.catalogCourses }
+	]);
+	let courseToAdd = $state('');
+
+	function addCourse() {
+		const selectedCourse = courseGroups
+			.flatMap((group) => group.courses)
+			.find((course) => course.id === courseToAdd);
+		courses = [
+			...courses,
+			{
+				title: selectedCourse?.title ?? '',
+				subjects: selectedCourse?.subjects.join(', ') ?? '',
+				sections: ''
+			}
+		];
+		courseToAdd = '';
+	}
 </script>
 
 <svelte:head>
@@ -106,13 +126,30 @@
 			</div>
 		{/each}
 		{#if !data.hasBaseline}
-			<button
-				type="button"
-				class="secondary-button mt-4"
-				onclick={() => (courses = [...courses, { title: '', subjects: '', sections: '' }])}
-			>
-				<span aria-hidden="true">+</span> Add course
-			</button>
+			<div class="mt-4 flex flex-wrap items-end gap-3">
+				<label class="block w-full text-sm font-medium sm:max-w-sm">
+					Course to add
+					<select class="form-input" bind:value={courseToAdd}>
+						<option value="">Custom course</option>
+						{#each courseGroups as group (group.label)}
+							{#if group.courses.length}
+								<optgroup label={group.label}>
+									{#each group.courses as course (course.id)}
+										<option value={course.id}>
+											{course.title}{course.subjects.length
+												? ` · ${course.subjects.join(', ')}`
+												: ''}
+										</option>
+									{/each}
+								</optgroup>
+							{/if}
+						{/each}
+					</select>
+				</label>
+				<button type="button" class="secondary-button" onclick={addCourse}>
+					<span aria-hidden="true">+</span> Add course
+				</button>
+			</div>
 		{/if}
 	</section>
 

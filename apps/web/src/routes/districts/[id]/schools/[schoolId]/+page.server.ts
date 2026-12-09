@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { parseCourseSubjects, type CourseDetails } from '#lib/district-profile.js';
+import { listCatalogCourses, predefinedCourses } from '#lib/server/course-catalog.js';
 import { getDistrictProfile, updateDistrictProfile } from '#lib/server/district-profiles.js';
 import { getBaselineCounts } from '#lib/server/roster-exports.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -15,6 +16,7 @@ function readSchool(id: string, schoolId: string) {
 
 export const load: PageServerLoad = ({ params }) => {
 	const { district, school } = readSchool(params.id, params.schoolId);
+	const hasBaseline = Boolean(getBaselineCounts(params.id));
 	return {
 		districtId: params.id,
 		districtName: district.name,
@@ -28,7 +30,9 @@ export const load: PageServerLoad = ({ params }) => {
 			};
 		}),
 		defaultClassCount: school.counts.classesPerSchool,
-		hasBaseline: Boolean(getBaselineCounts(params.id))
+		hasBaseline,
+		catalogCourses: hasBaseline ? [] : listCatalogCourses(),
+		predefinedCourses: hasBaseline ? [] : predefinedCourses
 	};
 };
 

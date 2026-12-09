@@ -230,6 +230,171 @@ test('exports course titles, subjects, and class counts from the school course p
 	await expect(page.getByRole('button', { name: 'Save course plan' })).toHaveCount(0);
 });
 
+test('edits and deletes saved courses while preserving school copies', async ({ page }) => {
+	await page.goto('/');
+	const catalog = page.getByRole('region', { name: 'Courses' });
+	const predefined = catalog.getByRole('list', { name: 'Predefined courses' });
+	await expect(predefined.getByRole('listitem')).toHaveCount(15);
+	await expect(predefined.getByRole('button')).toHaveCount(0);
+	await expect(predefined.getByRole('listitem').filter({ hasText: 'Algebra 1' })).toContainText(
+		'Mathematics'
+	);
+	const savedCourses = catalog.getByRole('list', { name: 'Saved courses' });
+	const newCourse = catalog.getByRole('button', { name: 'New course' });
+	const dialog = page.getByRole('dialog', { name: 'New course' });
+	const title = dialog.getByLabel('Course title');
+	const subjects = dialog.getByLabel('Subjects');
+	await expect(page.getByLabel('Course title')).toBeHidden();
+	await newCourse.click();
+	await expect(title).toBeFocused();
+	await title.fill('   ');
+	await subjects.fill('Biology, Earth Science');
+	await dialog.getByRole('button', { name: 'Add course' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Enter a course title.');
+	await expect(subjects).toHaveValue('Biology, Earth Science');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(newCourse).toBeFocused();
+
+	await newCourse.click();
+	await expect(subjects).toHaveValue('');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await title.fill('Environmental Science');
+	await subjects.fill('Biology, Earth Science');
+	await dialog.getByRole('button', { name: 'Add course' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(savedCourses).toContainText('Environmental Science');
+	await page.reload();
+	await expect(savedCourses).toContainText('Biology, Earth Science');
+
+	await page.getByRole('link', { name: 'New district' }).click();
+	await page.getByLabel('District name').fill('Lakeview Schools');
+	await page.getByLabel('School name').fill('Lakeview High');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	await page.getByLabel('School name').nth(1).fill('Lakeview Middle');
+	const copyCourse = async (label: string) => {
+		await page.getByLabel('Course to add').selectOption({ label });
+		await page.getByRole('button', { name: 'Add course' }).click();
+	};
+	await page.getByRole('button', { name: 'School details for Lakeview High' }).click();
+	await copyCourse('Environmental Science · Biology, Earth Science');
+	await expect(page.getByLabel('Course title 7', { exact: true })).toHaveValue(
+		'Environmental Science'
+	);
+	await expect(page.getByLabel('Subjects for course 7')).toHaveValue('Biology, Earth Science');
+	await page.getByLabel('Course title 7', { exact: true }).fill('Honors Environmental Science');
+	await page.getByLabel('Classes for course 7').fill('4');
+
+	await expect(page.getByLabel('Course to add')).toHaveValue('');
+	await page.getByRole('button', { name: 'Add course' }).click();
+	await page.getByLabel('Course title 8', { exact: true }).fill('Local Field Studies');
+	await page.getByLabel('Course to add').selectOption({ label: 'Algebra 1 · Mathematics' });
+	await page.getByRole('button', { name: 'Add course' }).click();
+	await expect(page.getByLabel('Course title 9', { exact: true })).toHaveValue('Algebra 1');
+	await expect(page.getByLabel('Subjects for course 9')).toHaveValue('Mathematics');
+	await page.getByRole('button', { name: 'Save course plan' }).click();
+
+	await page.getByRole('link', { name: 'All districts' }).click();
+	const editCourse = savedCourses.getByRole('button', {
+		name: 'Actions for Environmental Science'
+	});
+	const editMenu = savedCourses.getByRole('menu', { name: 'Actions for Environmental Science' });
+	const editAction = editMenu.getByRole('menuitem', { name: 'Edit', exact: true });
+	const deleteAction = editMenu.getByRole('menuitem', { name: 'Delete', exact: true });
+	const editDialog = page.getByRole('dialog', { name: 'Edit course' });
+	const editTitle = editDialog.getByLabel('Course title');
+	const editSubjects = editDialog.getByLabel('Subjects');
+	await expect(editMenu).toBeHidden();
+	await editCourse.press('ArrowDown');
+	await expect(editAction).toBeFocused();
+	await editAction.press('ArrowDown');
+	await expect(deleteAction).toBeFocused();
+	await deleteAction.press('Escape');
+	await expect(editMenu).toBeHidden();
+	await expect(editCourse).toBeFocused();
+	await editCourse.click();
+	await editAction.press('Enter');
+	await expect(editTitle).toHaveValue('Environmental Science');
+	await expect(editSubjects).toHaveValue('Biology, Earth Science');
+	await editTitle.fill('Discarded title');
+	await editDialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(editCourse).toBeFocused();
+	await editCourse.click();
+	await editAction.click();
+	await expect(editTitle).toHaveValue('Environmental Science');
+	await editTitle.fill('Environmental Systems');
+	await editSubjects.fill('Ecology, Earth Science');
+	await editDialog.getByRole('button', { name: 'Save changes' }).click();
+	await expect(editDialog).toBeHidden();
+	await expect(savedCourses.getByRole('listitem')).toHaveCount(1);
+	await expect(savedCourses).toContainText('Environmental Systems');
+	await expect(savedCourses).toContainText('Ecology, Earth Science');
+	await expect(savedCourses).not.toContainText('Environmental Science');
+
+	await page.getByRole('link', { name: 'Lakeview Schools 2 schools' }).click();
+	await page.getByRole('button', { name: 'School details for Lakeview Middle' }).click();
+	await expect(page.getByRole('option', { name: 'Local Field Studies' })).toHaveCount(0);
+	await copyCourse('Environmental Systems · Ecology, Earth Science');
+	await expect(page.getByLabel('Course title 7', { exact: true })).toHaveValue(
+		'Environmental Systems'
+	);
+	await expect(page.getByLabel('Subjects for course 7')).toHaveValue('Ecology, Earth Science');
+	await expect(page.getByLabel('Classes for course 7')).toHaveValue('');
+	await page.getByRole('button', { name: 'Save course plan' }).click();
+
+	await page.getByRole('link', { name: 'All districts' }).click();
+	await newCourse.click();
+	await title.fill('Digital Design');
+	await dialog.getByRole('button', { name: 'Add course' }).click();
+	await expect(savedCourses).toContainText('Digital Design');
+	const deleteCourse = savedCourses.getByRole('button', {
+		name: 'Actions for Environmental Systems'
+	});
+	const deleteMenu = savedCourses.getByRole('menu', { name: 'Actions for Environmental Systems' });
+	const deleteDialog = page.getByRole('dialog', { name: 'Delete saved course?' });
+	await deleteCourse.click();
+	await expect(deleteMenu).toBeVisible();
+	await catalog.getByRole('heading', { name: 'Saved courses', exact: true }).click();
+	await expect(deleteMenu).toBeHidden();
+	await deleteCourse.click();
+	await deleteMenu.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+	await expect(deleteDialog).toContainText('Environmental Systems');
+	await expect(deleteDialog).toContainText('Schools will keep any copies already in their plans.');
+	await expect(deleteDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(deleteCourse).toBeFocused();
+	await expect(savedCourses).toContainText('Environmental Systems');
+	await deleteCourse.click();
+	await deleteMenu.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+	await deleteDialog.getByRole('button', { name: 'Delete course' }).click();
+	await expect(deleteDialog).toBeHidden();
+	await expect(savedCourses.getByRole('listitem')).toHaveCount(1);
+	await expect(savedCourses).toContainText('Digital Design');
+	await expect(predefined.getByRole('listitem')).toHaveCount(15);
+
+	await page.getByRole('link', { name: 'Lakeview Schools 2 schools' }).click();
+	await page.getByRole('button', { name: 'School details for Lakeview Middle' }).click();
+	await expect(
+		page.getByLabel('Course to add').locator('option').filter({ hasText: 'Environmental Systems' })
+	).toHaveCount(0);
+	await expect(page.getByLabel('Course title 7', { exact: true })).toHaveValue(
+		'Environmental Systems'
+	);
+	await expect(page.getByLabel('Subjects for course 7')).toHaveValue('Ecology, Earth Science');
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('button', { name: 'School details for Lakeview High' }).click();
+	await expect(page.getByLabel('Course title 7', { exact: true })).toHaveValue(
+		'Honors Environmental Science'
+	);
+	await expect(page.getByLabel('Subjects for course 7')).toHaveValue('Biology, Earth Science');
+	await expect(page.getByLabel('Classes for course 7')).toHaveValue('4');
+	await expect(page.getByLabel('Course title 8', { exact: true })).toHaveValue(
+		'Local Field Studies'
+	);
+	await expect(page.getByLabel('Course title 9', { exact: true })).toHaveValue('Algebra 1');
+	await expect(page.getByLabel('Subjects for course 9')).toHaveValue('Mathematics');
+});
+
 test('downloads a two-school baseline and exports dated arrivals and rollover assignments', async ({
 	page,
 	request

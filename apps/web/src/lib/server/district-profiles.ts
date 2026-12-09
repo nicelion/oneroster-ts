@@ -24,6 +24,11 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				name TEXT NOT NULL,
 				settings TEXT NOT NULL CHECK (json_valid(settings))
 			) STRICT;
+			CREATE TABLE IF NOT EXISTS course_catalog (
+				id TEXT PRIMARY KEY NOT NULL,
+				title TEXT NOT NULL,
+				subjects TEXT NOT NULL CHECK (json_valid(subjects))
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS roster_snapshots (
 				district_id TEXT NOT NULL REFERENCES district_profiles(id),
 				revision INTEGER NOT NULL,
