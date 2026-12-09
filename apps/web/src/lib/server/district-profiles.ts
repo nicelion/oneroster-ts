@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
+import {
+	defaultCalendar,
+	type DistrictProfile,
+	type SchoolProfile
+} from '#lib/district-profile.js';
+
+type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
+	schools: (SchoolProfile & { courses?: { title: string }[] })[];
+};
 
 export function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
 	const filename = resolve(process.env.ONEROSTER_WEB_DB || '.data/districts.sqlite');
@@ -106,17 +114,32 @@ export function getDistrictProfile(id: string): DistrictProfile | undefined {
 			.prepare('SELECT name, settings FROM district_profiles WHERE id = ?')
 			.get(id);
 		if (!row) return undefined;
-		const settings = JSON.parse(String(row.settings)) as Omit<DistrictProfile, 'name'>;
-		return { ...settings, calendar: settings.calendar ?? defaultCalendar, name: String(row.name) };
+		const settings = JSON.parse(String(row.settings)) as StoredDistrictSettings;
+		const schools = settings.schools.map(({ courses, ...school }) => {
+			if (!courses?.length || school.courseTitles) return school;
+			return {
+				...school,
+				counts: { ...school.counts, coursesPerSchool: courses.length },
+				courseTitles: courses.map(({ title }) => title)
+			};
+		});
+		return {
+			...settings,
+			schools,
+			calendar: settings.calendar ?? defaultCalendar,
+			name: String(row.name)
+		};
 	});
 }
 
-export function createDistrictProfile({ name, ...settings }: DistrictProfile): void {
+export function createDistrictProfile({ name, ...settings }: DistrictProfile): string {
+	const id = randomUUID();
 	withDatabase((database) => {
 		database
 			.prepare('INSERT INTO district_profiles (id, name, settings) VALUES (?, ?, ?)')
-			.run(randomUUID(), name, JSON.stringify(settings));
+			.run(id, name, JSON.stringify(settings));
 	});
+	return id;
 }
 
 export function updateDistrictProfile(id: string, { name, ...settings }: DistrictProfile): boolean {

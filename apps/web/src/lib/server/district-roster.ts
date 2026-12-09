@@ -7,7 +7,8 @@ import {
 import {
 	defaultSchoolGrades,
 	type DistrictProfile,
-	type EmailRole
+	type EmailRole,
+	type SchoolProfile
 } from '#lib/district-profile.js';
 import { renderEmailTemplate } from '#lib/email-template.js';
 
@@ -36,6 +37,7 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 			sourcedId: school.sourcedId || undefined,
 			districtName: profile.name,
 			counts: school.counts,
+			courseNames: schoolCourseNames(school),
 			gradeBands: school.grades ?? [...defaultSchoolGrades]
 		})),
 		schoolYear: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
@@ -79,6 +81,15 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 	});
 	if (!result.valid) throw new RosterInputError(validationMessage(result.errors));
 	return dataset;
+}
+
+function schoolCourseNames({ courseTitles, counts }: SchoolProfile): string[] | undefined {
+	if (!courseTitles?.length || counts.coursesPerSchool === 0) return undefined;
+	// Supply every name so the generator does not cycle through the custom titles.
+	return Array.from(
+		{ length: counts.coursesPerSchool },
+		(_, index) => courseTitles[index] ?? `Course ${index + 1}`
+	);
 }
 
 function emailPart(value: string): string {

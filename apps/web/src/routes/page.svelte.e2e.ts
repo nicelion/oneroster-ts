@@ -69,6 +69,81 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
 
+test('saves a school course count and titles and uses them in the baseline export', async ({
+	page,
+	request
+}) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Evergreen Schools');
+	await page.getByLabel('School name').fill('Evergreen High');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	await page.getByLabel('School name').nth(1).fill('Evergreen Middle');
+	await page.getByRole('button', { name: 'School details for Evergreen High' }).click();
+	await expect(page.getByRole('heading', { name: 'Evergreen High' })).toBeVisible();
+
+	const courseCount = page.getByLabel('Number of courses');
+	await expect(courseCount).toHaveValue('6');
+	await courseCount.fill('3');
+	const titles = ['Algebra II', 'Introduction to Robotics'];
+	for (const [index, title] of titles.entries()) {
+		await page.getByRole('button', { name: 'Add course title' }).click();
+		await page.getByLabel(`Course title ${index + 1}`, { exact: true }).fill(title);
+	}
+	await page.getByRole('button', { name: 'Add course title' }).click();
+	await expect(page.getByRole('button', { name: 'Add course title' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Remove course title 3' }).click();
+	await expect(page.getByLabel('Teachers', { exact: true })).toHaveCount(0);
+	await expect(page.getByLabel('Classes per teacher')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Save course plan' }).click();
+	const school = page.getByRole('group', { name: 'School 1', exact: true });
+	await expect(school.getByLabel('Courses', { exact: true })).toHaveValue('3');
+	await expect(school.getByLabel('Teachers', { exact: true })).toHaveValue('10');
+	await expect(school.getByLabel('Classes', { exact: true })).toHaveValue('12');
+
+	await page.getByRole('button', { name: 'School details for Evergreen High' }).click();
+	await expect(page.getByRole('heading', { name: 'Evergreen High' })).toBeVisible();
+	const schoolUrl = page.url();
+	await page.reload();
+	await expect(page.getByLabel('Course title 2', { exact: true })).toHaveValue(titles[1]);
+	await expect(courseCount).toHaveValue('3');
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+
+	const zip = await request.get(
+		(await page.getByRole('link', { name: 'Download ZIP' }).getAttribute('href'))!
+	);
+	const { parseOneRoster12BulkZip } = await import('@nicelion/oneroster-ts');
+	const parsed = parseOneRoster12BulkZip(await zip.body());
+	expect(parsed.valid).toBe(true);
+	if (!parsed.valid) return;
+	const { orgs, users, courses, classes } = parsed.dataset;
+	const highSchool = orgs.find((org) => org.name === 'Evergreen High')!;
+	const middleSchool = orgs.find((org) => org.name === 'Evergreen Middle')!;
+	const highSchoolCourses = courses.filter(
+		(course) => course.orgSourcedId === highSchool.sourcedId
+	);
+	expect(highSchoolCourses.map((course) => course.title)).toEqual([...titles, 'Course 3']);
+	expect(courses.filter((course) => course.orgSourcedId === middleSchool.sourcedId)).toHaveLength(
+		6
+	);
+	expect(classes.filter((row) => row.schoolSourcedId === highSchool.sourcedId)).toHaveLength(12);
+	expect(classes.filter((row) => row.schoolSourcedId === middleSchool.sourcedId)).toHaveLength(12);
+	expect(
+		users.filter(
+			(user) => user.role === 'teacher' && user.orgSourcedIds.includes(highSchool.sourcedId)
+		)
+	).toHaveLength(10);
+
+	await page.goto(schoolUrl);
+	await expect(
+		page.getByText('Course setup is read-only after baseline generation.')
+	).toBeVisible();
+	await expect(page.getByLabel('Course title 1', { exact: true })).toHaveValue('Algebra II');
+	await expect(page.getByRole('button', { name: 'Save course plan' })).toHaveCount(0);
+});
+
 test('downloads a two-school baseline and exports dated arrivals and rollover assignments', async ({
 	page,
 	request

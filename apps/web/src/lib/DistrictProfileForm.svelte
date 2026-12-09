@@ -36,6 +36,8 @@
 		};
 	}}
 >
+	<!-- Keep implicit form submission on Save district. -->
+	<button type="submit" hidden disabled={saving}>Save district</button>
 	{#if error}
 		<p
 			role="alert"
@@ -100,7 +102,7 @@
 			<div>
 				<h2 id="district-schools" class="text-lg font-semibold tracking-tight">Schools</h2>
 				<p class="mt-1 text-sm text-slate-600">
-					Set the grade levels and roster size for each school.
+					Set grade levels and roster sizes. Opening school details saves the district.
 				</p>
 			</div>
 			<button type="button" class="secondary-button" onclick={() => schools.push(blankSchool())}>
@@ -112,6 +114,7 @@
 			<fieldset class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
 				<legend class="px-1 text-sm font-semibold">School {index + 1}</legend>
 				<input type="hidden" name="school" value={index} />
+				<input type="hidden" name="school.{index}.id" value={school.id ?? ''} />
 				<div
 					class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]"
 				>
@@ -188,6 +191,18 @@
 						</label>
 					{/each}
 				</div>
+				<button
+					type="submit"
+					name="editSchool"
+					value={index}
+					class="secondary-button mt-4"
+					aria-label={school.name
+						? `School details for ${school.name}`
+						: `Details for school ${index + 1}`}
+					disabled={saving}
+				>
+					School details <span aria-hidden="true">→</span>
+				</button>
 			</fieldset>
 		{:else}
 			<p class="mt-4 text-sm text-slate-600">No schools configured.</p>

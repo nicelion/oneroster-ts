@@ -75,11 +75,13 @@ export const schoolGradeLevels: readonly string[] = [
 export const defaultSchoolGrades: readonly string[] = ['09', '10', '11', '12'];
 
 export type SchoolProfile<Value extends number | string = number> = {
+	id?: string;
 	name: string;
 	abbreviation?: string;
 	sourcedId: string;
 	grades?: string[];
 	counts: Record<CountKey, Value>;
+	courseTitles?: string[];
 };
 
 export type DistrictProfile<Value extends number | string = number> = {

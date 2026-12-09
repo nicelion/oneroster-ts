@@ -23,7 +23,7 @@ export function toFormValues(profile: DistrictProfile): DistrictProfile<string> 
 	};
 }
 
-export function readDistrictProfileForm(formData: FormData) {
+export function readDistrictProfileForm(formData: FormData, savedSchools: SchoolProfile[] = []) {
 	const read = (field: string) => {
 		const value = formData.get(field);
 		return typeof value === 'string' ? value.trim() : '';
@@ -32,6 +32,7 @@ export function readDistrictProfileForm(formData: FormData) {
 	const schoolIndexes = [
 		...new Set(formData.getAll('school').filter((value) => typeof value === 'string'))
 	];
+	const savedSchoolsById = new Map(savedSchools.map((school) => [school.id, school]));
 	const values: DistrictProfile<string> = {
 		name: read('name'),
 		abbreviation: read('abbreviation'),
@@ -40,13 +41,21 @@ export function readDistrictProfileForm(formData: FormData) {
 		calendar: Object.fromEntries(
 			calendarKeys.map((key) => [key, read(`calendar.${key}`)])
 		) as AcademicCalendar,
-		schools: schoolIndexes.map((index) => ({
-			name: read(`school.${index}.name`),
-			abbreviation: read(`school.${index}.abbreviation`),
-			sourcedId: read(`school.${index}.sourcedId`),
-			grades: formData.getAll(`school.${index}.grade`).filter((value) => typeof value === 'string'),
-			counts: mapRosterCounts((key) => read(`school.${index}.${key}`))
-		})),
+		schools: schoolIndexes.map((index) => {
+			const id = read(`school.${index}.id`) || undefined;
+			const savedSchool = id ? savedSchoolsById.get(id) : undefined;
+			return {
+				id,
+				name: read(`school.${index}.name`),
+				abbreviation: read(`school.${index}.abbreviation`),
+				sourcedId: read(`school.${index}.sourcedId`),
+				grades: formData
+					.getAll(`school.${index}.grade`)
+					.filter((value) => typeof value === 'string'),
+				counts: mapRosterCounts((key) => read(`school.${index}.${key}`)),
+				courseTitles: savedSchool?.courseTitles
+			};
+		}),
 		idPrefixes: readOptional('prefix', prefixKeys, read),
 		emailTemplates: readOptional('email', emailRoleKeys, read)
 	};
@@ -71,8 +80,18 @@ export function readDistrictProfileForm(formData: FormData) {
 
 	const schools: SchoolProfile[] = [];
 	const names = new Set<string>();
+	const schoolIds = new Set<string>();
 	const sourcedIds = new Set(values.sourcedId ? [values.sourcedId] : []);
 	for (const [index, school] of values.schools.entries()) {
+		if (school.id) {
+			if (!savedSchoolsById.has(school.id) || schoolIds.has(school.id)) {
+				return {
+					values,
+					error: 'The school list has changed. Reopen district settings and try again.'
+				};
+			}
+			schoolIds.add(school.id);
+		}
 		if (!school.name) return { values, error: `Enter a name for school ${index + 1}.` };
 		if (names.has(school.name)) return { values, error: `Enter a unique name for ${school.name}.` };
 		if (school.sourcedId && sourcedIds.has(school.sourcedId)) {
@@ -99,7 +118,10 @@ export function readDistrictProfileForm(formData: FormData) {
 		});
 	}
 
-	return { profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile };
+	return {
+		profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile,
+		editSchoolIndex: schoolIndexes.indexOf(read('editSchool'))
+	};
 }
 
 function isInteger(value: string): boolean {

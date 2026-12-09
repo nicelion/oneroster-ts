@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { blankSchool, defaultCalendar } from '#lib/district-profile.js';
@@ -32,15 +33,28 @@ export const load: PageServerLoad = ({ params }) => {
 
 export const actions: Actions = {
 	save: async ({ params, request }) => {
-		const result = readDistrictProfileForm(await request.formData());
+		const formData = await request.formData();
+		const isNew = params.id === 'new';
+		const saved = isNew ? undefined : getDistrictProfile(params.id);
+		if (!isNew && !saved) error(404, 'District profile not found.');
+		const result = readDistrictProfileForm(formData, saved?.schools);
 		if (!result.profile) return fail(400, { values: result.values, error: result.error });
 
-		if (params.id === 'new') {
-			createDistrictProfile(result.profile);
-		} else if (!updateDistrictProfile(params.id, result.profile)) {
+		const profile = {
+			...result.profile,
+			schools: result.profile.schools.map((school) => ({
+				...school,
+				id: school.id ?? randomUUID()
+			}))
+		};
+		const id = isNew ? createDistrictProfile(profile) : params.id;
+		if (!isNew && !updateDistrictProfile(id, profile)) {
 			error(404, 'District profile not found.');
 		}
 
+		const school = profile.schools[result.editSchoolIndex];
+		if (school)
+			redirect(303, resolve('/districts/[id]/schools/[schoolId]', { id, schoolId: school.id }));
 		redirect(303, resolve('/'));
 	}
 };
