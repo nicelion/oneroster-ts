@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import type { SourcedId } from '@nicelion/oneroster-ts';
 
 const studentTemplate =
 	'{firstName}.{lastName}@{schoolAbbreviation}.{districtAbbreviation}.example.test';
@@ -67,7 +69,7 @@ test('creates, reopens, and updates a district profile', async ({ page }) => {
 	await expect(page.getByLabel('School sourcedId override')).toHaveValue('pv-middle');
 });
 
-test('previews and downloads multiple bulk exports from a saved two-school baseline', async ({
+test('downloads a two-school baseline and exports dated arrivals and rollover assignments', async ({
 	page,
 	request
 }) => {
@@ -84,17 +86,43 @@ test('previews and downloads multiple bulk exports from a saved two-school basel
 	await page.getByLabel('Term start').fill('2026-09-01');
 	await page.getByText('Advanced settings', { exact: true }).click();
 	await page.getByLabel('Student email template').fill(studentTemplate);
+	const elementaryGrades = page
+		.getByRole('group', { name: 'School 1', exact: true })
+		.getByRole('group', { name: 'Grade Levels' });
+	const middleGrades = page
+		.getByRole('group', { name: 'School 2', exact: true })
+		.getByRole('group', { name: 'Grade Levels' });
+	for (const grade of [9, 10, 11, 12]) {
+		await elementaryGrades.getByRole('checkbox', { name: 'Grade ' + grade, exact: true }).uncheck();
+	}
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Select at least one valid grade level for Maple Elementary.'
+	);
+	await expect(middleGrades.getByRole('checkbox', { name: 'Grade 9', exact: true })).toBeChecked();
+	await elementaryGrades.getByRole('checkbox', { name: 'Kindergarten' }).check();
+	await elementaryGrades.getByRole('checkbox', { name: 'Grade 1', exact: true }).check();
 	await page.getByRole('button', { name: 'Save district' }).click();
 	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
+	await expect(elementaryGrades.getByRole('checkbox', { name: 'Kindergarten' })).toBeChecked();
+	await expect(
+		elementaryGrades.getByRole('checkbox', { name: 'Grade 1', exact: true })
+	).toBeChecked();
+	await expect(
+		elementaryGrades.getByRole('checkbox', { name: 'Grade 9', exact: true })
+	).not.toBeChecked();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
-	await expect(page.getByText('Always included')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Create complete Bulk export' })).toBeVisible();
 
+	await page.getByText('Custom file-selection test', { exact: true }).click();
 	await page.getByRole('button', { name: 'Clear all' }).click();
 	await page.getByRole('checkbox', { name: /enrollments.csv/ }).check();
 	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeChecked();
 	await expect(page.getByRole('checkbox', { name: /^courses.csv/ })).toBeDisabled();
-	await page.getByRole('button', { name: 'Create export' }).click();
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
 	const files = page.getByRole('navigation', { name: 'Export files' });
 	await expect(files.getByRole('link')).toHaveCount(8);
 	await expect(page.getByRole('cell', { name: 'file.userResources' })).toBeVisible();
@@ -114,6 +142,19 @@ test('previews and downloads multiple bulk exports from a saved two-school basel
 		'Maple Elementary',
 		'Maple Middle'
 	]);
+	const [, elementary, middle] = parsed.dataset.orgs;
+	const gradeLists = (schoolId: SourcedId) =>
+		parsed.dataset.users
+			.filter(({ role, orgSourcedIds }) => role === 'student' && orgSourcedIds.includes(schoolId))
+			.map(({ grades }) => grades);
+	const elementaryStudentGrades = gradeLists(elementary.sourcedId);
+	expect(elementaryStudentGrades).toHaveLength(100);
+	expect(elementaryStudentGrades.filter(([grade]) => grade === 'KG')).toHaveLength(50);
+	expect(elementaryStudentGrades.filter(([grade]) => grade === '01')).toHaveLength(50);
+	expect(new Set(gradeLists(middle.sourcedId).flat())).toEqual(new Set(['09', '10', '11', '12']));
+	expect(
+		parsed.dataset.courses.find(({ orgSourcedId }) => orgSourcedId === elementary.sourcedId)?.grades
+	).toEqual(['KG', '01']);
 	expect(parsed.dataset.academicSessions[1]).toMatchObject({
 		title: 'Autumn 2026',
 		startDate: '2026-09-01'
@@ -144,9 +185,11 @@ test('previews and downloads multiple bulk exports from a saved two-school basel
 	await page.getByRole('link', { name: 'Maple Ridge Schools 2 schools' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 
+	await page.getByText('Custom file-selection test', { exact: true }).click();
 	await page.getByRole('button', { name: 'Clear all' }).click();
 	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
-	await page.getByRole('button', { name: 'Create export' }).click();
+	await page.getByRole('button', { name: 'Create custom export' }).click();
+	await expect(page.getByText(/bulk-custom-files/)).toBeVisible();
 	await expect(files.getByRole('link')).toHaveCount(2);
 	await expect(page.getByRole('row', { name: 'file.users absent' })).toBeVisible();
 	await files.getByRole('link', { name: /^orgs.csv/ }).click();
@@ -157,4 +200,242 @@ test('previews and downloads multiple bulk exports from a saved two-school basel
 	await expect(page.getByRole('link', { name: 'Download ZIP' })).toHaveCount(2);
 	await page.goto(firstUrl);
 	expect(await (await request.get(downloadUrl)).body()).toEqual(originalBytes);
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+	await page.getByLabel('Effective date').fill('2026-10-01');
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption('maple-middle');
+	await page.getByLabel('Arrival grade').selectOption('10');
+	await page.getByLabel('Student arrival count').fill('2');
+	const firstClass = parsed.dataset.classes.find(
+		({ schoolSourcedId }) => schoolSourcedId === 'maple-middle'
+	)!;
+	await page
+		.getByRole('group', { name: 'Initial class enrollments' })
+		.getByRole('checkbox', { name: new RegExp(firstClass.classCode) })
+		.check();
+	await page.getByRole('button', { name: 'Preview changes' }).click();
+
+	const preview = page.getByRole('region', { name: 'Scenario preview' });
+	await expect(preview.getByText('Effective 2026-10-01 · From revision 1')).toBeVisible();
+	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(4);
+	await page.getByRole('button', { name: 'Save roster scenario' }).click();
+	await expect(page.getByRole('heading', { name: 'Roster revision 2' })).toBeVisible();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+
+	const startedDownload = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	const scenarioZip = await startedDownload;
+	const downloaded = parseOneRoster12BulkZip(await readFile(await scenarioZip.path()));
+	expect(downloaded.valid).toBe(true);
+	if (!downloaded.valid) return;
+	const arrivals = downloaded.dataset.users.slice(parsed.dataset.users.length);
+	expect(arrivals).toMatchObject([
+		{ grades: ['10'], orgSourcedIds: ['maple-middle'] },
+		{ grades: ['10'], orgSourcedIds: ['maple-middle'] }
+	]);
+	expect(downloaded.dataset.enrollments.slice(parsed.dataset.enrollments.length)).toMatchObject(
+		arrivals.map(({ sourcedId }) => ({
+			userSourcedId: sourcedId,
+			classSourcedId: firstClass.sourcedId,
+			beginDate: '2026-10-01'
+		}))
+	);
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+	await page.getByLabel('Effective date').fill('2027-08-01');
+	await page.getByRole('checkbox', { name: 'Create a school year' }).check();
+	await page.getByLabel('School year name').fill('2027–2028');
+	await page.getByLabel('School year start').fill('2027-08-01');
+	await page.getByLabel('School year end').fill('2028-07-01');
+	const term = page.getByRole('group', { name: 'Term 1', exact: true });
+	await term.getByLabel('Name').fill('Autumn 2027');
+	await term.getByLabel('Start').fill('2027-08-01');
+	await term.getByLabel('End').fill('2027-12-20');
+	await page.getByRole('checkbox', { name: 'Copy a class schedule' }).check();
+	await page
+		.getByRole('group', { name: 'Copy from Autumn 2026' })
+		.getByRole('checkbox', { name: 'Autumn 2027' })
+		.check();
+	await page.getByRole('button', { name: 'Preview copied classes' }).click();
+	await expect(page.getByText('Copied classes are ready to select.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Save roster scenario' })).toHaveCount(0);
+
+	const returning = parsed.dataset.users.find(
+		({ role, orgSourcedIds }) =>
+			role === 'student' && orgSourcedIds.includes(firstClass.schoolSourcedId)
+	)!;
+	await page.getByRole('checkbox', { name: 'Class placement' }).check();
+	await page.getByLabel('Person to place').selectOption(returning.sourcedId);
+	await page.getByLabel('Placement school').selectOption(firstClass.schoolSourcedId);
+	await page.getByLabel('Placement role').selectOption('student');
+	const placement = page
+		.getByRole('group', { name: 'Classes to join' })
+		.getByRole('checkbox', { name: /copy-class-2028/ })
+		.first();
+	const placementClassId = (await placement.getAttribute('value'))!;
+	await placement.check();
+
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption(firstClass.schoolSourcedId);
+	await page.getByLabel('Arrival grade').selectOption('10');
+	await page.getByLabel('Student arrival count').fill('1');
+	await page
+		.getByRole('group', { name: 'Initial class enrollments' })
+		.locator(`input[value="${placementClassId}"]`)
+		.check();
+
+	const transferring = parsed.dataset.users.find(
+		({ role, orgSourcedIds }) =>
+			role === 'student' && !orgSourcedIds.includes(firstClass.schoolSourcedId)
+	)!;
+	await page.getByRole('checkbox', { name: 'School transfer' }).check();
+	await page.getByLabel('Student transferring').selectOption(transferring.sourcedId);
+	await page.getByLabel('School to leave').selectOption(transferring.orgSourcedIds[0]);
+	await page
+		.getByRole('combobox', { name: 'Destination school', exact: true })
+		.selectOption(firstClass.schoolSourcedId);
+	await page
+		.getByRole('group', { name: 'Destination classes (optional)' })
+		.locator(`input[value="${placementClassId}"]`)
+		.check();
+
+	await page.getByRole('button', { name: 'Preview changes' }).click();
+	await expect(preview.getByText('Effective 2027-08-01 · From revision 2')).toBeVisible();
+	await page.getByRole('button', { name: 'Save roster scenario' }).click();
+	await expect(page.getByRole('heading', { name: 'Roster revision 3' })).toBeVisible();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByText('Custom file-selection test', { exact: true }).click();
+	await page.getByRole('button', { name: 'Clear all' }).click();
+	await page.getByRole('checkbox', { name: /^orgs.csv/ }).check();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	await expect(page.getByRole('heading', { name: 'Export preview' })).toBeVisible();
+	const rolloverUrl = (await page
+		.getByRole('link', { name: 'Download ZIP' })
+		.getAttribute('href'))!;
+	const rollover = parseOneRoster12BulkZip(await (await request.get(rolloverUrl)).body());
+	expect(rollover.valid).toBe(true);
+	if (!rollover.valid) return;
+	expect(rollover.dataset.academicSessions).toEqual(
+		expect.arrayContaining(parsed.dataset.academicSessions)
+	);
+	expect(rollover.dataset.classes).toEqual(expect.arrayContaining(parsed.dataset.classes));
+	expect(rollover.dataset.enrollments).toEqual(
+		expect.arrayContaining(downloaded.dataset.enrollments)
+	);
+	expect(
+		rollover.dataset.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)
+	).toEqual([returning]);
+	const placedEnrollments = rollover.dataset.enrollments.filter(
+		({ classSourcedId }) => classSourcedId === placementClassId
+	);
+	expect(placedEnrollments).toHaveLength(3);
+	for (const userSourcedId of [
+		returning.sourcedId,
+		transferring.sourcedId,
+		rollover.dataset.users.at(-1)?.sourcedId
+	]) {
+		expect(
+			placedEnrollments.find((enrollment) => enrollment.userSourcedId === userSourcedId)
+		).toMatchObject({ beginDate: '2027-08-01', endDate: '2027-12-20' });
+	}
+});
+
+test('selects, previews, and saves an access-only change for multiple users', async ({ page }) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Cedar Valley Schools');
+	await page.getByLabel('District abbreviation').fill('cedar');
+	await page.getByLabel('School name').fill('Cedar Elementary');
+	await page.getByLabel('School abbreviation').fill('elementary');
+	await page.getByLabel('Students', { exact: true }).fill('60');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: 'Cedar Valley Schools 1 school' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+
+	await page.getByLabel('Effective date').fill('2026-10-01');
+	await page.getByRole('checkbox', { name: 'Access-only change' }).check();
+	const previewButton = page.getByRole('button', { name: 'Preview changes' });
+	await previewButton.click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Select at least one user for the access-only change.'
+	);
+
+	const selectUsers = page.getByRole('button', { name: 'Select users' });
+	await selectUsers.click();
+	const drawer = page.getByRole('dialog', { name: 'Select Users' });
+	const search = drawer.getByRole('searchbox', { name: 'Search users' });
+	await expect(search).toBeFocused();
+	const pages = drawer.getByRole('navigation', { name: 'Roster user pages' });
+	await pages.getByRole('button', { name: 'Next' }).click();
+	await expect(pages).toContainText('51–');
+	await search.fill('not-in-this-roster');
+	await search.press('Enter');
+	await expect(drawer.getByText('No users match your search.')).toBeVisible();
+
+	const rowFor = (id: string) =>
+		drawer.getByRole('row').filter({ has: page.getByRole('cell', { name: id, exact: true }) });
+	await search.fill('STUDENT-1');
+	const first = rowFor('student-1');
+	const firstName = await first.getByRole('rowheader').innerText();
+	await search.fill(firstName);
+	await first.getByRole('checkbox').check();
+
+	await search.fill('student-2');
+	const second = rowFor('student-2');
+	await second.getByRole('checkbox').check();
+	await expect(drawer.getByRole('status')).toHaveText('2 users selected');
+
+	await search.fill('');
+	await drawer.getByRole('checkbox', { name: 'Show selected only' }).check();
+	await expect(drawer.getByRole('row')).toHaveCount(3);
+	await expect(first.getByRole('checkbox')).toBeChecked();
+	await drawer.getByRole('button', { name: 'Apply selection' }).click();
+	await expect(drawer).not.toBeVisible();
+	await expect(selectUsers).toBeFocused();
+	await expect(selectUsers).toHaveAccessibleDescription('2 users selected');
+
+	await page.getByLabel('Access after the change').selectOption({ label: 'Enabled' });
+	await previewButton.click();
+	await expect(page.getByRole('alert')).toContainText('already has access enabled');
+	await expect(selectUsers).toHaveAccessibleDescription('2 users selected');
+	await expect(page.getByLabel('Access after the change')).toHaveValue('true');
+
+	await page.getByLabel('Access after the change').selectOption({ label: 'Disabled' });
+	await previewButton.click();
+	const preview = page.getByRole('region', { name: 'Scenario preview' });
+	await expect(preview.getByText('enabledUser', { exact: true })).toHaveCount(2);
+	await expect(preview.getByRole('cell', { name: 'Disabled', exact: true })).toHaveCount(2);
+
+	await selectUsers.click();
+	await search.fill('student-2');
+	await second.getByRole('checkbox').uncheck();
+	await search.press('Escape');
+	await expect(drawer).not.toBeVisible();
+	await expect(preview).toBeVisible();
+	await expect(selectUsers).toHaveAccessibleDescription('2 users selected');
+
+	await selectUsers.click();
+	await search.fill('student-2');
+	await second.getByRole('checkbox').uncheck();
+	await drawer.getByRole('button', { name: 'Apply selection' }).click();
+	await expect(preview).not.toBeVisible();
+	await expect(selectUsers).toHaveAccessibleDescription('1 user selected');
+
+	await selectUsers.click();
+	await search.fill('student-2');
+	await second.getByRole('checkbox').check();
+	await drawer.getByRole('button', { name: 'Apply selection' }).click();
+	await previewButton.click();
+	await preview.getByRole('button', { name: 'Save roster scenario' }).click();
+	await expect(page.getByRole('heading', { name: 'Roster revision 2' })).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'Disabled', exact: true })).toHaveCount(2);
+	await expect(page.getByText('student-1', { exact: true })).toBeVisible();
+	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
 });

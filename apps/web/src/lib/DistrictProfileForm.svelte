@@ -10,6 +10,7 @@
 		countKeys,
 		prefixKeys,
 		rosterCounts,
+		schoolGradeLevels,
 		sourcedIdPrefixes,
 		type DistrictProfile
 	} from './district-profile';
@@ -98,7 +99,9 @@
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
 				<h2 id="district-schools" class="text-lg font-semibold tracking-tight">Schools</h2>
-				<p class="mt-1 text-sm text-slate-600">Set the roster size for each school.</p>
+				<p class="mt-1 text-sm text-slate-600">
+					Set the grade levels and roster size for each school.
+				</p>
 			</div>
 			<button type="button" class="secondary-button" onclick={() => schools.push(blankSchool())}>
 				<span aria-hidden="true">+</span> Add school
@@ -146,6 +149,29 @@
 						Remove
 					</button>
 				</div>
+				<fieldset class="mt-4">
+					<legend class="text-sm font-semibold">Grade Levels</legend>
+					<p class="mt-1 text-sm text-slate-600">
+						The baseline roster distributes the student total across the selected grades.
+					</p>
+					<div class="mt-2 flex flex-wrap gap-2">
+						{#each schoolGradeLevels as grade (grade)}
+							<label
+								class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 text-sm has-checked:border-teal-700 has-checked:bg-teal-50"
+							>
+								<input
+									type="checkbox"
+									name="school.{index}.grade"
+									value={grade}
+									bind:group={school.grades}
+									aria-label={grade === 'KG' ? 'Kindergarten' : 'Grade ' + Number(grade)}
+									class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+								/>
+								{grade === 'KG' ? 'K' : Number(grade)}
+							</label>
+						{/each}
+					</div>
+				</fieldset>
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
 					{#each countKeys as key (key)}
 						<label class="block text-sm font-medium">

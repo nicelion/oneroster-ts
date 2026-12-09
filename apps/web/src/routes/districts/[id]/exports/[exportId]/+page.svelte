@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { createTable, tableFeatures } from '@tanstack/svelte-table';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import BulkOmissionDetails from '#lib/BulkOmissionDetails.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -39,7 +40,9 @@
 
 <a
 	class="text-sm font-semibold text-teal-800 hover:underline"
-	href={resolve('/districts/[id]/exports', { id: data.params.id })}
+	href={resolve(`/districts/[id]/exports?revision=${data.archive.revision}`, {
+		id: data.params.id
+	})}
 >
 	← Roster exports
 </a>
@@ -48,14 +51,30 @@
 		<h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Export preview</h1>
 		<p class="mt-2 font-mono text-sm break-all text-slate-600">{data.archive.filename}</p>
 	</div>
-	<a
-		class="primary-button"
-		href={resolve('/districts/[id]/exports/[exportId]/download', data.params)}
-		download
-	>
-		Download ZIP
-	</a>
+	<div class="flex flex-wrap gap-2">
+		<a
+			class="secondary-button"
+			href={resolve('/districts/[id]/exports/[exportId]/receiver-results', data.params)}
+		>
+			Receiver results
+		</a>
+		<a
+			class="primary-button"
+			href={resolve('/districts/[id]/exports/[exportId]/download', data.params)}
+			download
+		>
+			Download ZIP
+		</a>
+	</div>
 </div>
+
+{#if data.archive.omission}
+	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+		<h2 class="text-lg font-semibold">Bulk omission test</h2>
+		<p class="text-sm text-slate-600">Roster revision {data.archive.revision}</p>
+		<BulkOmissionDetails details={data.archive.omission} />
+	</section>
+{/if}
 
 <div class="mt-7 grid min-w-0 items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
 	<nav class="rounded-xl border border-slate-200 bg-white p-2" aria-label="Export files">

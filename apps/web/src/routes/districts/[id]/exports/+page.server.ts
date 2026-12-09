@@ -1,26 +1,51 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { isExportFile } from '#lib/export-selection.js';
+import { isExportFile, type ExportFile } from '#lib/export-selection.js';
 import { getDistrictProfile } from '#lib/server/district-profiles.js';
 import { generateDistrictBaseline, RosterInputError } from '#lib/server/district-roster.js';
+import { parseExportRevision } from '#lib/server/export-revision.js';
 import {
 	getBaselineCounts,
 	listExports,
 	saveBaseline,
 	saveBulkExport
 } from '#lib/server/roster-exports.js';
+import { getRosterSnapshot, listRosterRevisions } from '#lib/server/roster-snapshots.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ params }) => {
+export const load: PageServerLoad = ({ params, url }) => {
 	const district = getDistrictProfile(params.id);
 	if (!district) error(404, 'District profile not found.');
+	const requested = url.searchParams.get('revision');
+	const revision = parseExportRevision(requested);
+	if (requested !== null && revision === undefined) error(404, 'Roster revision not found.');
+	const source = getRosterSnapshot(params.id, revision);
+	if (revision !== undefined && !source) error(404, 'Roster revision not found.');
 	return {
 		id: params.id,
 		districtName: district.name,
-		counts: getBaselineCounts(params.id),
+		counts: source?.counts,
+		revision: source?.revision,
+		revisions: listRosterRevisions(params.id),
 		exports: listExports(params.id)
 	};
 };
+
+function createExport(id: string, form: FormData, files?: ExportFile[]) {
+	if (!getDistrictProfile(id)) error(404, 'District profile not found.');
+	const requested = form.get('revision');
+	const revision = parseExportRevision(requested);
+	if (requested !== null && revision === undefined)
+		return fail(400, { error: 'Choose a saved roster revision.' });
+	let exportId: string;
+	try {
+		exportId = saveBulkExport(id, files, revision);
+	} catch (cause) {
+		if (cause instanceof RosterInputError) return fail(400, { error: cause.message });
+		throw cause;
+	}
+	redirect(303, resolve('/districts/[id]/exports/[exportId]', { id, exportId }));
+}
 
 export const actions: Actions = {
 	generate: ({ params }) => {
@@ -36,18 +61,12 @@ export const actions: Actions = {
 		}
 		redirect(303, resolve('/districts/[id]/exports', params));
 	},
-	export: async ({ params, request }) => {
-		if (!getDistrictProfile(params.id)) error(404, 'District profile not found.');
-		const files = (await request.formData()).getAll('file');
+	export: async ({ params, request }) => createExport(params.id, await request.formData()),
+	custom: async ({ params, request }) => {
+		const form = await request.formData();
+		const files = form.getAll('file');
 		if (!files.every(isExportFile))
 			return fail(400, { error: 'Choose from the available roster files.' });
-		let exportId: string;
-		try {
-			exportId = saveBulkExport(params.id, files);
-		} catch (cause) {
-			if (cause instanceof RosterInputError) return fail(400, { error: cause.message });
-			throw cause;
-		}
-		redirect(303, resolve('/districts/[id]/exports/[exportId]', { id: params.id, exportId }));
+		return createExport(params.id, form, files);
 	}
 };

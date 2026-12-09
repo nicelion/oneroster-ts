@@ -4,7 +4,11 @@ import {
 	type OneRosterDataset,
 	type ValidationError
 } from '@nicelion/oneroster-ts';
-import type { DistrictProfile, EmailRole } from '#lib/district-profile.js';
+import {
+	defaultSchoolGrades,
+	type DistrictProfile,
+	type EmailRole
+} from '#lib/district-profile.js';
 import { renderEmailTemplate } from '#lib/email-template.js';
 
 export class RosterInputError extends Error {}
@@ -31,7 +35,8 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 			name: school.name,
 			sourcedId: school.sourcedId || undefined,
 			districtName: profile.name,
-			counts: school.counts
+			counts: school.counts,
+			gradeBands: school.grades ?? [...defaultSchoolGrades]
 		})),
 		schoolYear: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
 		idPrefixes: profile.idPrefixes

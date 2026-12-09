@@ -23,6 +23,17 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				file_counts TEXT NOT NULL CHECK (json_valid(file_counts)),
 				PRIMARY KEY (district_id, revision)
 			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_scenarios (
+				district_id TEXT NOT NULL,
+				revision INTEGER NOT NULL,
+				source_revision INTEGER NOT NULL CHECK (revision = source_revision + 1),
+				effective_date TEXT NOT NULL,
+				modified_at TEXT NOT NULL,
+				operations TEXT NOT NULL CHECK (json_valid(operations)),
+				PRIMARY KEY (district_id, revision),
+				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision),
+				FOREIGN KEY (district_id, revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS roster_exports (
 				id TEXT PRIMARY KEY NOT NULL,
 				district_id TEXT NOT NULL,
@@ -33,6 +44,10 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS bulk_omission_tests (
+				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
+				details TEXT NOT NULL CHECK (json_valid(details))
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS export_files (
 				export_id TEXT NOT NULL REFERENCES roster_exports(id),
 				position INTEGER NOT NULL,
@@ -49,6 +64,20 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				PRIMARY KEY (export_id, file, row_number),
 				FOREIGN KEY (export_id, file) REFERENCES export_files(export_id, name)
 			) STRICT, WITHOUT ROWID;
+			CREATE TABLE IF NOT EXISTS receiver_observations (
+				id INTEGER PRIMARY KEY,
+				export_id TEXT NOT NULL REFERENCES roster_exports(id),
+				comparison_export_id TEXT REFERENCES roster_exports(id),
+				recorded_at TEXT NOT NULL,
+				attempt TEXT NOT NULL,
+				delivery_status TEXT NOT NULL,
+				import_outcome TEXT NOT NULL,
+				expected TEXT NOT NULL,
+				observed TEXT NOT NULL,
+				duplicate_users TEXT NOT NULL,
+				duplicate_assignments TEXT NOT NULL
+			) STRICT;
+			CREATE INDEX IF NOT EXISTS receiver_observations_by_export ON receiver_observations(export_id);
 		`);
 		return operation(database);
 	} finally {
