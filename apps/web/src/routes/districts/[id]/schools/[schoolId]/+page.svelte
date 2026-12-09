@@ -1,20 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { defaultSectionCount } from '#lib/district-profile.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let districtUrl = $derived(resolve('/districts/[id]', { id: data.districtId }));
-	let courseCount: number | undefined = $derived(
-		form?.values ? form.values.courseCount : data.courseCount
-	);
-	let titles = $derived(
-		(form?.values?.courseTitles ?? data.courseTitles).map((title) => ({ title }))
-	);
-	let availableSlots = $derived(
-		courseCount !== undefined && Number.isSafeInteger(courseCount) && courseCount >= 0
-			? courseCount
-			: 0
+	let courses = $derived(
+		(form?.values?.courseDetails ?? data.courseDetails).map((course) => ({ ...course }))
 	);
 </script>
 
@@ -50,65 +43,75 @@
 				Course setup is read-only after baseline generation.
 			</p>
 		{/if}
-		<label class="mt-4 block max-w-48 text-sm font-medium">
-			Number of courses
-			<input
-				class="form-input tabular-nums"
-				type="number"
-				name="courseCount"
-				bind:value={courseCount}
-				min="0"
-				max={Number.MAX_SAFE_INTEGER}
-				step="1"
-				required
-				readonly={data.hasBaseline}
-			/>
-		</label>
-
-		{#if !data.hasBaseline && courseCount === 0 && data.classCount > 0}
+		{#if courses.length > 0}
 			<p class="mt-3 text-sm text-slate-600">
-				Set the class count to zero in district settings before generating a baseline with no
-				courses.
+				Blank titles are generated. Blank class counts use the values shown.
 			</p>
-		{/if}
-
-		{#if availableSlots > 0}
-			<p class="mt-5 text-sm text-slate-600">
-				Courses without a custom title get a generated title.
+			<p id="course-subjects-help" class="mt-1 text-sm text-slate-600">
+				Separate multiple subjects with commas. Blank subjects use the course title.
 			</p>
+		{:else}
+			<p class="mt-3 text-sm text-slate-600">No courses in this plan.</p>
 		{/if}
-		{#each titles.slice(0, availableSlots) as course, index (course)}
+		{#each courses as course, index (course)}
 			<div class="mt-3 flex flex-wrap items-end gap-3">
-				<label class="block min-w-48 flex-1 text-sm font-medium">
+				<label class="block min-w-40 flex-1 basis-full text-sm font-medium sm:basis-0">
 					Course title {index + 1}
 					<input
 						class="form-input"
 						name="title"
 						value={course.title}
 						oninput={(event) => (course.title = event.currentTarget.value)}
-						required
+						readonly={data.hasBaseline}
+					/>
+				</label>
+				<label class="block min-w-32 flex-1 basis-full text-sm font-medium sm:basis-0">
+					<span aria-hidden="true">Subjects</span>
+					<input
+						aria-label="Subjects for course {index + 1}"
+						aria-describedby="course-subjects-help"
+						class="form-input"
+						name="subjects"
+						value={course.subjects}
+						oninput={(event) => (course.subjects = event.currentTarget.value)}
+						readonly={data.hasBaseline}
+					/>
+				</label>
+				<label class="block w-32 text-sm font-medium">
+					<span aria-hidden="true">Classes</span>
+					<input
+						aria-label="Classes for course {index + 1}"
+						class="form-input tabular-nums"
+						type="number"
+						name="sections"
+						value={course.sections}
+						min="0"
+						max={Number.MAX_SAFE_INTEGER}
+						step="1"
+						placeholder={String(defaultSectionCount(data.defaultClassCount, courses.length, index))}
+						oninput={(event) => (course.sections = event.currentTarget.value)}
 						readonly={data.hasBaseline}
 					/>
 				</label>
 				{#if !data.hasBaseline}
 					<button
 						type="button"
-						aria-label="Remove course title {index + 1}"
+						aria-label="Remove course {index + 1}"
 						class="min-h-9 rounded px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-red-800"
-						onclick={() => (titles = titles.filter((title) => title !== course))}
+						onclick={() => (courses = courses.filter((item) => item !== course))}
 					>
-						Remove title
+						Remove
 					</button>
 				{/if}
 			</div>
 		{/each}
-		{#if !data.hasBaseline && titles.length < availableSlots}
+		{#if !data.hasBaseline}
 			<button
 				type="button"
 				class="secondary-button mt-4"
-				onclick={() => (titles = [...titles, { title: '' }])}
+				onclick={() => (courses = [...courses, { title: '', subjects: '', sections: '' }])}
 			>
-				<span aria-hidden="true">+</span> Add course title
+				<span aria-hidden="true">+</span> Add course
 			</button>
 		{/if}
 	</section>

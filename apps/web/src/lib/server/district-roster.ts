@@ -22,8 +22,12 @@ export function validationMessage(errors: ValidationError[]): string {
 }
 
 export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDataset {
-	for (const { name, counts } of profile.schools) {
-		if (counts.classesPerSchool > 0 && counts.coursesPerSchool === 0) {
+	for (const { name, counts, courseDetails } of profile.schools) {
+		if (
+			courseDetails === undefined &&
+			counts.classesPerSchool > 0 &&
+			counts.coursesPerSchool === 0
+		) {
 			throw new RosterInputError(`Add at least one course to generate classes at ${name}.`);
 		}
 	}
@@ -38,6 +42,8 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 			districtName: profile.name,
 			counts: school.counts,
 			courseNames: schoolCourseNames(school),
+			subjectsPerCourse: school.courseDetails?.map(({ subjects }) => subjects),
+			sectionsPerCourse: school.courseDetails?.map(({ sections }) => sections),
 			gradeBands: school.grades ?? [...defaultSchoolGrades]
 		})),
 		schoolYear: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
@@ -83,12 +89,14 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 	return dataset;
 }
 
-function schoolCourseNames({ courseTitles, counts }: SchoolProfile): string[] | undefined {
-	if (!courseTitles?.length || counts.coursesPerSchool === 0) return undefined;
+function schoolCourseNames({ courseDetails, counts }: SchoolProfile): string[] | undefined {
+	if (!courseDetails?.some(({ title }, index) => index < counts.coursesPerSchool && title)) {
+		return undefined;
+	}
 	// Supply every name so the generator does not cycle through the custom titles.
 	return Array.from(
 		{ length: counts.coursesPerSchool },
-		(_, index) => courseTitles[index] ?? `Course ${index + 1}`
+		(_, index) => courseDetails[index]?.title || `Course ${index + 1}`
 	);
 }
 

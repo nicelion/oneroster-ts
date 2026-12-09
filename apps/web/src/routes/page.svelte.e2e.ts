@@ -116,7 +116,7 @@ test('deletes only the confirmed district and its saved exports', async ({ page,
 	expect((await request.get(downloadUrl)).status()).toBe(404);
 });
 
-test('saves a school course count and titles and uses them in the baseline export', async ({
+test('exports course titles, subjects, and class counts from the school course plan', async ({
 	page,
 	request
 }) => {
@@ -125,35 +125,58 @@ test('saves a school course count and titles and uses them in the baseline expor
 	await page.getByLabel('School name').fill('Evergreen High');
 	await page.getByRole('button', { name: 'Add school' }).click();
 	await page.getByLabel('School name').nth(1).fill('Evergreen Middle');
+	const school = page.getByRole('group', { name: 'School 1', exact: true });
+	const coursesField = school.getByLabel('Courses', { exact: true });
+	const classesField = school.getByLabel('Classes', { exact: true });
+	await expect(coursesField).toHaveValue('6');
+	await expect(coursesField).not.toBeEditable();
+	await expect(classesField).toHaveValue('12');
+	await expect(classesField).not.toBeEditable();
 	await page.getByRole('button', { name: 'School details for Evergreen High' }).click();
 	await expect(page.getByRole('heading', { name: 'Evergreen High' })).toBeVisible();
 
-	const courseCount = page.getByLabel('Number of courses');
-	await expect(courseCount).toHaveValue('6');
-	await courseCount.fill('3');
+	const courseRows = page.getByRole('textbox', { name: /^Course title \d+$/ });
+	await expect(page.getByLabel('Number of courses')).toHaveCount(0);
+	await expect(courseRows).toHaveCount(6);
+	await expect(page.getByLabel('Classes for course 6')).toHaveAttribute('placeholder', '2');
+	for (const index of [6, 5, 4, 3]) {
+		await page.getByRole('button', { name: `Remove course ${index}` }).click();
+	}
+	await expect(courseRows).toHaveCount(2);
 	const titles = ['Algebra II', 'Introduction to Robotics'];
 	for (const [index, title] of titles.entries()) {
-		await page.getByRole('button', { name: 'Add course title' }).click();
 		await page.getByLabel(`Course title ${index + 1}`, { exact: true }).fill(title);
 	}
-	await page.getByRole('button', { name: 'Add course title' }).click();
-	await expect(page.getByRole('button', { name: 'Add course title' })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Remove course title 3' }).click();
+	await page.getByLabel('Subjects for course 1').fill('Mathematics,  Statistics');
+	await page.getByLabel('Classes for course 1').fill('6');
+	await page.getByLabel('Classes for course 2').fill('0');
+	await page.getByRole('button', { name: 'Add course' }).click();
+	await expect(courseRows).toHaveCount(3);
+	await expect(page.getByLabel('Classes for course 3')).toHaveAttribute('placeholder', '4');
 	await expect(page.getByLabel('Teachers', { exact: true })).toHaveCount(0);
 	await expect(page.getByLabel('Classes per teacher')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Save course plan' }).click();
-	const school = page.getByRole('group', { name: 'School 1', exact: true });
-	await expect(school.getByLabel('Courses', { exact: true })).toHaveValue('3');
+	await expect(coursesField).toHaveValue('3');
+	await expect(coursesField).not.toBeEditable();
+	await expect(classesField).toHaveValue('10');
+	await expect(classesField).not.toBeEditable();
 	await expect(school.getByLabel('Teachers', { exact: true })).toHaveValue('10');
-	await expect(school.getByLabel('Classes', { exact: true })).toHaveValue('12');
+	const middleSchoolFields = page.getByRole('group', { name: 'School 2', exact: true });
+	await expect(middleSchoolFields.getByLabel('Classes', { exact: true })).toHaveValue('12');
+	await expect(middleSchoolFields.getByLabel('Classes', { exact: true })).not.toBeEditable();
+	await expect(middleSchoolFields.getByLabel('Courses', { exact: true })).not.toBeEditable();
 
 	await page.getByRole('button', { name: 'School details for Evergreen High' }).click();
 	await expect(page.getByRole('heading', { name: 'Evergreen High' })).toBeVisible();
 	const schoolUrl = page.url();
 	await page.reload();
 	await expect(page.getByLabel('Course title 2', { exact: true })).toHaveValue(titles[1]);
-	await expect(courseCount).toHaveValue('3');
+	await expect(page.getByLabel('Subjects for course 1')).toHaveValue('Mathematics, Statistics');
+	await expect(page.getByLabel('Classes for course 1')).toHaveValue('6');
+	await expect(page.getByLabel('Classes for course 2')).toHaveValue('0');
+	await expect(courseRows).toHaveCount(3);
 	await page.getByRole('link', { name: 'District settings' }).click();
+	await expect(classesField).toHaveValue('10');
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
 	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
@@ -172,10 +195,25 @@ test('saves a school course count and titles and uses them in the baseline expor
 		(course) => course.orgSourcedId === highSchool.sourcedId
 	);
 	expect(highSchoolCourses.map((course) => course.title)).toEqual([...titles, 'Course 3']);
+	expect(highSchoolCourses.map((course) => course.subjects)).toEqual([
+		['Mathematics', 'Statistics'],
+		[titles[1]],
+		['Course 3']
+	]);
+	const algebraClasses = classes.filter(
+		(row) => row.courseSourcedId === highSchoolCourses[0].sourcedId
+	);
+	expect(algebraClasses.map((row) => row.subjects)).toEqual(
+		Array.from({ length: 6 }, () => ['Mathematics', 'Statistics'])
+	);
 	expect(courses.filter((course) => course.orgSourcedId === middleSchool.sourcedId)).toHaveLength(
 		6
 	);
-	expect(classes.filter((row) => row.schoolSourcedId === highSchool.sourcedId)).toHaveLength(12);
+	expect(
+		highSchoolCourses.map(
+			(course) => classes.filter((row) => row.courseSourcedId === course.sourcedId).length
+		)
+	).toEqual([6, 0, 4]);
 	expect(classes.filter((row) => row.schoolSourcedId === middleSchool.sourcedId)).toHaveLength(12);
 	expect(
 		users.filter(
@@ -188,6 +226,7 @@ test('saves a school course count and titles and uses them in the baseline expor
 		page.getByText('Course setup is read-only after baseline generation.')
 	).toBeVisible();
 	await expect(page.getByLabel('Course title 1', { exact: true })).toHaveValue('Algebra II');
+	await expect(page.getByLabel('Subjects for course 1')).not.toBeEditable();
 	await expect(page.getByRole('button', { name: 'Save course plan' })).toHaveCount(0);
 });
 

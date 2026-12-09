@@ -9,7 +9,7 @@ import {
 } from '#lib/district-profile.js';
 
 type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
-	schools: (SchoolProfile & { courses?: { title: string }[] })[];
+	schools: (SchoolProfile & { courseTitles?: string[]; courses?: { title: string }[] })[];
 };
 
 export function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
@@ -115,12 +115,15 @@ export function getDistrictProfile(id: string): DistrictProfile | undefined {
 			.get(id);
 		if (!row) return undefined;
 		const settings = JSON.parse(String(row.settings)) as StoredDistrictSettings;
-		const schools = settings.schools.map(({ courses, ...school }) => {
-			if (!courses?.length || school.courseTitles) return school;
+		const schools = settings.schools.map(({ courses, courseTitles, ...school }) => {
+			if (school.courseDetails) return school;
+			if (courseTitles)
+				return { ...school, courseDetails: courseTitles.map((title) => ({ title })) };
+			if (!courses?.length) return school;
 			return {
 				...school,
 				counts: { ...school.counts, coursesPerSchool: courses.length },
-				courseTitles: courses.map(({ title }) => title)
+				courseDetails: courses.map(({ title }) => ({ title }))
 			};
 		});
 		return {

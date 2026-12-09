@@ -3,8 +3,10 @@ import {
 	countKeys,
 	defaultSchoolGrades,
 	emailRoleKeys,
+	isCoursePlanCount,
 	mapRosterCounts,
 	prefixKeys,
+	rosterCounts,
 	schoolGradeLevels,
 	type DistrictProfile,
 	type AcademicCalendar,
@@ -52,8 +54,13 @@ export function readDistrictProfileForm(formData: FormData, savedSchools: School
 				grades: formData
 					.getAll(`school.${index}.grade`)
 					.filter((value) => typeof value === 'string'),
-				counts: mapRosterCounts((key) => read(`school.${index}.${key}`)),
-				courseTitles: savedSchool?.courseTitles
+				counts: mapRosterCounts((key) => {
+					if (isCoursePlanCount(key)) {
+						return String(savedSchool?.counts[key] ?? rosterCounts[key].defaultValue);
+					}
+					return read(`school.${index}.${key}`);
+				}),
+				courseDetails: savedSchool?.courseDetails
 			};
 		}),
 		idPrefixes: readOptional('prefix', prefixKeys, read),

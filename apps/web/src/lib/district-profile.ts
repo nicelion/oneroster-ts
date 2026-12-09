@@ -57,6 +57,10 @@ export const countKeys = Object.keys(rosterCounts) as CountKey[];
 export const prefixKeys = Object.keys(sourcedIdPrefixes) as PrefixKey[];
 export const emailRoleKeys = Object.keys(emailRoles) as EmailRole[];
 
+export function isCoursePlanCount(key: CountKey) {
+	return key === 'coursesPerSchool' || key === 'classesPerSchool';
+}
+
 export const schoolGradeLevels: readonly string[] = [
 	'KG',
 	'01',
@@ -74,6 +78,19 @@ export const schoolGradeLevels: readonly string[] = [
 ];
 export const defaultSchoolGrades: readonly string[] = ['09', '10', '11', '12'];
 
+export type CourseDetails = {
+	title: string;
+	subjects?: string[];
+	sections?: number;
+};
+
+export function parseCourseSubjects(value: string): string[] {
+	return value
+		.split(',')
+		.map((subject) => subject.trim())
+		.filter(Boolean);
+}
+
 export type SchoolProfile<Value extends number | string = number> = {
 	id?: string;
 	name: string;
@@ -81,7 +98,7 @@ export type SchoolProfile<Value extends number | string = number> = {
 	sourcedId: string;
 	grades?: string[];
 	counts: Record<CountKey, Value>;
-	courseTitles?: string[];
+	courseDetails?: CourseDetails[];
 };
 
 export type DistrictProfile<Value extends number | string = number> = {
@@ -102,6 +119,23 @@ export function mapRosterCounts<Value>(
 		CountKey,
 		Value
 	>;
+}
+
+export function defaultSectionCount(classCount: number, courseCount: number, index: number) {
+	return Math.floor(classCount / courseCount) + Number(index < classCount % courseCount);
+}
+
+export function coursePlanClassCount({ counts, courseDetails }: SchoolProfile<string>) {
+	const courseCount = Number(counts.coursesPerSchool);
+	const classCount = Number(counts.classesPerSchool);
+	if (courseCount === 0) return 0;
+
+	// Replace the default allotment for each course with an explicit section count.
+	return (courseDetails ?? []).slice(0, courseCount).reduce((total, { sections }, index) => {
+		return sections === undefined
+			? total
+			: total - defaultSectionCount(classCount, courseCount, index) + sections;
+	}, classCount);
 }
 
 export function blankSchool(): SchoolProfile<string> {

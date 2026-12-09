@@ -8,6 +8,8 @@
 		calendarFields,
 		calendarKeys,
 		countKeys,
+		coursePlanClassCount,
+		isCoursePlanCount,
 		prefixKeys,
 		rosterCounts,
 		schoolGradeLevels,
@@ -177,20 +179,25 @@
 				</fieldset>
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
 					{#each countKeys as key (key)}
+						{@const readOnly = isCoursePlanCount(key)}
 						<label class="block text-sm font-medium">
 							{rosterCounts[key].label}
 							<input
-								class="form-input tabular-nums"
+								class="form-input tabular-nums read-only:bg-slate-100"
 								type="number"
-								name="school.{index}.{key}"
-								value={school.counts[key]}
+								name={readOnly ? undefined : `school.${index}.${key}`}
+								value={key === 'classesPerSchool' && school.courseDetails !== undefined
+									? coursePlanClassCount(school)
+									: school.counts[key]}
 								min="0"
 								step="1"
-								required
+								readonly={readOnly}
+								required={!readOnly}
 							/>
 						</label>
 					{/each}
 				</div>
+				<p class="mt-2 text-sm text-slate-600">Edit course and class totals in School details.</p>
 				<button
 					type="submit"
 					name="editSchool"

@@ -95,6 +95,10 @@ export interface SchoolGeneratorDefaults {
   gradeBands?: string[];
   /** Course names to cycle through for this school. */
   courseNames?: string[];
+  /** Optional subject lists by course index. Missing entries use the course title. */
+  subjectsPerCourse?: (string[] | undefined)[];
+  /** Optional section counts by course index. Missing entries use the school class allocation. */
+  sectionsPerCourse?: (number | undefined)[];
 }
 
 interface IdPrefixes {
@@ -122,6 +126,8 @@ interface GeneratedSchool {
   counts: SchoolCounts;
   gradeBands: string[];
   courseNames: string[];
+  subjectsPerCourse?: (string[] | undefined)[];
+  sectionsPerCourse?: (number | undefined)[];
   students: UserRow[];
   teachers: UserRow[];
   admins: UserRow[];
@@ -295,6 +301,8 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       counts: schoolCounts,
       gradeBands: schoolDefault?.gradeBands ?? gradeBands,
       courseNames: schoolDefault?.courseNames ?? courseNames,
+      subjectsPerCourse: schoolDefault?.subjectsPerCourse,
+      sectionsPerCourse: schoolDefault?.sectionsPerCourse,
       students: [],
       teachers: [],
       admins: [],
@@ -407,6 +415,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       courseOrdinal += 1;
       const title = school.courseNames[courseIndex % school.courseNames.length] ?? `Course ${courseOrdinal}`;
       const courseId = `${prefixes.course}-${schoolOrdinal}-${courseIndex + 1}`;
+      const subjects = school.subjectsPerCourse?.[courseIndex];
       const course: CourseRow = {
         sourcedId: asSourcedId(courseId),
         status,
@@ -416,18 +425,15 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
         courseCode: `C-${courseOrdinal.toString().padStart(3, "0")}`,
         grades: school.gradeBands,
         orgSourcedId: asSourcedId(school.sourcedId),
-        subjects: [title],
+        subjects: subjects ? [...subjects] : [title],
         subjectCodes: []
       };
       school.courses.push(course);
       courses.push(course);
     }
 
-    for (let classIndex = 0; classIndex < school.counts.classesPerSchool; classIndex += 1) {
-      const course = school.courses[classIndex % school.courses.length];
-      if (!course) {
-        continue;
-      }
+    let classIndex = 0;
+    for (const course of coursesForClasses(school)) {
       classOrdinal += 1;
       const classId = `${prefixes.class}-${schoolOrdinal}-${classIndex + 1}`;
       const classRow: ClassRow = {
@@ -479,6 +485,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
           )
         );
       }
+      classIndex += 1;
     }
   }
 
@@ -501,6 +508,37 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       systemCode: config.systemCode
     }
   );
+}
+
+function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
+  const totalCourses = school.courses.length;
+  if (!totalCourses) return;
+
+  const totalClasses = school.counts.classesPerSchool;
+  if (!school.sectionsPerCourse?.some((sections, index) => index < totalCourses && sections !== undefined)) {
+    for (let index = 0; index < totalClasses; index += 1) {
+      const course = school.courses[index % totalCourses];
+      if (course) yield course;
+    }
+    return;
+  }
+
+  // Keep the usual round-robin allocation for courses without a section count.
+  const defaultSections = Math.floor(totalClasses / totalCourses);
+  const extraSections = totalClasses % totalCourses;
+  let remaining = school.courses
+    .map((course, index) => ({
+      course,
+      sections: school.sectionsPerCourse?.[index] ?? defaultSections + Number(index < extraSections)
+    }))
+    .filter(({ sections }) => sections > 0);
+  while (remaining.length) {
+    for (const allocation of remaining) {
+      yield allocation.course;
+      allocation.sections -= 1;
+    }
+    remaining = remaining.filter(({ sections }) => sections > 0);
+  }
 }
 
 function createUser(input: {
