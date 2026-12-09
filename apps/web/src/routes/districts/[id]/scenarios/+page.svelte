@@ -139,8 +139,9 @@
 				{#if access}
 					<AccessChangeFields
 						users={data.users}
-						userId={form?.values?.userId}
+						userIds={form?.values?.accessUserIds}
 						enabledUser={form?.values?.enabledUser}
+						onedit={() => (dirty = true)}
 					/>
 				{/if}
 				<div oninput={editSchedule}>

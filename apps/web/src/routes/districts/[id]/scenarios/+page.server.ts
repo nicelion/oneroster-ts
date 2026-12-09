@@ -117,11 +117,12 @@ export const actions: Actions = {
 			const value = fields.get(name);
 			return typeof value === 'string' ? value : '';
 		};
+		const readUserIds = (name: string) => [
+			...new Set(fields.getAll(name + '.userId').filter((value) => typeof value === 'string'))
+		];
 		const readGradeSelections = (name: string) => ({
 			selected: read(name) === 'on',
-			userIds: [
-				...new Set(fields.getAll(`${name}.userId`).filter((value) => typeof value === 'string'))
-			]
+			userIds: readUserIds(name)
 		});
 		const values = {
 			effectiveDate: read('effectiveDate'),
@@ -129,7 +130,7 @@ export const actions: Actions = {
 			classPlacement: readClassPlacementFields(fields, read),
 			access: fields.get('access') === 'on',
 			schoolYear: readSchoolYearFields(fields),
-			userId: read('access.userId'),
+			accessUserIds: readUserIds('access').filter(Boolean),
 			enabledUser: read('access.enabledUser'),
 			studentArrival: readArrivalFields(fields, 'student'),
 			staffArrival: readArrivalFields(fields, 'staff'),
@@ -162,11 +163,15 @@ export const actions: Actions = {
 			}
 			const operations: RosterOperation[] = [...schedule];
 			if (values.access) {
-				const { userId, enabledUser } = values;
+				const { accessUserIds, enabledUser } = values;
+				if (!accessUserIds.length) {
+					throw new RosterInputError('Select at least one user for the access-only change.');
+				}
 				if (enabledUser !== 'true' && enabledUser !== 'false') {
 					throw new RosterInputError('Choose whether to enable or disable access.');
 				}
-				operations.push({ kind: 'access', userId, enabledUser });
+				for (const userId of accessUserIds)
+					operations.push({ kind: 'access', userId, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
 			if (values.classPlacement.selected)

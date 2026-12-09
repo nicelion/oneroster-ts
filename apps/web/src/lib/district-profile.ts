@@ -57,10 +57,28 @@ export const countKeys = Object.keys(rosterCounts) as CountKey[];
 export const prefixKeys = Object.keys(sourcedIdPrefixes) as PrefixKey[];
 export const emailRoleKeys = Object.keys(emailRoles) as EmailRole[];
 
+export const schoolGradeLevels: readonly string[] = [
+	'KG',
+	'01',
+	'02',
+	'03',
+	'04',
+	'05',
+	'06',
+	'07',
+	'08',
+	'09',
+	'10',
+	'11',
+	'12'
+];
+export const defaultSchoolGrades: readonly string[] = ['09', '10', '11', '12'];
+
 export type SchoolProfile<Value extends number | string = number> = {
 	name: string;
 	abbreviation?: string;
 	sourcedId: string;
+	grades?: string[];
 	counts: Record<CountKey, Value>;
 };
 
@@ -88,6 +106,7 @@ export function blankSchool(): SchoolProfile<string> {
 	return {
 		name: '',
 		sourcedId: '',
+		grades: [...defaultSchoolGrades],
 		counts: mapRosterCounts((key) => String(rosterCounts[key].defaultValue))
 	};
 }

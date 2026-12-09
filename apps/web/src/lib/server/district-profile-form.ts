@@ -1,9 +1,11 @@
 import {
 	calendarKeys,
 	countKeys,
+	defaultSchoolGrades,
 	emailRoleKeys,
 	mapRosterCounts,
 	prefixKeys,
+	schoolGradeLevels,
 	type DistrictProfile,
 	type AcademicCalendar,
 	type SchoolProfile
@@ -15,6 +17,7 @@ export function toFormValues(profile: DistrictProfile): DistrictProfile<string> 
 		seed: String(profile.seed),
 		schools: profile.schools.map((school) => ({
 			...school,
+			grades: school.grades ?? [...defaultSchoolGrades],
 			counts: mapRosterCounts((key) => String(school.counts[key]))
 		}))
 	};
@@ -41,6 +44,7 @@ export function readDistrictProfileForm(formData: FormData) {
 			name: read(`school.${index}.name`),
 			abbreviation: read(`school.${index}.abbreviation`),
 			sourcedId: read(`school.${index}.sourcedId`),
+			grades: formData.getAll(`school.${index}.grade`).filter((value) => typeof value === 'string'),
 			counts: mapRosterCounts((key) => read(`school.${index}.${key}`))
 		})),
 		idPrefixes: readOptional('prefix', prefixKeys, read),
@@ -81,9 +85,18 @@ export function readDistrictProfileForm(formData: FormData) {
 			};
 		}
 
+		const grades = school.grades ?? [];
+		if (!grades.length || grades.some((grade) => !schoolGradeLevels.includes(grade))) {
+			return { values, error: `Select at least one valid grade level for ${school.name}.` };
+		}
+
 		names.add(school.name);
 		if (school.sourcedId) sourcedIds.add(school.sourcedId);
-		schools.push({ ...school, counts: mapRosterCounts((key) => Number(school.counts[key])) });
+		schools.push({
+			...school,
+			grades: schoolGradeLevels.filter((grade) => grades.includes(grade)),
+			counts: mapRosterCounts((key) => Number(school.counts[key]))
+		});
 	}
 
 	return { profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile };

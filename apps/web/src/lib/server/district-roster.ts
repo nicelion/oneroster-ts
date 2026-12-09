@@ -4,9 +4,12 @@ import {
 	type OneRosterDataset,
 	type ValidationError
 } from '@nicelion/oneroster-ts';
-import type { DistrictProfile, EmailRole } from '#lib/district-profile.js';
+import {
+	defaultSchoolGrades,
+	type DistrictProfile,
+	type EmailRole
+} from '#lib/district-profile.js';
 import { renderEmailTemplate } from '#lib/email-template.js';
-import { districtGradeSequence } from '#lib/grade-progression.js';
 
 export class RosterInputError extends Error {}
 
@@ -26,14 +29,14 @@ export function generateDistrictBaseline(profile: DistrictProfile): OneRosterDat
 	const dataset = generateOneRosterDataset({
 		mode: 'bulk',
 		seed: profile.seed,
-		gradeBands: [...districtGradeSequence],
 		counts: { districts: 1, schoolsPerDistrict: profile.schools.length },
 		districtDefaults: [{ name: profile.name, sourcedId: profile.sourcedId || undefined }],
 		schoolDefaults: profile.schools.map((school) => ({
 			name: school.name,
 			sourcedId: school.sourcedId || undefined,
 			districtName: profile.name,
-			counts: school.counts
+			counts: school.counts,
+			gradeBands: school.grades ?? [...defaultSchoolGrades]
 		})),
 		schoolYear: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
 		idPrefixes: profile.idPrefixes
