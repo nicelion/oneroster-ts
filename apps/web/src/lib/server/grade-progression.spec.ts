@@ -104,14 +104,14 @@ test('previews terminal-grade candidates and exports a dated departure for the s
 			sourcedId: 'student-4',
 			after: { enabledUser: false, grades: ['12'] }
 		},
-		expect.objectContaining({
+		{
 			file: 'roles',
 			after: { userSourcedId: 'student-4', endDate: effectiveDate }
-		}),
-		expect.objectContaining({
+		},
+		{
 			file: 'enrollments',
 			after: { userSourcedId: 'student-4', endDate: effectiveDate }
-		})
+		}
 	]);
 
 	const revision = saveRosterScenario(id, preview.token);
