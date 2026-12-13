@@ -10,7 +10,21 @@ const text: CellCodec = {
   encode: (value) => String(value ?? "")
 };
 
+export const list: CellCodec = {
+  decode: (raw) => (raw ? raw.split(",") : []),
+  encode: (value) => (Array.isArray(value) ? value.join(",") : "")
+};
+
 const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
+  "academicSessions.csv": {},
+  "courses.csv": { grades: list, subjects: list, subjectCodes: list },
+  "classes.csv": {
+    grades: list,
+    termSourcedIds: list,
+    subjects: list,
+    subjectCodes: list,
+    periods: list
+  },
   "orgs.csv": {}
 };
 

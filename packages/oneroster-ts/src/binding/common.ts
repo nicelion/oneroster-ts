@@ -47,3 +47,8 @@ export function standardFields<K extends Kind>(kind: K) {
     dateLastModified: z.iso.datetime({ precision: 3 }).brand<"Timestamp">().optional()
   };
 }
+
+export const extension = z.templateLiteral(["ext:", z.string()]).refine((value) => value.length > 4);
+export const date = z.iso.date().brand<"Date">();
+
+export const stringList = z.array(z.string().regex(/^[^,\r\ud800-\udfff]+$/u)).default([]);

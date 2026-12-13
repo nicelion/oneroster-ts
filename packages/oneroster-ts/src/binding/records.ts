@@ -1,3 +1,4 @@
+import { requiredTargetType } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
 import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
@@ -5,6 +6,7 @@ import { references, schemas, type DataFilename, type Mode, type SupportedFile }
 interface Reference {
   id: string;
   target: DataFilename;
+  targetType?: string;
   mode: Mode;
   record: number;
   field: string;
@@ -12,14 +14,14 @@ interface Reference {
 }
 
 export class Records {
-  private ids = new Map<DataFilename, Set<string>>();
+  private ids = new Map<DataFilename, Map<string, string | undefined>>();
   private references: Reference[] = [];
 
   constructor(private report: Report) {}
 
   read(name: SupportedFile, input: { record: number; values: Record<string, unknown> }[]) {
     const issue = this.report.file(name);
-    const ids = new Set<string>();
+    const ids = new Map<string, string | undefined>();
     this.ids.set(name, ids);
     const rows = [];
     let mode: Mode | undefined;
@@ -44,7 +46,7 @@ export class Records {
       }
       const { sourcedId, status, dateLastModified } = result.data;
       if (ids.has(sourcedId)) issue("duplicate_id", "Repeated sourcedId.", record, "sourcedId");
-      ids.add(sourcedId);
+      ids.set(sourcedId, "type" in result.data ? result.data.type : undefined);
       if (!!status !== !!dateLastModified) {
         issue(
           "incomplete_mode",
@@ -65,7 +67,15 @@ export class Records {
         const value = (row as Record<string, unknown>)[field];
         for (const id of Array.isArray(value) ? value : [value]) {
           if (typeof id === "string")
-            this.references.push({ id, target, mode: effective, record, field, issue });
+            this.references.push({
+              id,
+              target,
+              targetType: requiredTargetType(name, field),
+              mode: effective,
+              record,
+              field,
+              issue
+            });
         }
       }
     }
@@ -73,8 +83,13 @@ export class Records {
   }
 
   resolve() {
-    for (const { id, target, mode, record, field, issue } of this.references) {
-      if (this.ids.get(target)?.has(id)) continue;
+    for (const { id, target, targetType, mode, record, field, issue } of this.references) {
+      const targets = this.ids.get(target);
+      if (targets?.has(id)) {
+        if (targetType && targets.get(id) !== targetType)
+          issue("invalid_reference_type", `Expected a ${targetType} in ${target}.`, record, field);
+        continue;
+      }
       if (mode === "bulk") {
         issue("missing_reference", `Missing target in ${target}.`, record, field);
       } else {
