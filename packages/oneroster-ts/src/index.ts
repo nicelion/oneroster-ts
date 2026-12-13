@@ -8,3 +8,4 @@ export * from "./generator.js";
 export * from "./parser.js";
 export * from "./writer.js";
 export * from "./bulk-rostering.js";
+export * from "./binding/index.js";

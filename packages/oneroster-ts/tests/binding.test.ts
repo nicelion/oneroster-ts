@@ -1,0 +1,244 @@
+import { expect, expectTypeOf, it } from "vitest";
+import { createOneRoster, type RecordId } from "../src/index.js";
+
+const api = createOneRoster({ version: "1.2" });
+const manifest = `propertyName,value
+manifest.version,1.0
+oneroster.version,1.2
+file.academicSessions,absent
+file.categories,absent
+file.classes,absent
+file.classResources,absent
+file.courses,absent
+file.courseResources,absent
+file.demographics,absent
+file.enrollments,absent
+file.lineItemLearningObjectiveIds,absent
+file.lineItems,absent
+file.lineItemScoreScales,absent
+file.orgs,bulk
+file.resources,absent
+file.resultLearningObjectiveIds,absent
+file.results,absent
+file.resultScoreScales,absent
+file.roles,absent
+file.scoreScales,absent
+file.userProfiles,absent
+file.userResources,absent
+file.users,absent
+source.systemName,Example
+`;
+const header = "sourcedId,status,dateLastModified,name,type,identifier,parentSourcedId";
+const orgs = `${header},metadata.zone
+001,,,District,district,,,
+002,,,"École, Nord",ext:academy,009,001,A
+`;
+const upload = (content: string | Uint8Array = orgs, control = manifest) => [
+  { name: "manifest.csv", content: control },
+  { name: "orgs.csv", content }
+];
+
+it("reads a typed bulk file and preserves extensions, UTF-8 and identifier text", () => {
+  const input = upload(new TextEncoder().encode("\ufeff" + orgs), "\ufeff" + manifest);
+  const result = api.parse(input);
+  expect(result.valid).toBe(true);
+  if (!result.valid) throw Error("missing file set");
+  expect(result.data.manifest["file.orgs"]).toBe("bulk");
+  expect(result.data.manifest["source.systemName"]).toBe("Example");
+  const file = result.data.files["orgs.csv"]!;
+  expect(file.mode).toBe("bulk");
+  expect(file.rows[0]?.identifier).toBeUndefined();
+  const school = file.rows[1]!;
+  expect(school).toMatchObject({
+    sourcedId: "002",
+    name: "École, Nord",
+    type: "ext:academy",
+    identifier: "009",
+    parentSourcedId: "001",
+    "metadata.zone": "A"
+  });
+  expectTypeOf(school.parentSourcedId).toEqualTypeOf<RecordId<"orgs"> | undefined>();
+  expectTypeOf(school.sourcedId).not.toEqualTypeOf<string>();
+});
+
+it("checks both directions of the manifest inventory and integration requirements", () => {
+  const only = [{ name: "manifest.csv", content: manifest.replace("orgs,bulk", "orgs,absent") }];
+  expect(api.validate(only)).toEqual({ valid: true, diagnostics: [] });
+  const required = createOneRoster({ version: "1.2", requiredFiles: ["orgs.csv"] });
+  expect(required.validate(only).valid).toBe(false);
+  const bad =
+    manifest
+      .replace("1.0", "2.0")
+      .replace("1.2", "1.1")
+      .replace("file.users,absent", "file.wrong,absent")
+      .replace("file.roles,absent", "file.roles,Bulk")
+      .replace("file.classes,absent", "file.classes,delta") + "file.orgs,bulk\n";
+  const result = api.parse([
+    ...upload(orgs, bad),
+    ...upload(),
+    { name: "child/users.csv", content: "" },
+    { name: "other.csv", content: "" },
+    { name: "courses.csv", content: "" }
+  ]);
+  expect(result.valid).toBe(false);
+  expect(result).not.toHaveProperty("data");
+  expect(result.diagnostics.map((d) => d.code)).toEqual(
+    expect.arrayContaining([
+      "invalid_version",
+      "invalid_version",
+      "unknown_property",
+      "missing_property",
+      "invalid_declaration",
+      "duplicate_property",
+      "duplicate_file",
+      "nested_file",
+      "unknown_file",
+      "missing_file",
+      "undeclared_file"
+    ])
+  );
+  expect(api.validate([]).valid).toBe(false);
+  expect(api.validate(upload(orgs, only[0]!.content)).valid).toBe(false);
+});
+
+it.each([
+  [Uint8Array.of(0xc0, 0x80), "invalid_utf8"],
+  ["", "invalid_header"],
+  [header + "\n", "empty_file"],
+  [orgs.replace("name", "Name"), "invalid_header"],
+  [orgs.replace("name,type", "type,name"), "invalid_header"],
+  [orgs.replace("metadata.zone", "zone"), "invalid_header"],
+  [orgs.replace("metadata.zone", "metadata.zone,metadata.zone"), "invalid_header"],
+  [orgs + "003,,,West\n", "invalid_width"],
+  [orgs.replace("District", '"District'), "invalid_quote"],
+  [orgs.replace("District", 'Di"strict'), "invalid_quote"],
+  [orgs.replace("District", '"Di"strict'), "invalid_quote"],
+  [orgs.replace("District", '"Di\rstrict"'), "invalid_character"]
+] as const)("rejects invalid CSV input %#", (content, code) => {
+  const result = api.parse(upload(content));
+  expect(result.valid).toBe(false);
+  expect(result.diagnostics).toContainEqual(expect.objectContaining({ code, file: "orgs.csv" }));
+  expect(JSON.stringify(result.diagnostics)).not.toContain("District");
+});
+
+it("counts logical records once, accumulates cell issues, and redacts values", () => {
+  const result = api.parse(
+    upload(`${header}
+001,,,"School
+North",school,,
+invalid id,wrong,2023-02-29T00:00:00.000Z,,private-secret,,bad id
+002,,,School,ext:,,
+`)
+  );
+  expect(result.valid).toBe(false);
+  expect(JSON.stringify(result)).not.toContain("private-secret");
+  for (const field of ["sourcedId", "status", "dateLastModified", "name", "type", "parentSourcedId"]) {
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        file: "orgs.csv",
+        record: 3,
+        field,
+        severity: "error",
+        code: "invalid_field"
+      })
+    );
+  }
+  expect(result.diagnostics).toContainEqual(expect.objectContaining({ record: 4, field: "type" }));
+});
+
+const delta = "002,active,2025-01-20T00:00:00.000Z,West,school,,001";
+it("uses effective modes for references while retaining manifest hints", () => {
+  const result = api.parse(upload(header + "\n" + delta));
+  expect(result.valid).toBe(true);
+  if (!result.valid) throw Error("Expected a standalone delta");
+  expect(result.data.manifest["file.orgs"]).toBe("bulk");
+  expect(result.data.files["orgs.csv"]?.mode).toBe("delta");
+  expect(result.diagnostics).toContainEqual(
+    expect.objectContaining({ code: "mode_mismatch", severity: "warning" })
+  );
+  const bulk = upload(header + "\n002,,,West,school,,001", manifest.replace("orgs,bulk", "orgs,delta"));
+  expect(api.validate(bulk).diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: "missing_reference",
+      severity: "error",
+      record: 2,
+      field: "parentSourcedId"
+    })
+  );
+});
+
+it.each([
+  "001,active,,School,school,,",
+  "001,,2025-01-20T00:00:00.000Z,School,school,,",
+  delta.replace(".000", ""),
+  delta + "\n001,,,School,school,,",
+  delta + "\n" + delta
+])("rejects inconsistent or duplicate rows %#", (rows) => {
+  expect(api.validate(upload(header + "\n" + rows)).valid).toBe(false);
+});
+
+it("writes unbranded authored organizations and re-exports parsed files with their effective mode", () => {
+  const authored = {
+    files: {
+      "orgs.csv": {
+        mode: "bulk",
+        rows: [
+          { sourcedId: "001", type: "district", name: "District" },
+          {
+            sourcedId: "002",
+            type: "ext:academy",
+            name: "École, Nord",
+            identifier: "009",
+            parentSourcedId: "001",
+            "metadata.zone": "A"
+          }
+        ]
+      }
+    }
+  } as const;
+  expect(api.validate(authored).valid).toBe(true);
+  const output = api.write(authored);
+  expect(output.valid).toBe(true);
+  if (!output.valid) throw Error("Expected CSVs");
+  expect(output.data).toEqual(
+    upload(
+      orgs.replaceAll("\n", "\r\n"),
+      manifest.replace("source.systemName,Example\n", "").replaceAll("\n", "\r\n")
+    )
+  );
+  const parsed = api.parse(upload(orgs, manifest.replace("orgs,bulk", "orgs,delta")));
+  if (!parsed.valid) throw Error("Expected a mode warning");
+  const again = api.write(parsed.data);
+  if (!again.valid) throw Error("Expected an export");
+  expect(again.data[0]?.content).toBe(manifest.replaceAll("\n", "\r\n"));
+  expect(again.data[1]).toEqual(output.data[1]);
+  expect(api.parse(again.data).diagnostics).toEqual([]);
+});
+
+it("rejects invalid authored records before writing any CSVs", () => {
+  const school = { sourcedId: "01", name: "School", type: "school" } as const;
+  for (const file of [
+    { mode: "bulk", rows: [] },
+    { mode: "delta", rows: [school] },
+    { mode: "bulk", rows: [{ ...school, parentSourcedId: "gone" }] },
+    { mode: "bulk", rows: [{ ...school, name: "School\rNorth" }] },
+    { mode: "bulk", rows: [{ ...school, extra: "drop?" }] }
+  ] as const) {
+    const input = { files: { "orgs.csv": file } };
+    expect(api.validate(input).valid).toBe(false);
+    const output = api.write(input);
+    expect(output.valid).toBe(false);
+    expect(output).not.toHaveProperty("data");
+  }
+});
+
+it("keeps authored source metadata and text safe to read as UTF-8 CSV", () => {
+  expect(api.write({ files: {}, manifest: { "source.systemName": "A\rB" } }).valid).toBe(false);
+  const input = upload(orgs.replace("District", "\ud800"));
+  expect(api.validate(input).valid).toBe(false);
+  expect(
+    api.write({
+      files: { "orgs.csv": { mode: "bulk", rows: [{ sourcedId: "001", name: "\ud800", type: "school" }] } }
+    }).valid
+  ).toBe(false);
+});

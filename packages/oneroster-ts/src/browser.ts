@@ -6,3 +6,4 @@ export * from "./manifest.js";
 export * from "./validation.js";
 export * from "./generator.js";
 export * from "./browser-parser.js";
+export * from "./binding/index.js";

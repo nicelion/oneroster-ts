@@ -1,0 +1,85 @@
+import { metadataKey, invalidText } from "./csv.js";
+import type { Issue, Report } from "./diagnostics.js";
+import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
+
+interface Reference {
+  id: string;
+  target: DataFilename;
+  mode: Mode;
+  record: number;
+  field: string;
+  issue: Issue;
+}
+
+export class Records {
+  private ids = new Map<DataFilename, Set<string>>();
+  private references: Reference[] = [];
+
+  constructor(private report: Report) {}
+
+  read(name: SupportedFile, input: { record: number; values: Record<string, unknown> }[]) {
+    const issue = this.report.file(name);
+    const ids = new Set<string>();
+    this.ids.set(name, ids);
+    const rows = [];
+    let mode: Mode | undefined;
+    for (const { record, values } of input) {
+      for (const [key, value] of Object.entries(values)) {
+        if (metadataKey.test(key)) {
+          if (value !== undefined && typeof value !== "string")
+            issue("invalid_field", "Metadata must be text.", record, key);
+        } else if (!Object.hasOwn(schemas[name].shape, key)) {
+          issue("unknown_field", "Unexpected column.", record);
+        }
+        if (invalidText.test(key) || (typeof value === "string" && invalidText.test(value))) {
+          issue("invalid_character", "Expected Unicode text without carriage returns.", record);
+        }
+      }
+      const result = schemas[name].safeParse(values);
+      if (!result.success) {
+        for (const error of result.error.issues) {
+          issue("invalid_field", "Invalid or missing field.", record, error.path[0]?.toString());
+        }
+        continue;
+      }
+      const { sourcedId, status, dateLastModified } = result.data;
+      if (ids.has(sourcedId)) issue("duplicate_id", "Repeated sourcedId.", record, "sourcedId");
+      ids.add(sourcedId);
+      if (!!status !== !!dateLastModified) {
+        issue(
+          "incomplete_mode",
+          "Status and modification timestamp must be supplied together.",
+          record,
+          status ? "dateLastModified" : "status"
+        );
+        continue;
+      }
+      const effective = status ? "delta" : "bulk";
+      mode ??= effective;
+      if (mode !== effective) issue("mixed_modes", "All records must use the same mode.", record, "status");
+
+      const metadata = Object.fromEntries(Object.entries(values).filter(([key]) => metadataKey.test(key)));
+      const row = { ...result.data, ...metadata };
+      rows.push(row);
+      for (const [field, target] of Object.entries(references[name])) {
+        const value = (row as Record<string, unknown>)[field];
+        for (const id of Array.isArray(value) ? value : [value]) {
+          if (typeof id === "string")
+            this.references.push({ id, target, mode: effective, record, field, issue });
+        }
+      }
+    }
+    return { rows, mode: mode ?? "bulk" };
+  }
+
+  resolve() {
+    for (const { id, target, mode, record, field, issue } of this.references) {
+      if (this.ids.get(target)?.has(id)) continue;
+      if (mode === "bulk") {
+        issue("missing_reference", `Missing target in ${target}.`, record, field);
+      } else {
+        issue("unresolved_reference", `External reference to ${target}.`, record, field, "warning");
+      }
+    }
+  }
+}
