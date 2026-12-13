@@ -332,3 +332,22 @@ it.each(["lineItemScoreScales.csv", "resultScoreScales.csv"] as const)(
     );
   }
 );
+
+it("accepts text scores within mapped ranges, including their boundaries", () => {
+  const check = api.validate({
+    files: {
+      ...bulk("student").files,
+      ...linked,
+      "results.csv": {
+        mode: "bulk",
+        rows: ["9", "9.5", "10", "10.1"].map((textScore, index) => ({
+          ...result,
+          sourcedId: index === 0 ? "001" : String(index),
+          score: undefined,
+          textScore
+        }))
+      }
+    }
+  });
+  expect(check.diagnostics.map((d) => [d.record, d.field])).toEqual([[5, "textScore"]]);
+});

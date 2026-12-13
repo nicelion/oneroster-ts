@@ -68,6 +68,18 @@ export const scales = {
     .refine(validObjective, { path: ["learningObjectiveId"] })
 };
 
+const numericRange = /^([+-]?\d+(?:\.\d+)?)\s*-\s*([+-]?\d+(?:\.\d+)?)$/;
+function includesScore(labels: Set<string>, text: string) {
+  if (labels.has(text)) return true;
+  const score = Number(text);
+  if (!text.trim() || !Number.isFinite(score)) return false;
+  for (const label of labels) {
+    const bounds = numericRange.exec(label);
+    if (bounds && Number(bounds[1]) <= score && score <= Number(bounds[2])) return true;
+  }
+  return false;
+}
+
 export class ScaleChecks {
   private labels = new Map<string, Set<string>>();
   private byResult = new Map<string, string[]>();
@@ -92,6 +104,12 @@ export class ScaleChecks {
   accepts(result: string, item: string, text: string) {
     const ids = [...(this.byResult.get(result) ?? []), ...(this.byItem.get(item) ?? [])];
     // An external Delta scale may still supply the value.
-    return !ids.length || ids.some((id) => this.labels.get(id)?.has(text) ?? true);
+    return (
+      !ids.length ||
+      ids.some((id) => {
+        const labels = this.labels.get(id);
+        return !labels || includesScore(labels, text);
+      })
+    );
   }
 }
