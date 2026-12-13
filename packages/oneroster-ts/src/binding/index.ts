@@ -1,3 +1,4 @@
+import { unzipSync, zipSync, strToU8 } from "fflate";
 import { decodeRow, encodeRow } from "./codec.js";
 import { stringifyCsv } from "../csv.js";
 import { Records, indexSnapshot, type ReceiverSnapshot } from "./records.js";
@@ -31,6 +32,12 @@ export interface NamedCsv {
   content: string | Uint8Array;
 }
 
+export interface ZipUpload {
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export type CsvInput = readonly NamedCsv[] | Uint8Array | ArrayBuffer;
+
 export interface BindingOptions {
   version: "1.2";
   /** Index known records at configuration time to check external Delta references. */
@@ -38,13 +45,36 @@ export interface BindingOptions {
   requiredFiles?: readonly DataFilename[];
 }
 
-export interface CsvBinding {
-  /** Read named UTF-8 CSVs. Returns the typed file set and warnings on success, or diagnostics alone on failure. */
-  parse(input: readonly NamedCsv[]): CsvResult<ParsedFileSet>;
-  /** Check an upload or authored file set. Returns validity and diagnostics, including any warnings. */
-  validate(input: readonly NamedCsv[] | AuthoredFileSet): CsvValidation;
+type WrittenCsv = { name: string; content: string };
+
+export interface CsvBinding<Path extends string = never> {
+  /** Read named UTF-8 CSVs, ZIP bytes, or a Node ZIP or directory path. Returns the typed file set and warnings on success, or diagnostics alone on failure. */
+  parse(input: CsvInput | Path): CsvResult<ParsedFileSet>;
+  /** Read a ZIP Blob or File asynchronously. Resolves with the typed file set or diagnostics on failure. */
+  parse(input: ZipUpload): Promise<CsvResult<ParsedFileSet>>;
+  /** Check an upload, Node path or authored file set. Returns validity and diagnostics, including any warnings. */
+  validate(input: CsvInput | Path | AuthoredFileSet): CsvValidation;
+  /** Check a ZIP Blob or File asynchronously. Resolves with validity and diagnostics even on read failure. */
+  validate(input: ZipUpload): Promise<CsvValidation>;
   /** Validate authored or parsed records and emit named CSVs with a derived manifest. Errors prevent all output. */
-  write(input: AuthoredFileSet): CsvResult<{ name: string; content: string }[]>;
+  write(input: AuthoredFileSet): CsvResult<WrittenCsv[]>;
+  /** Validate authored or parsed records and emit a ZIP with a derived manifest. Errors prevent all output. */
+  write(input: AuthoredFileSet, format: "zip"): CsvResult<Uint8Array>;
+}
+
+function unzip(input: Uint8Array | ArrayBuffer): NamedCsv[] {
+  const names: string[] = [];
+  const extracted = new Set<string>();
+  const files = unzipSync(input instanceof Uint8Array ? input : new Uint8Array(input), {
+    filter({ name }) {
+      // Keep the entire inventory, but never let fflate overwrite a previous entry.
+      names.push(name);
+      if (extracted.has(name) || (name !== "manifest.csv" && !filenames.has(name))) return false;
+      extracted.add(name);
+      return true;
+    }
+  });
+  return names.map(name => ({ name, content: extracted.has(name) ? files[name]! : "" }));
 }
 
 function supported(name: string): name is SupportedFile {
@@ -52,18 +82,48 @@ function supported(name: string): name is SupportedFile {
 }
 
 /** Configure OneRoster 1.2 operations and optional required filenames. Unsupported versions throw a RangeError. */
-export function createOneRoster(config: BindingOptions): CsvBinding {
+export function configure(config: BindingOptions): CsvBinding;
+export function configure(config: BindingOptions, readPath: (path: string) => CsvInput): CsvBinding<string>;
+export function configure(config: BindingOptions, readPath?: (path: string) => CsvInput): CsvBinding<string> {
   if (config.version !== "1.2") throw new RangeError("Expected OneRoster version 1.2.");
   const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
 
-  function parse(input: readonly NamedCsv[]): CsvResult<ParsedFileSet> {
-    const report = new Report(receiver ? "receiver" : "standalone");
+  const referenceCheck = receiver ? "receiver" : "standalone";
+
+  function failure(code: string, message: string, file: string): CsvResult<never> {
+    return { valid: false, diagnostics: [{ severity: "error", code, message, file }], referenceCheck };
+  }
+
+  function invalidZip() {
+    return failure("invalid_zip", "Could not read the ZIP archive.", "archive.zip");
+  }
+
+  function parse(input: ZipUpload): Promise<CsvResult<ParsedFileSet>>;
+  function parse(input: CsvInput | string): CsvResult<ParsedFileSet>;
+  function parse(input: CsvInput | string | ZipUpload) {
+    if (typeof input === "string") {
+      const file = input.split(/[/\\]/).pop() || ".";
+      if (!readPath) return failure("read_error", "Paths require Node.", file);
+      try {
+        input = readPath(input);
+      } catch {
+        return failure("read_error", "Could not read the ZIP or directory.", file);
+      }
+    }
+    if ("arrayBuffer" in input) return input.arrayBuffer().then(bytes => parse(bytes), invalidZip);
+    let entries: readonly NamedCsv[];
+    try {
+      entries = input instanceof Uint8Array || input instanceof ArrayBuffer ? unzip(input) : input;
+    } catch {
+      return invalidZip();
+    }
+    const report = new Report(referenceCheck);
     const files: ParsedFileSet["files"] = {};
     const records = new Records(report);
     const names = new Set<string>();
     let manifest;
-    for (const { name, content } of input) {
+    for (const { name, content } of entries) {
       const issue = report.file(name);
       if (names.has(name)) {
         issue("duplicate_file", "Duplicate filename.");
@@ -116,7 +176,7 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
   }
 
   function author(input: AuthoredFileSet): CsvResult<ParsedFileSet> {
-    const report = new Report(receiver ? "receiver" : "standalone");
+    const report = new Report(referenceCheck);
     const files: ParsedFileSet["files"] = {};
     const records = new Records(report);
     for (const [name, file] of Object.entries(input.files)) {
@@ -143,32 +203,45 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
     return report.result({ manifest, files });
   }
 
-  return {
-    parse,
-    validate(input) {
-      const { valid, diagnostics, referenceCheck } = "files" in input ? author(input) : parse(input);
-      return { valid, diagnostics, referenceCheck };
-    },
-    write(input) {
-      const result = author(input);
-      if (!result.valid) return result;
-      const { manifest, files } = result.data;
-      const properties = Object.entries(manifest).map(([propertyName, value]) => ({ propertyName, value }));
-      const data = [{ name: "manifest.csv", content: stringifyCsv(["propertyName", "value"], properties) }];
-      for (const [name, file] of Object.entries(files)) {
-        const headers = new Set(Object.keys(schemas[name as SupportedFile].shape));
-        for (const row of file.rows) {
-          for (const key of Object.keys(row)) if (metadataKey.test(key)) headers.add(key);
-        }
-        data.push({
-          name,
-          content: stringifyCsv(
-            [...headers],
-            file.rows.map((row) => encodeRow(name as SupportedFile, row))
-          )
-        });
+  function write(input: AuthoredFileSet): CsvResult<WrittenCsv[]>;
+  function write(input: AuthoredFileSet, format: "zip"): CsvResult<Uint8Array>;
+  function write(input: AuthoredFileSet, format?: "zip"): CsvResult<WrittenCsv[] | Uint8Array> {
+    const result = author(input);
+    if (!result.valid) return result;
+    const { manifest, files } = result.data;
+    const properties = Object.entries(manifest).map(([propertyName, value]) => ({ propertyName, value }));
+    const data = [{ name: "manifest.csv", content: stringifyCsv(["propertyName", "value"], properties) }];
+    for (const [name, file] of Object.entries(files)) {
+      const headers = new Set(Object.keys(schemas[name as SupportedFile].shape));
+      for (const row of file.rows) {
+        for (const key of Object.keys(row)) if (metadataKey.test(key)) headers.add(key);
       }
-      return { ...result, data };
+      data.push({
+        name,
+        content: stringifyCsv(
+          [...headers],
+          file.rows.map((row) => encodeRow(name as SupportedFile, row))
+        )
+      });
     }
-  };
+    if (format === "zip") {
+      const files = Object.fromEntries(data.map(({ name, content }) => [name, strToU8(content)]));
+      return { ...result, data: zipSync(files) };
+    }
+    return { ...result, data };
+  }
+
+  function verdict({ valid, diagnostics, referenceCheck }: CsvValidation): CsvValidation {
+    return { valid, diagnostics, referenceCheck };
+  }
+
+  function validate(input: ZipUpload): Promise<CsvValidation>;
+  function validate(input: CsvInput | string | AuthoredFileSet): CsvValidation;
+  function validate(input: ZipUpload | CsvInput | string | AuthoredFileSet) {
+    if (typeof input === "string") return verdict(parse(input));
+    if ("arrayBuffer" in input) return parse(input).then(verdict);
+    return verdict("files" in input ? author(input) : parse(input));
+  }
+
+  return { parse, validate, write };
 }
