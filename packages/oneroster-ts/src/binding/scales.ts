@@ -1,16 +1,18 @@
 import { z } from "zod";
 import { extension, id, standardFields } from "./common.js";
-import type { CellCodec } from "./codec.js";
+import type { CellCodec } from "./cells.js";
 
 const objective = {
   source: z.union([z.enum(["case", "unknown"]), extension]),
   learningObjectiveId: z.string().min(1)
 };
 
-// The conformance set also uses UUIDs without the URN prefix.
 const uuid = z.uuid();
 function validObjective({ source, learningObjectiveId }: z.output<z.ZodObject<typeof objective>>) {
-  return source !== "case" || uuid.safeParse(learningObjectiveId.replace(/^urn:uuid:/i, "")).success;
+  return (
+    source !== "case" ||
+    (/^urn:uuid:/i.test(learningObjectiveId) && uuid.safeParse(learningObjectiveId.slice(9)).success)
+  );
 }
 
 const side = z

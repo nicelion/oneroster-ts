@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createOneRoster } from "@nicelion/oneroster-ts";
 
 // Expected differences from the 2023 suite are explained in docs/csv-conformance.md.
-const rejectedValid = new Set("VRb155 VRd155 VCb101 VCd101 VOb006 VOb007".split(" "));
+const rejectedValid = new Set("VRb155 VRd155 VCb101 VCd101 VOb006 VOb007 VOb120 VOd120 VOb124 VOd124".split(" "));
 const acceptedInvalid = new Set(
   "ICd306 ICd312 ICd318 ICd309 ICd314 IOb212 IOd212 IOb213 IOd213 IOb231 IOd231 IOb243 IOd243".split(" "),
 );

@@ -327,3 +327,33 @@ it("requires Bulk targets in the exchange even if known to the receiver", () => 
     diagnostics: [{ code: "missing_reference", severity: "error" }]
   });
 });
+
+it("checks processing fields and indexes IDs even when other fields are invalid", () => {
+  const result = api.parse(
+    upload(`${header}
+001,active,,,district,,
+002,,,School,school,,001
+`)
+  );
+  expect(result.diagnostics).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: "invalid_field", field: "name", record: 2 }),
+      expect.objectContaining({ code: "incomplete_mode", field: "dateLastModified", record: 2 })
+    ])
+  );
+  expect(result.diagnostics.some((d) => d.code === "missing_reference")).toBe(false);
+});
+
+it("can retain ordered CSV cells for previews including the manifest and blank values", () => {
+  const parsed = api.parse(upload(), { includeCsv: true });
+  if (!parsed.valid) throw Error("expected valid files");
+  expect(parsed.data.csv?.[0]?.rows[0]).toEqual(["manifest.version", "1.0"]);
+  expect(parsed.data.csv?.[1]).toEqual({
+    name: "orgs.csv",
+    headers: [...header.split(","), "metadata.zone"],
+    rows: [
+      ["001", "", "", "District", "district", "", "", ""],
+      ["002", "", "", "École, Nord", "ext:academy", "009", "001", "A"]
+    ]
+  });
+});

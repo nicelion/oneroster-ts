@@ -24,9 +24,7 @@
 	},
 	"dependencies": {
 		"@nicelion/oneroster-ts": "workspace:^",
-		"@tanstack/svelte-table": "^9",
-		"csv-parse": "^7.0.3",
-		"fflate": "^0.8.3"
+		"@tanstack/svelte-table": "^9"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

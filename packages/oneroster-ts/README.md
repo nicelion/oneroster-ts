@@ -27,6 +27,8 @@ Omit `requiredFiles` to allow a Manifest alone. Every supplied file is checked. 
 
 In Node and browsers, pass ZIP bytes (`Uint8Array` or `ArrayBuffer`) or a list of named CSVs including the Manifest. Each entry has a `name` and UTF-8 `content` (string or Uint8Array). For a ZIP `File` or `Blob`, use `await api.parse(file)` or `await api.validate(file)`. Convert SDK-specific response bodies to bytes first.
 
+For a preview, use `api.parse(input, { includeCsv: true })`. On success, `data.csv` lists the Manifest and data files in input order. Each entry includes `name`, `headers` and `rows` with string cells, preserving blank cells and comma-separated lists before conversion.
+
 `validate` accepts uploads and authored records. It returns `valid`, `diagnostics` and `referenceCheck`. Only successful `parse` and `write` results include `data`. Diagnostics count the header as record 1. The messages omit raw cell values.
 
 ## Author and publish records

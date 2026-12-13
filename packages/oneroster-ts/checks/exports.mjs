@@ -7,8 +7,8 @@ import { join } from "node:path";
 const directory = process.argv[2];
 assert.ok(directory, "Pass an existing output directory");
 const approved = {
-  "gradebook-bulk.zip": "138ed8cd9c4dd1544b8b163dbb95a3e03b51fafbc9209b875d69fe44a9286431",
-  "gradebook-delta.zip": "3e3dce8aff685cd1a94dbb13ea16f3e1d4fa01256f1d4cba19783d2b5e52d069",
+  "gradebook-bulk.zip": "ae8916b2d1225b0c8fd11af25d000f444d16ff6971fd90bb9b01167a3c803487",
+  "gradebook-delta.zip": "1f8648906694b5c3622c5a9f5ce0ffd1ebbea626be571fd99ed189fbbc424918",
   "resources-bulk.zip": "ac11ae0ef903a3f29caab37eef6a078a8caed529498764879965853bc3b6375f",
   "resources-delta.zip": "ca8fcf8303385837f6e7a4d321adb0117cf826848843c0793dcce02fac5d1bd1",
   "rostering-bulk.zip": "f675b561925b834bfbfa9dee17c2db4a1363502731039f3853c327232f081492",
@@ -94,7 +94,7 @@ const resources = {
 const lineItemSourcedId = "lab",
   resultSourcedId = "result",
   scoreScaleSourcedId = "scale";
-const objective = { source: "case", learningObjectiveId: "91ce9b18-84b2-4c8e-a57b-71caa01abd96" };
+const objective = { source: "case", learningObjectiveId: "urn:uuid:91ce9b18-84b2-4c8e-a57b-71caa01abd96" };
 const gradebook = {
   categories: [{ sourcedId: "labs", title: "Labs", weight: 100 }],
   lineItems: [

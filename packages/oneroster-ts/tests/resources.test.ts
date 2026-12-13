@@ -105,3 +105,21 @@ it("checks every bulk assignment reference, including optional organization and 
     ["userResources.csv", "resourceSourcedId"]
   ]));
 });
+
+it("requires distinct resource identifiers within each known vendor", () => {
+  const result = api.validate({
+    files: {
+      "resources.csv": {
+        mode: "bulk",
+        rows: [
+          { ...resource, vendorId: "a" },
+          { ...resource, sourcedId: "other", vendorId: "b" },
+          { ...resource, sourcedId: "duplicate", vendorId: "a" }
+        ]
+      }
+    }
+  });
+  expect(result.diagnostics).toEqual([
+    expect.objectContaining({ code: "duplicate_id", field: "vendorResourceId", record: 4 })
+  ]);
+});

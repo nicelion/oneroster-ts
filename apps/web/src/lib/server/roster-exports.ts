@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { parse } from 'csv-parse/sync';
-import { unzipSync } from 'fflate';
 import { bulkFiles, type Roster } from '#lib/roster.js';
 import {
 	exportFiles,
@@ -147,7 +145,7 @@ function saveExportArchive(
 	);
 	if (!written.valid) throw new RosterInputError(validationMessage(written.diagnostics));
 	const zip = written.data;
-	const parsed = binding.parse(zip);
+	const parsed = binding.parse(zip, { includeCsv: true });
 	if (!parsed.valid) throw new RosterInputError(validationMessage(parsed.diagnostics));
 
 	const id = randomUUID();
@@ -175,8 +173,7 @@ function saveExportArchive(
 				`INSERT INTO export_rows (export_id, file, row_number, cells) VALUES (?, ?, ?, ?)`
 			);
 			// The preview preserves the exact CSV cells, including blank and list fields.
-			for (const [position, [name, content]] of Object.entries(unzipSync(zip)).entries()) {
-				const [headers, ...rows]: string[][] = parse(Buffer.from(content), { bom: true });
+			for (const [position, { name, headers, rows }] of parsed.data.csv!.entries()) {
 				insertFile.run(id, position, name, JSON.stringify(headers), rows.length);
 				for (const [index, row] of rows.entries())
 					insertRow.run(id, name, index, JSON.stringify(row));

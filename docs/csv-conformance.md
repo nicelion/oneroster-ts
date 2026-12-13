@@ -19,18 +19,19 @@ The script calls the public Node package, checks each expected verdict and fails
 | --- | ---: | ---: | ---: |
 | Rostering | 182/184 | 520/535 | 535/535 |
 | Resources | 22/24 | 136/150 | 145/150 |
-| Outcomes | 66/68 | 364/386 | 378/386 |
-| All | 270/276 | 1020/1071 | 1058/1071 |
+| Outcomes | 62/68 | 364/386 | 378/386 |
+| All | 266/276 | 1020/1071 | 1058/1071 |
 
-321 of 321 accepted standalone file sets also wrote and reparsed successfully. This checks validity, not record equality. The script parses all InvalidFileSet inputs both ways. No standalone rejection turned into an acceptance with an empty receiver.
+317 of 317 accepted standalone file sets also wrote and reparsed successfully. This checks validity, not record equality. The script parses all InvalidFileSet inputs both ways. No standalone rejection turned into an acceptance with an empty receiver.
 
 ## [CSV binding](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/) decisions
 
-Six ValidFileSet rejections
+Ten ValidFileSet rejections
 
 * VRb155, VRd155 — both classes and enrollments reference an ext:technicalCollege through schoolSourcedId. §§3.4 and 3.9 explicitly require type school. Extensible organization types do not change that constraint.
 * VCb101, VCd101 — classes reference district, local, national, state and department through schoolSourcedId (§3.4). VCb101 also repeats ROLE_8 in roles.csv (§3.18). Its manifest mode mismatch alone would only warrant a warning (§3.1).
 * VOb006, VOb007 — the former lacks results.csv for RESULT_001 (§3.17), the latter lacks lineItems.csv for LI_001 (§3.12). §3 requires complete Bulk references. The corresponding Delta fixtures can rely on receiver data.
+* VOb120, VOd120, VOb124, VOd124 — the result objectives in 120 and line item objectives in 124 use a bare UUID with source `case`. §§3.10 and 3.15 require a UUID URN, so the parser rejects these rows. The synthetic Gradebook examples use `urn:uuid:` followed by the UUID and passed independent validation in both modes.
 
 Thirteen InvalidFileSet acceptances in both contexts
 

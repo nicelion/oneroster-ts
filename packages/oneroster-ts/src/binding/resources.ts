@@ -28,11 +28,11 @@ export const resources = {
   }),
   "resources.csv": z.object({
     ...standardFields("resources"),
-    vendorResourceId: z.string().min(1),
+    vendorResourceId: z.string().min(1).brand<"VendorResourceId">(),
     title: z.string().optional(),
     roles: z.array(role).default([]),
     importance: z.enum(["primary", "secondary"]).optional(),
-    vendorId: z.string().optional(),
-    applicationId: z.string().optional()
+    vendorId: z.string().brand<"VendorId">().optional(),
+    applicationId: z.string().brand<"ApplicationId">().optional()
   })
 };

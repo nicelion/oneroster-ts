@@ -213,7 +213,10 @@ const scale = {
     { left: "00-08", right: "B" }
   ]
 };
-const objective = { source: "case", learningObjectiveId: "f6e25e8a-6a93-11e8-98be-0242ac120003" } as const;
+const objective = {
+  source: "case",
+  learningObjectiveId: "urn:uuid:f6e25e8a-6a93-11e8-98be-0242ac120003"
+} as const;
 const linked = {
   "scoreScales.csv": { mode: "bulk", rows: [scale] },
   "lineItemScoreScales.csv": {
@@ -297,7 +300,7 @@ it("requires UUIDs only for CASE objectives and resolves both types of parent", 
             sourcedId: "j",
             lineItemSourcedId: "lab",
             source: "case",
-            learningObjectiveId: "urn:uuid:" + objective.learningObjectiveId
+            learningObjectiveId: objective.learningObjectiveId
           }
         ]
       }
@@ -350,4 +353,26 @@ it("accepts text scores within mapped ranges, including their boundaries", () =>
     }
   });
   expect(check.diagnostics.map((d) => [d.record, d.field])).toEqual([[5, "textScore"]]);
+});
+
+it("requires the UUID URN prefix for CASE objectives", () => {
+  const result = api.validate({
+    files: {
+      "lineItemLearningObjectiveIds.csv": {
+        mode: "delta",
+        rows: [
+          {
+            ...delta,
+            sourcedId: "i",
+            lineItemSourcedId: "lab",
+            source: "case",
+            learningObjectiveId: "f6e25e8a-6a93-11e8-98be-0242ac120003"
+          }
+        ]
+      }
+    }
+  });
+  expect(result.diagnostics).toContainEqual(
+    expect.objectContaining({ code: "invalid_field", field: "learningObjectiveId" })
+  );
 });

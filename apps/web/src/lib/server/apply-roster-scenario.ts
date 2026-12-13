@@ -70,13 +70,14 @@ export function applyRosterScenario(source: Roster, input: RosterScenarioInput) 
 function applyAccessChange(dataset: Roster, operation: AccessChange) {
 	const user = dataset.users.find(({ sourcedId }) => sourcedId === operation.userId);
 	if (!user) throw new RosterInputError('Choose a user from this roster.');
-	if (user.enabledUser === (operation.enabledUser === 'true')) {
-		const access = operation.enabledUser === 'true' ? 'enabled' : 'disabled';
+	const enabled = operation.enabledUser === 'true';
+	if (user.enabledUser === enabled) {
+		const access = enabled ? 'enabled' : 'disabled';
 		throw new RosterInputError(
 			`${user.givenName} ${user.familyName} already has access ${access}.`
 		);
 	}
-	user.enabledUser = operation.enabledUser === 'true';
+	user.enabledUser = enabled;
 }
 
 type RosterRow = Roster[ExportFile][number];

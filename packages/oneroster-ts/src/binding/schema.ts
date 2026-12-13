@@ -27,9 +27,13 @@ export const schemas = {
   })
 } satisfies Partial<Record<DataFilename, z.ZodObject>>;
 
+export type ParsedRow = z.output<(typeof schemas)[keyof typeof schemas]>;
+
 type Metadata = { [key: `metadata.${string}`]: string | undefined };
 export type ParsedFileSet = {
   manifest: CsvManifest;
+  /** Ordered CSV cells including the manifest, present only when parsed with includeCsv. */
+  csv?: { name: string; headers: string[]; rows: string[][] }[];
   files: {
     [F in keyof typeof schemas]?: {
       mode: Mode;

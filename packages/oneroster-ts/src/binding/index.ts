@@ -44,13 +44,18 @@ export interface BindingOptions {
   requiredFiles?: readonly DataFilename[];
 }
 
+interface ParseOptions {
+  /** Retain the manifest and data files as ordered headers and string cells alongside typed records. */
+  includeCsv?: boolean;
+}
+
 type WrittenCsv = { name: string; content: string };
 
 export interface CsvBinding<Path extends string = never> {
   /** Read named UTF-8 CSVs, ZIP bytes, or a Node ZIP or directory path. Returns the typed file set and warnings on success, or diagnostics alone on failure. */
-  parse(input: CsvInput | Path): CsvResult<ParsedFileSet>;
+  parse(input: CsvInput | Path, options?: ParseOptions): CsvResult<ParsedFileSet>;
   /** Read a ZIP Blob or File asynchronously. Resolves with the typed file set or diagnostics on failure. */
-  parse(input: ZipUpload): Promise<CsvResult<ParsedFileSet>>;
+  parse(input: ZipUpload, options?: ParseOptions): Promise<CsvResult<ParsedFileSet>>;
   /** Check an upload, Node path or authored file set. Returns validity and diagnostics, including any warnings. */
   validate(input: CsvInput | Path | AuthoredFileSet): CsvValidation;
   /** Check a ZIP Blob or File asynchronously. Resolves with validity and diagnostics even on read failure. */
@@ -73,7 +78,7 @@ function unzip(input: Uint8Array | ArrayBuffer): NamedCsv[] {
       return true;
     }
   });
-  return names.map(name => ({ name, content: extracted.has(name) ? files[name]! : "" }));
+  return names.map((name) => ({ name, content: extracted.has(name) ? files[name]! : "" }));
 }
 
 function supported(name: string): name is SupportedFile {
@@ -98,9 +103,9 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
     return failure("invalid_zip", "Could not read the ZIP archive.", "archive.zip");
   }
 
-  function parse(input: ZipUpload): Promise<CsvResult<ParsedFileSet>>;
-  function parse(input: CsvInput | string): CsvResult<ParsedFileSet>;
-  function parse(input: CsvInput | string | ZipUpload) {
+  function parse(input: ZipUpload, options?: ParseOptions): Promise<CsvResult<ParsedFileSet>>;
+  function parse(input: CsvInput | string, options?: ParseOptions): CsvResult<ParsedFileSet>;
+  function parse(input: CsvInput | string | ZipUpload, options?: ParseOptions) {
     if (typeof input === "string") {
       const file = input.split(/[/\\]/).pop() || ".";
       if (!readPath) return failure("read_error", "Paths require Node.", file);
@@ -110,7 +115,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
         return failure("read_error", "Could not read the ZIP or directory.", file);
       }
     }
-    if ("arrayBuffer" in input) return input.arrayBuffer().then(bytes => parse(bytes), invalidZip);
+    if ("arrayBuffer" in input) return input.arrayBuffer().then((bytes) => parse(bytes, options), invalidZip);
     let entries: readonly NamedCsv[];
     try {
       entries = input instanceof Uint8Array || input instanceof ArrayBuffer ? unzip(input) : input;
@@ -121,6 +126,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
     const files: ParsedFileSet["files"] = {};
     const records = new Records(report);
     const names = new Set<string>();
+    const preview: ParsedFileSet["csv"] = options?.includeCsv ? [] : undefined;
     let manifest;
     for (const { name, content } of entries) {
       const issue = report.file(name);
@@ -129,16 +135,27 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
         continue;
       }
       names.add(name);
+      function read(expected: string[], metadata = true) {
+        const rows = readCsv(content, expected, issue, metadata);
+        if (preview && rows.length) {
+          preview.push({
+            name,
+            headers: Object.keys(rows[0]!.values),
+            rows: rows.map(({ values }) => Object.values(values))
+          });
+        }
+        return rows;
+      }
       if (/[/\\]/.test(name)) {
         issue("nested_file", "Files must be at the root.");
       } else if (name === "manifest.csv") {
-        manifest = readManifest(readCsv(content, ["propertyName", "value"], issue, false), issue);
+        manifest = readManifest(read(["propertyName", "value"], false), issue);
       } else if (!filenames.has(name)) {
         issue("unknown_file", "Unknown OneRoster filename.");
       } else if (!supported(name)) {
         issue("unsupported_file", "No schema registered for this file.");
       } else {
-        const csv = readCsv(content, Object.keys(schemas[name].shape), issue);
+        const csv = read(Object.keys(schemas[name].shape));
         const parsed = records.read(
           name,
           csv.map(({ record, values }) => ({
@@ -171,7 +188,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
         }
       }
     }
-    return report.result({ manifest: manifest!, files });
+    return report.result({ manifest: manifest!, files, ...(preview && { csv: preview }) });
   }
 
   function author(input: AuthoredFileSet): CsvResult<ParsedFileSet> {

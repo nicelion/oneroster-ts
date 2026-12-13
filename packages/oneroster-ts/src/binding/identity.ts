@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { id, standardFields } from "./common.js";
-import type { CellCodec } from "./codec.js";
+import { date, extension, id, standardFields, stringList } from "./common.js";
+import { boolean, list, type CellCodec } from "./cells.js";
+import type { ParsedRow } from "./schema.js";
+import type { Issue, Report } from "./diagnostics.js";
 
 const required = z.string().min(1);
 const optional = z.string().optional();
-const date = z.iso.date().brand<"Date">().optional();
-const extension = z.templateLiteral(["ext:", required]);
 const externalId = z.object({
   type: z.string().regex(/^[^{}:,\r\ud800-\udfff]+$/u),
   id: z.string().regex(/^[^{},\r\ud800-\udfff]+$/u)
@@ -25,7 +25,7 @@ export const identitySchemas = {
     sms: optional,
     phone: optional,
     agentSourcedIds: z.array(id<"users">()).default([]),
-    grades: z.array(z.string().regex(/^[^,\r\ud800-\udfff]+$/u)).default([]),
+    grades: stringList,
     password: optional,
     userMasterIdentifier: optional,
     preferredGivenName: optional,
@@ -56,8 +56,8 @@ export const identitySchemas = {
         ]),
         extension
       ]),
-      beginDate: date,
-      endDate: date,
+      beginDate: date.optional(),
+      endDate: date.optional(),
       orgSourcedId: id<"orgs">(),
       userProfileSourcedId: id<"userProfiles">().optional()
     })
@@ -75,7 +75,7 @@ export const identitySchemas = {
   }),
   "demographics.csv": z.object({
     ...standardFields("users"),
-    birthDate: date,
+    birthDate: date.optional(),
     sex: z.union([z.enum(["male", "female", "unspecified", "other"]), extension]).optional(),
     americanIndianOrAlaskaNative: z.boolean().optional(),
     asian: z.boolean().optional(),
@@ -91,14 +91,6 @@ export const identitySchemas = {
   })
 };
 
-export const boolean: CellCodec = {
-  decode: (raw) => (raw === "true" ? true : raw === "false" ? false : raw || undefined),
-  encode: (value) => String(value ?? "")
-};
-const list: CellCodec = {
-  decode: (raw) => (raw ? raw.split(",") : []),
-  encode: (value) => (value as string[]).join(",")
-};
 const userIds: CellCodec = {
   decode: (raw) =>
     raw
@@ -125,3 +117,58 @@ export const identityCodecs = {
     hispanicOrLatinoEthnicity: boolean
   }
 };
+
+export class IdentityChecks {
+  private bulkUsers = new Map<string, number>();
+  private usersWithRoles = new Set<string>();
+  private profileUsers = new Map<string, string>();
+  private roleProfiles: { profile: string; user: string; record: number }[] = [];
+  readonly students = new Set<string>();
+  private primaryRoles = new Set<string>();
+
+  add(row: ParsedRow, record: number, issue: Issue) {
+    if ("enabledUser" in row && !row.status) this.bulkUsers.set(row.sourcedId, record);
+    if ("profileType" in row) this.profileUsers.set(row.sourcedId, row.userSourcedId);
+    if ("roleType" in row) {
+      if (row.status !== "tobedeleted") {
+        this.usersWithRoles.add(row.userSourcedId);
+        if (row.role === "student") this.students.add(row.userSourcedId);
+      }
+      if (row.userProfileSourcedId)
+        this.roleProfiles.push({ profile: row.userProfileSourcedId, user: row.userSourcedId, record });
+    }
+    if ("roleType" in row && row.roleType === "primary" && row.status !== "tobedeleted") {
+      const key = JSON.stringify([row.userSourcedId, row.orgSourcedId]);
+      if (this.primaryRoles.has(key))
+        issue(
+          "duplicate_primary",
+          "Only one primary role per user and organization is allowed.",
+          record,
+          "roleType"
+        );
+      this.primaryRoles.add(key);
+    }
+  }
+
+  resolve(report: Report) {
+    for (const { profile, user, record } of this.roleProfiles) {
+      const owner = this.profileUsers.get(profile);
+      if (owner && owner !== user)
+        report.file("roles.csv")(
+          "profile_user_mismatch",
+          "Role and profile must identify the same user.",
+          record,
+          "userProfileSourcedId"
+        );
+    }
+    for (const [user, record] of this.bulkUsers) {
+      if (!this.usersWithRoles.has(user))
+        report.file("users.csv")(
+          "missing_role",
+          "Bulk user requires a role in roles.csv.",
+          record,
+          "sourcedId"
+        );
+    }
+  }
+}

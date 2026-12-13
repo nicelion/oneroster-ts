@@ -1,21 +1,8 @@
 import { mappings } from "./scales.js";
-import { boolean, identityCodecs } from "./identity.js";
+import { identityCodecs } from "./identity.js";
 import type { SupportedFile } from "./schema.js";
 
-export interface CellCodec {
-  decode(raw: string): unknown;
-  encode(value: unknown): string;
-}
-
-const text: CellCodec = {
-  decode: (raw) => raw || undefined,
-  encode: (value) => String(value ?? "")
-};
-
-export const list: CellCodec = {
-  decode: (raw) => (raw ? raw.split(",") : []),
-  encode: (value) => (Array.isArray(value) ? value.join(",") : "")
-};
+import { boolean, list, text, type CellCodec } from "./cells.js";
 
 function numeric(pattern: RegExp): CellCodec {
   return {
