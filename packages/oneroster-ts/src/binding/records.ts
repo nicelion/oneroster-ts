@@ -1,3 +1,4 @@
+import { requiredTargetType } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
 import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
@@ -18,6 +19,7 @@ export function indexSnapshot(snapshot: ReceiverSnapshot) {
 interface Reference {
   id: string;
   target: DataFilename;
+  targetType?: string;
   mode: Mode;
   record: number;
   field: string;
@@ -25,16 +27,21 @@ interface Reference {
 }
 
 export class Records {
-  private ids = new Map<DataFilename, Set<string>>();
+  private ids = new Map<DataFilename, Map<string, string | undefined>>();
+  private bulkUsers = new Map<string, number>();
+  private usersWithRoles = new Set<string>();
+  private profileUsers = new Map<string, string>();
+  private roleProfiles: { profile: string; user: string; record: number }[] = [];
   private references: Reference[] = [];
 
   constructor(private report: Report) {}
 
   read(name: SupportedFile, input: { record: number; values: Record<string, unknown> }[]) {
     const issue = this.report.file(name);
-    const ids = new Set<string>();
+    const ids = new Map<string, string | undefined>();
     this.ids.set(name, ids);
     const rows = [];
+    const primaryRoles = new Set<string>();
     let mode: Mode | undefined;
     for (const { record, values } of input) {
       for (const [key, value] of Object.entries(values)) {
@@ -57,7 +64,7 @@ export class Records {
       }
       const { sourcedId, status, dateLastModified } = result.data;
       if (ids.has(sourcedId)) issue("duplicate_id", "Repeated sourcedId.", record, "sourcedId");
-      ids.add(sourcedId);
+      ids.set(sourcedId, "type" in result.data ? result.data.type : undefined);
       if (!!status !== !!dateLastModified) {
         issue(
           "incomplete_mode",
@@ -74,11 +81,37 @@ export class Records {
       const metadata = Object.fromEntries(Object.entries(values).filter(([key]) => metadataKey.test(key)));
       const row = { ...result.data, ...metadata };
       rows.push(row);
+      if (name === "users.csv" && effective === "bulk") this.bulkUsers.set(sourcedId, record);
+      if ("profileType" in row) this.profileUsers.set(sourcedId, row.userSourcedId);
+      if ("roleType" in row) {
+        if (status !== "tobedeleted") this.usersWithRoles.add(row.userSourcedId);
+        if (row.userProfileSourcedId)
+          this.roleProfiles.push({ profile: row.userProfileSourcedId, user: row.userSourcedId, record });
+      }
+      if ("roleType" in row && row.roleType === "primary" && status !== "tobedeleted") {
+        const key = JSON.stringify([row.userSourcedId, row.orgSourcedId]);
+        if (primaryRoles.has(key))
+          issue(
+            "duplicate_primary",
+            "Only one primary role per user and organization is allowed.",
+            record,
+            "roleType"
+          );
+        primaryRoles.add(key);
+      }
       for (const [field, target] of Object.entries(references[name])) {
         const value = (row as Record<string, unknown>)[field];
         for (const id of Array.isArray(value) ? value : [value]) {
           if (typeof id === "string")
-            this.references.push({ id, target, mode: effective, record, field, issue });
+            this.references.push({
+              id,
+              target,
+              targetType: requiredTargetType(name, field),
+              mode: effective,
+              record,
+              field,
+              issue
+            });
         }
       }
     }
@@ -86,8 +119,32 @@ export class Records {
   }
 
   resolve(receiver?: ReturnType<typeof indexSnapshot>) {
-    for (const { id, target, mode, record, field, issue } of this.references) {
-      if (this.ids.get(target)?.has(id)) continue;
+    for (const { profile, user, record } of this.roleProfiles) {
+      const owner = this.profileUsers.get(profile);
+      if (owner && owner !== user)
+        this.report.file("roles.csv")(
+          "profile_user_mismatch",
+          "Role and profile must identify the same user.",
+          record,
+          "userProfileSourcedId"
+        );
+    }
+    for (const [user, record] of this.bulkUsers) {
+      if (!this.usersWithRoles.has(user))
+        this.report.file("users.csv")(
+          "missing_role",
+          "Bulk user requires a role in roles.csv.",
+          record,
+          "sourcedId"
+        );
+    }
+    for (const { id, target, targetType, mode, record, field, issue } of this.references) {
+      const targets = this.ids.get(target);
+      if (targets?.has(id)) {
+        if (targetType && targets.get(id) !== targetType)
+          issue("invalid_reference_type", `Expected a ${targetType} in ${target}.`, record, field);
+        continue;
+      }
       if (mode === "delta" && receiver?.get(target)?.has(id)) continue;
       if (mode === "bulk" || receiver) {
         issue("missing_reference", `Missing target in ${target}.`, record, field);
