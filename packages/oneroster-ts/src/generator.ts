@@ -1,18 +1,16 @@
 import { faker } from "@faker-js/faker";
-import { dataFileSpecByDatasetKey, dataFileSpecByName, dataFileSpecs } from "./files.js";
-import type { DataFileName, DatasetKey } from "./files.js";
-import { createManifest } from "./manifest.js";
-import type {
-  AcademicSessionRow,
-  ClassRow,
-  CourseRow,
-  EnrollmentRow,
-  OneRosterDataset,
-  OrgRow,
-  RoleRow,
-  UserRow
-} from "./schemas.js";
-import type { OneRosterMode, SourcedId } from "./types.js";
+import type { AuthoredFileSet, Mode } from "./binding/index.js";
+
+export { generateOneRosterDataset } from "./legacy-generator.js";
+
+type Row<F extends keyof AuthoredFileSet["files"]> = NonNullable<AuthoredFileSet["files"][F]>["rows"][number];
+type AcademicSessionRow = Row<"academicSessions.csv">;
+type OrgRow = Row<"orgs.csv">;
+type UserRow = Row<"users.csv">;
+type RoleRow = Row<"roles.csv">;
+type CourseRow = Row<"courses.csv">;
+type ClassRow = Row<"classes.csv">;
+type EnrollmentRow = Row<"enrollments.csv">;
 
 /**
  * Configuration for generating a synthetic OneRoster rostering dataset.
@@ -23,10 +21,10 @@ import type { OneRosterMode, SourcedId } from "./types.js";
  */
 export interface OneRosterGeneratorConfig {
   /** Export mode. Bulk emits blank status/dateLastModified; delta emits active timestamped rows. */
-  mode?: OneRosterMode;
+  mode?: Mode;
   /** Faker seed used to make generated data reproducible. Defaults to 42. */
   seed?: number;
-  /** Data files to include. Omit to include every supported rostering file. */
+  /** Data files to include. Omit to include every generated file. Empty files are always omitted. */
   files?: GeneratedDataFile[];
   /** Global generation counts used by every generated school unless overridden by schoolDefaults. */
   counts?: Partial<GeneratorCounts>;
@@ -54,8 +52,10 @@ export interface OneRosterGeneratorConfig {
   systemCode?: string;
 }
 
-/** Supported generator file selector values: dataset keys or their CSV file names. */
-export type GeneratedDataFile = DataFileName | DatasetKey;
+type GeneratedKind = "academicSessions" | "orgs" | "users" | "roles" | "courses" | "classes" | "enrollments";
+
+/** Supported generator file selectors, with or without the .csv extension. */
+export type GeneratedDataFile = GeneratedKind | `${GeneratedKind}.csv`;
 
 /** Global counts for generated districts, schools, users, courses, and classes. */
 export interface GeneratorCounts {
@@ -116,7 +116,7 @@ interface IdPrefixes {
   term: string;
 }
 
-type RowStatus = "" | "active" | "tobedeleted";
+type RowStatus = "active" | undefined;
 
 interface GeneratedSchool {
   sourcedId: string;
@@ -130,10 +130,7 @@ interface GeneratedSchool {
   sectionsPerCourse?: (number | undefined)[];
   students: UserRow[];
   teachers: UserRow[];
-  admins: UserRow[];
-  parents: UserRow[];
   courses: CourseRow[];
-  classes: ClassRow[];
 }
 
 interface DistrictPlan {
@@ -179,22 +176,21 @@ const defaultCourseNames = [
 ];
 
 /**
- * Generate a synthetic OneRoster dataset in memory.
+ * Generate a seeded OneRoster 1.2 Rostering file set for validation or writing.
  *
- * The returned object is already shaped like the supported CSV files and can be
- * validated with validateOneRosterDataset or written with writeOneRosterZip.
- *
- * @param config Optional generator configuration.
- * @returns A complete or selected-file OneRoster dataset.
+ * @param config District and school settings, seed, mode and file selection.
+ * @returns Authored rows keyed by filename, with optional source metadata for the writer.
+ * @throws Error for an unsupported file selector. Validate the returned records
+ * with createOneRoster before relying on caller-provided IDs, dates and references.
  */
-export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}): OneRosterDataset {
+export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };
   const prefixes = { ...defaultPrefixes, ...config.idPrefixes };
   const mode = config.mode ?? "bulk";
   const seed = config.seed ?? 42;
   const now = "2026-01-01T00:00:00.000Z";
-  const status: RowStatus = mode === "bulk" ? "" : "active";
-  const dateLastModified = mode === "bulk" ? "" : now;
+  const status: RowStatus = mode === "bulk" ? undefined : "active";
+  const dateLastModified = mode === "bulk" ? undefined : now;
 
   faker.seed(seed);
 
@@ -215,37 +211,29 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
 
   // Counts are targets, while named entities are minimums. This lets a config list
   // two real schools even when counts omit districts/schools entirely.
-  const totalDistricts = Math.max(
-    counts.districts,
-    districtPlans.length,
-    namedSchoolCount > 0 ? 1 : 0
-  );
-  const totalSchools = Math.max(
-    totalDistricts * counts.schoolsPerDistrict,
-    namedSchoolCount
-  );
+  const totalDistricts = Math.max(counts.districts, districtPlans.length, namedSchoolCount > 0 ? 1 : 0);
+  const totalSchools = Math.max(totalDistricts * counts.schoolsPerDistrict, namedSchoolCount);
 
   const academicSessions: AcademicSessionRow[] = [
     {
-      sourcedId: asSourcedId(schoolYearId),
+      sourcedId: schoolYearId,
       status,
       dateLastModified,
       title: schoolYearTitle,
       type: "schoolYear",
       startDate: config.schoolYear?.startDate ?? "2025-08-01",
       endDate: config.schoolYear?.endDate ?? "2026-06-30",
-      parentSourcedId: "",
       schoolYear
     },
     {
-      sourcedId: asSourcedId(termId),
+      sourcedId: termId,
       status,
       dateLastModified,
       title: config.schoolYear?.termTitle ?? "Fall Term",
       type: "term",
       startDate: config.schoolYear?.termStartDate ?? "2025-08-01",
       endDate: config.schoolYear?.termEndDate ?? "2025-12-20",
-      parentSourcedId: asSourcedId(schoolYearId),
+      parentSourcedId: schoolYearId,
       schoolYear
     }
   ];
@@ -266,18 +254,16 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
     const districtOrdinal = districtIndex + 1;
     const districtPlan = districtPlans[districtIndex];
     const districtId = districtPlan?.sourcedId ?? `${prefixes.district}-${districtOrdinal}`;
-    const districtName =
-      districtPlan?.name ?? `${faker.location.city()} Unified District`;
+    const districtName = districtPlan?.name ?? `${faker.location.city()} Unified District`;
     districtIdByName.set(districtName, districtId);
     districtIds.push(districtId);
     orgs.push({
-      sourcedId: asSourcedId(districtId),
+      sourcedId: districtId,
       status,
       dateLastModified,
       name: districtName,
       type: "district",
-      identifier: `D-${districtOrdinal.toString().padStart(3, "0")}`,
-      parentSourcedId: ""
+      identifier: `D-${districtOrdinal.toString().padStart(3, "0")}`
     });
   }
 
@@ -294,7 +280,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       `${prefixes.district}-${(schoolIndex % totalDistricts) + 1}`;
     const schoolCounts = resolveSchoolCounts(counts, schoolDefault?.counts);
     const school: GeneratedSchool = {
-      sourcedId: asSourcedId(schoolId),
+      sourcedId: schoolId,
       name: schoolName,
       districtId,
       domain: schoolDefault?.domain,
@@ -305,20 +291,17 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       sectionsPerCourse: schoolDefault?.sectionsPerCourse,
       students: [],
       teachers: [],
-      admins: [],
-      parents: [],
-      courses: [],
-      classes: []
+      courses: []
     };
     schools.push(school);
     orgs.push({
-      sourcedId: asSourcedId(schoolId),
+      sourcedId: schoolId,
       status,
       dateLastModified,
       name: schoolName,
       type: "school",
       identifier: `S-${schoolOrdinal.toString().padStart(3, "0")}`,
-      parentSourcedId: asSourcedId(districtId)
+      parentSourcedId: districtId
     });
   }
 
@@ -344,7 +327,6 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
         parentIds.push(parentId);
         const parent = createUser({
           id: parentId,
-          role: "parent",
           orgId: school.sourcedId,
           domain: school.domain,
           status,
@@ -352,15 +334,13 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
           grade: "",
           agentSourcedIds: [studentId]
         });
-        school.parents.push(parent);
         users.push(parent);
-        roles.push(createRole(parentId, parentId, "parent", school.sourcedId, status, dateLastModified, prefixes));
+        roles.push(createRole(parentId, "parent", school.sourcedId, status, dateLastModified, prefixes));
       }
 
       const grade = school.gradeBands[studentIndex % school.gradeBands.length] ?? "09";
       const student = createUser({
         id: studentId,
-        role: "student",
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -370,7 +350,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       });
       school.students.push(student);
       users.push(student);
-      roles.push(createRole(studentId, studentId, "student", school.sourcedId, status, dateLastModified, prefixes));
+      roles.push(createRole(studentId, "student", school.sourcedId, status, dateLastModified, prefixes));
     }
 
     for (let teacherIndex = 0; teacherIndex < school.counts.teachersPerSchool; teacherIndex += 1) {
@@ -378,7 +358,6 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       const teacherId = `${prefixes.teacher}-${teacherOrdinal}`;
       const teacher = createUser({
         id: teacherId,
-        role: "teacher",
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -388,7 +367,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       });
       school.teachers.push(teacher);
       users.push(teacher);
-      roles.push(createRole(teacherId, teacherId, "teacher", school.sourcedId, status, dateLastModified, prefixes));
+      roles.push(createRole(teacherId, "teacher", school.sourcedId, status, dateLastModified, prefixes));
     }
 
     for (let adminIndex = 0; adminIndex < school.counts.adminsPerSchool; adminIndex += 1) {
@@ -396,7 +375,6 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       const adminId = `${prefixes.admin}-${adminOrdinal}`;
       const admin = createUser({
         id: adminId,
-        role: "administrator",
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -404,10 +382,9 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
         grade: "",
         agentSourcedIds: []
       });
-      school.admins.push(admin);
       users.push(admin);
       roles.push(
-        createRole(adminId, adminId, "siteAdministrator", school.sourcedId, status, dateLastModified, prefixes)
+        createRole(adminId, "siteAdministrator", school.sourcedId, status, dateLastModified, prefixes)
       );
     }
 
@@ -415,18 +392,18 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       courseOrdinal += 1;
       const title = school.courseNames[courseIndex % school.courseNames.length] ?? `Course ${courseOrdinal}`;
       const courseId = `${prefixes.course}-${schoolOrdinal}-${courseIndex + 1}`;
-      const subjects = school.subjectsPerCourse?.[courseIndex];
+      const subjects = school.subjectsPerCourse?.[courseIndex] ?? [title];
       const course: CourseRow = {
-        sourcedId: asSourcedId(courseId),
+        sourcedId: courseId,
         status,
         dateLastModified,
-        schoolYearSourcedId: asSourcedId(schoolYearId),
+        schoolYearSourcedId: schoolYearId,
         title,
         courseCode: `C-${courseOrdinal.toString().padStart(3, "0")}`,
         grades: school.gradeBands,
-        orgSourcedId: asSourcedId(school.sourcedId),
-        subjects: subjects ? [...subjects] : [title],
-        subjectCodes: []
+        orgSourcedId: school.sourcedId,
+        subjects: [...subjects],
+        subjectCodes: subjects.map((_, index) => `SUB-${courseOrdinal}-${index + 1}`)
       };
       school.courses.push(course);
       courses.push(course);
@@ -437,22 +414,21 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
       classOrdinal += 1;
       const classId = `${prefixes.class}-${schoolOrdinal}-${classIndex + 1}`;
       const classRow: ClassRow = {
-        sourcedId: asSourcedId(classId),
+        sourcedId: classId,
         status,
         dateLastModified,
         title: `${course.title} ${classIndex + 1}`,
         grades: course.grades,
-        courseSourcedId: asSourcedId(course.sourcedId),
+        courseSourcedId: course.sourcedId,
         classCode: `CLS-${classOrdinal.toString().padStart(4, "0")}`,
         classType: "scheduled",
         location: `Room ${100 + classIndex}`,
-        schoolSourcedId: asSourcedId(school.sourcedId),
-        termSourcedIds: asSourcedIds([termId]),
+        schoolSourcedId: school.sourcedId,
+        termSourcedIds: [termId],
         subjects: course.subjects,
         subjectCodes: course.subjectCodes,
         periods: [`${(classIndex % 8) + 1}`]
       };
-      school.classes.push(classRow);
       classes.push(classRow);
 
       const teacher = school.teachers[classIndex % Math.max(school.teachers.length, 1)];
@@ -464,7 +440,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
             school.sourcedId,
             teacher.sourcedId,
             "teacher",
-            "true",
+            true,
             status,
             dateLastModified
           )
@@ -479,7 +455,7 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
             school.sourcedId,
             student.sourcedId,
             "student",
-            "",
+            undefined,
             status,
             dateLastModified
           )
@@ -489,25 +465,29 @@ export function generateOneRosterDataset(config: OneRosterGeneratorConfig = {}):
     }
   }
 
-  const datasetWithoutManifest = {
-    academicSessions,
-    orgs,
-    courses,
-    classes,
-    users,
-    roles,
-    enrollments
+  // Select only after generation so partial Deltas keep the full roster's IDs.
+  const files: AuthoredFileSet["files"] = {
+    "academicSessions.csv": { mode, rows: academicSessions },
+    "orgs.csv": { mode, rows: orgs },
+    "courses.csv": { mode, rows: courses },
+    "classes.csv": { mode, rows: classes },
+    "users.csv": { mode, rows: users },
+    "roles.csv": { mode, rows: roles },
+    "enrollments.csv": { mode, rows: enrollments }
   };
-
-  return applyFileSelection(
-    datasetWithoutManifest,
-    config.files,
-    mode,
-    {
-      systemName: config.systemName,
-      systemCode: config.systemCode
-    }
-  );
+  const selected = config.files?.map((file) => {
+    const name = file.endsWith(".csv") ? file : `${file}.csv`;
+    if (!Object.hasOwn(files, name)) throw new Error(`Unsupported OneRoster generated file: ${file}`);
+    return name;
+  });
+  return {
+    manifest: { "source.systemName": config.systemName, "source.systemCode": config.systemCode },
+    files: Object.fromEntries(
+      Object.entries(files).filter(
+        ([name, file]) => file.rows.length && (!selected || selected.includes(name))
+      )
+    )
+  };
 }
 
 function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
@@ -543,58 +523,48 @@ function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
 
 function createUser(input: {
   id: string;
-  role: UserRow["role"];
   orgId: string;
   domain?: string;
   status: RowStatus;
-  dateLastModified: string;
+  dateLastModified: string | undefined;
   grade: string;
   agentSourcedIds: string[];
 }): UserRow {
   const givenName = faker.person.firstName();
   const familyName = faker.person.lastName();
   return {
-    sourcedId: asSourcedId(input.id),
+    sourcedId: input.id,
     status: input.status,
     dateLastModified: input.dateLastModified,
-    enabledUser: "true",
-    orgSourcedIds: asSourcedIds([input.orgId]),
-    role: input.role,
+    enabledUser: true,
+    primaryOrgSourcedId: input.orgId,
     username: `${givenName}.${familyName}.${input.id}`.toLowerCase(),
     userIds: [],
     givenName,
     familyName,
-    middleName: "",
     identifier: input.id,
     email: `${givenName}.${familyName}.${input.id}@${input.domain ?? "example.edu"}`.toLowerCase(),
-    sms: "",
-    phone: "",
-    agentSourcedIds: asSourcedIds(input.agentSourcedIds),
-    grades: input.grade ? [input.grade] : [],
-    password: ""
+    agentSourcedIds: input.agentSourcedIds,
+    grades: input.grade ? [input.grade] : []
   };
 }
 
 function createRole(
-  id: string,
   userSourcedId: string,
   role: RoleRow["role"],
   orgSourcedId: string,
   status: RowStatus,
-  dateLastModified: string,
+  dateLastModified: string | undefined,
   prefixes: IdPrefixes
 ): RoleRow {
   return {
-    sourcedId: asSourcedId(`${prefixes.role}-${id}`),
+    sourcedId: `${prefixes.role}-${userSourcedId}`,
     status,
     dateLastModified,
-    userSourcedId: asSourcedId(userSourcedId),
+    userSourcedId,
     roleType: "primary",
     role,
-    beginDate: "",
-    endDate: "",
-    orgSourcedId: asSourcedId(orgSourcedId),
-    userProfile: ""
+    orgSourcedId
   };
 }
 
@@ -606,81 +576,21 @@ function createEnrollment(
   role: EnrollmentRow["role"],
   primary: EnrollmentRow["primary"],
   status: RowStatus,
-  dateLastModified: string
+  dateLastModified: string | undefined
 ): EnrollmentRow {
   return {
-    sourcedId: asSourcedId(sourcedId),
+    sourcedId,
     status,
     dateLastModified,
-    classSourcedId: asSourcedId(classSourcedId),
-    schoolSourcedId: asSourcedId(schoolSourcedId),
-    userSourcedId: asSourcedId(userSourcedId),
+    classSourcedId,
+    schoolSourcedId,
+    userSourcedId,
     role,
-    primary,
-    beginDate: "",
-    endDate: ""
+    primary
   };
 }
 
-function asSourcedId(value: string): SourcedId {
-  return value as SourcedId;
-}
-
-function asSourcedIds(values: string[]): SourcedId[] {
-  return values as SourcedId[];
-}
-
-/**
- * Keep only selected data files while preserving a correct manifest.
- *
- * Partial delta exports commonly include rows that reference records already in
- * the receiving system, so the generator first builds a coherent graph and then
- * trims the file set requested by config.files.
- */
-function applyFileSelection(
-  dataset: Omit<OneRosterDataset, "manifest">,
-  files: GeneratedDataFile[] | undefined,
-  mode: OneRosterMode,
-  manifestOptions: { systemName?: string; systemCode?: string }
-): OneRosterDataset {
-  const selectedKeys = new Set<DatasetKey>(
-    files ? files.map(resolveGeneratedFile) : dataFileSpecs.map((spec) => spec.datasetKey)
-  );
-  const filteredDataset = { ...dataset };
-
-  for (const spec of dataFileSpecs) {
-    if (!selectedKeys.has(spec.datasetKey)) {
-      filteredDataset[spec.datasetKey] = [] as never;
-    }
-  }
-
-  return {
-    manifest: createManifest(filteredDataset, manifestOptions).map((row) =>
-      row.propertyName.startsWith("file.")
-        ? {
-            ...row,
-            value: row.value === "bulk" ? mode : row.value
-          }
-        : row
-    ),
-    ...filteredDataset
-  };
-}
-
-function resolveGeneratedFile(file: GeneratedDataFile): DatasetKey {
-  const datasetKey =
-    dataFileSpecByName.get(file as DataFileName)?.datasetKey ??
-    dataFileSpecByDatasetKey.get(file as DatasetKey)?.datasetKey;
-  if (!datasetKey) {
-    throw new Error(`Unsupported OneRoster generated file: ${file}`);
-  }
-  return datasetKey;
-}
-
-function resolveSchoolCounts(
-  counts: GeneratorCounts,
-  overrides: Partial<SchoolCounts> = {}
-): SchoolCounts {
+function resolveSchoolCounts(counts: GeneratorCounts, overrides: Partial<SchoolCounts> = {}): SchoolCounts {
   return {
     studentsPerSchool: overrides.studentsPerSchool ?? counts.studentsPerSchool,
     teachersPerSchool: overrides.teachersPerSchool ?? counts.teachersPerSchool,
