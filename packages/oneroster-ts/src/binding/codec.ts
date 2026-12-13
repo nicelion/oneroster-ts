@@ -17,6 +17,10 @@ export const list: CellCodec = {
 };
 
 const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
+  "classResources.csv": {},
+  "courseResources.csv": {},
+  "userResources.csv": {},
+  "resources.csv": { roles: list },
   "academicSessions.csv": {},
   "courses.csv": { grades: list, subjects: list, subjectCodes: list },
   "classes.csv": {
