@@ -1,4 +1,5 @@
 import { scales } from "./scales.js";
+import { resources } from "./resources.js";
 import { gradebook } from "./gradebook.js";
 import { enrollment } from "./enrollments.js";
 import { academic } from "./academic.js";
@@ -8,6 +9,7 @@ import { standardFields, id, type DataFilename, type CsvManifest, type Mode } fr
 export * from "./common.js";
 
 export const schemas = {
+  ...resources,
   ...academic,
   ...gradebook,
   ...scales,
@@ -38,6 +40,15 @@ export type ParsedFileSet = {
 
 export type SupportedFile = keyof typeof schemas;
 export const references: Record<SupportedFile, Record<string, DataFilename>> = {
+  "classResources.csv": { classSourcedId: "classes.csv", resourceSourcedId: "resources.csv" },
+  "courseResources.csv": { courseSourcedId: "courses.csv", resourceSourcedId: "resources.csv" },
+  "userResources.csv": {
+    userSourcedId: "users.csv",
+    orgSourcedId: "orgs.csv",
+    classSourcedId: "classes.csv",
+    resourceSourcedId: "resources.csv"
+  },
+  "resources.csv": {},
   "enrollments.csv": {
     classSourcedId: "classes.csv",
     schoolSourcedId: "orgs.csv",
