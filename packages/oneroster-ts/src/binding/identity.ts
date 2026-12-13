@@ -91,7 +91,7 @@ export const identitySchemas = {
   })
 };
 
-const boolean: CellCodec = {
+export const boolean: CellCodec = {
   decode: (raw) => (raw === "true" ? true : raw === "false" ? false : raw || undefined),
   encode: (value) => String(value ?? "")
 };

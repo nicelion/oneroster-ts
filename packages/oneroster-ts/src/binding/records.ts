@@ -1,3 +1,4 @@
+import { EnrollmentChecks } from "./enrollments.js";
 import { requiredTargetType } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
@@ -27,11 +28,19 @@ interface Reference {
 }
 
 export class Records {
+  private enrollments = new EnrollmentChecks();
   private ids = new Map<DataFilename, Map<string, string | undefined>>();
   private bulkUsers = new Map<string, number>();
   private usersWithRoles = new Set<string>();
   private profileUsers = new Map<string, string>();
   private roleProfiles: { profile: string; user: string; record: number }[] = [];
+  private students = new Set<string>();
+  private lineItems = new Map<
+    string,
+    { classSourcedId: string; resultValueMin?: number; resultValueMax?: number }
+  >();
+  private results: { lineItemSourcedId: string; classSourcedId?: string; score?: number; record: number }[] =
+    [];
   private references: Reference[] = [];
 
   constructor(private report: Report) {}
@@ -81,10 +90,18 @@ export class Records {
       const metadata = Object.fromEntries(Object.entries(values).filter(([key]) => metadataKey.test(key)));
       const row = { ...result.data, ...metadata };
       rows.push(row);
+      if ("assignDate" in row) this.lineItems.set(sourcedId, row);
+      if ("scoreStatus" in row) this.results.push({ ...row, record });
+      if ("termSourcedIds" in row) this.enrollments.classes.set(sourcedId, row.termSourcedIds);
+      if ("schoolYear" in row) this.enrollments.terms.set(sourcedId, row);
+      if ("classSourcedId" in row && "role" in row) this.enrollments.rows.push({ row, record });
       if (name === "users.csv" && effective === "bulk") this.bulkUsers.set(sourcedId, record);
       if ("profileType" in row) this.profileUsers.set(sourcedId, row.userSourcedId);
       if ("roleType" in row) {
-        if (status !== "tobedeleted") this.usersWithRoles.add(row.userSourcedId);
+        if (status !== "tobedeleted") {
+          this.usersWithRoles.add(row.userSourcedId);
+          if (row.role === "student") this.students.add(row.userSourcedId);
+        }
         if (row.userProfileSourcedId)
           this.roleProfiles.push({ profile: row.userProfileSourcedId, user: row.userSourcedId, record });
       }
@@ -119,6 +136,30 @@ export class Records {
   }
 
   resolve(receiver?: ReturnType<typeof indexSnapshot>) {
+    for (const { lineItemSourcedId, classSourcedId, score, record } of this.results) {
+      const item = this.lineItems.get(lineItemSourcedId);
+      if (item && classSourcedId && item.classSourcedId !== classSourcedId) {
+        this.report.file("results.csv")(
+          "class_mismatch",
+          "Result and line item must identify the same class.",
+          record,
+          "classSourcedId"
+        );
+      }
+      if (
+        item &&
+        score !== undefined &&
+        (score < (item.resultValueMin ?? -Infinity) || score > (item.resultValueMax ?? Infinity))
+      ) {
+        this.report.file("results.csv")(
+          "score_out_of_range",
+          "Score falls outside the line item bounds.",
+          record,
+          "score"
+        );
+      }
+    }
+    this.enrollments.resolve(this.report.file("enrollments.csv"));
     for (const { profile, user, record } of this.roleProfiles) {
       const owner = this.profileUsers.get(profile);
       if (owner && owner !== user)
@@ -141,6 +182,8 @@ export class Records {
     for (const { id, target, targetType, mode, record, field, issue } of this.references) {
       const targets = this.ids.get(target);
       if (targets?.has(id)) {
+        if (field === "studentSourcedId" && mode === "bulk" && !this.students.has(id))
+          issue("invalid_reference_type", "Expected a user with a student role.", record, field);
         if (targetType && targets.get(id) !== targetType)
           issue("invalid_reference_type", `Expected a ${targetType} in ${target}.`, record, field);
         continue;

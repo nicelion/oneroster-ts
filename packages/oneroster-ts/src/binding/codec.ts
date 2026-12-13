@@ -1,4 +1,4 @@
-import { identityCodecs } from "./identity.js";
+import { boolean, identityCodecs } from "./identity.js";
 import type { SupportedFile } from "./schema.js";
 
 export interface CellCodec {
@@ -16,6 +16,15 @@ export const list: CellCodec = {
   encode: (value) => (Array.isArray(value) ? value.join(",") : "")
 };
 
+function numeric(pattern: RegExp): CellCodec {
+  return {
+    decode: (raw) => (pattern.test(raw) ? Number(raw) : raw || undefined),
+    encode: text.encode
+  };
+}
+
+export const float = numeric(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/);
+
 const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
   "classResources.csv": {},
   "courseResources.csv": {},
@@ -30,7 +39,11 @@ const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
     subjectCodes: list,
     periods: list
   },
+  "categories.csv": { weight: numeric(/^[+-]?\d+$/) },
+  "lineItems.csv": { resultValueMin: float, resultValueMax: float },
+  "results.csv": { score: float, inProgress: boolean, incomplete: boolean, late: boolean, missing: boolean },
   ...identityCodecs,
+  "enrollments.csv": { primary: boolean },
   "orgs.csv": {}
 };
 
