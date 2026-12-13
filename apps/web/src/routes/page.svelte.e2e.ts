@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import type { SourcedId } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../tests/parse-roster';
 
 const studentTemplate =
 	'{firstName}.{lastName}@{schoolAbbreviation}.{districtAbbreviation}.example.test';
@@ -189,11 +189,8 @@ test('exports course titles, subjects, and class counts from the school course p
 	const zip = await request.get(
 		(await page.getByRole('link', { name: 'Download ZIP' }).getAttribute('href'))!
 	);
-	const { parseOneRoster12BulkZip } = await import('@nicelion/oneroster-ts');
-	const parsed = parseOneRoster12BulkZip(await zip.body());
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) return;
-	const { orgs, users, courses, classes } = parsed.dataset;
+	const parsed = parseRoster(await zip.body());
+	const { orgs, roles, courses, classes } = parsed;
 	const highSchool = orgs.find((org) => org.name === 'Evergreen High')!;
 	const middleSchool = orgs.find((org) => org.name === 'Evergreen Middle')!;
 	const highSchoolCourses = courses.filter(
@@ -221,9 +218,7 @@ test('exports course titles, subjects, and class counts from the school course p
 	).toEqual([6, 0, 4]);
 	expect(classes.filter((row) => row.schoolSourcedId === middleSchool.sourcedId)).toHaveLength(12);
 	expect(
-		users.filter(
-			(user) => user.role === 'teacher' && user.orgSourcedIds.includes(highSchool.sourcedId)
-		)
+		roles.filter((row) => row.role === 'teacher' && row.orgSourcedId === highSchool.sourcedId)
 	).toHaveLength(10);
 
 	await page.goto(schoolUrl);
@@ -511,19 +506,19 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	const originalZip = await request.get(downloadUrl);
 	expect(originalZip.headers()['content-type']).toBe('application/zip');
 	const originalBytes = await originalZip.body();
-	const { parseOneRoster12BulkZip } = await import('@nicelion/oneroster-ts');
-	const parsed = parseOneRoster12BulkZip(originalBytes);
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) return;
-	expect(parsed.dataset.orgs.map((org) => org.name)).toEqual([
+	const parsed = parseRoster(originalBytes);
+	expect(parsed.orgs.map((org) => org.name)).toEqual([
 		'Maple Ridge Schools',
 		'Maple Elementary',
 		'Maple Middle'
 	]);
-	const [, elementary, middle] = parsed.dataset.orgs;
-	const gradeLists = (schoolId: SourcedId) =>
-		parsed.dataset.users
-			.filter(({ role, orgSourcedIds }) => role === 'student' && orgSourcedIds.includes(schoolId))
+	const [, elementary, middle] = parsed.orgs;
+	const students = new Set(
+		parsed.roles.filter((row) => row.role === 'student').map((row) => row.userSourcedId)
+	);
+	const gradeLists = (schoolId: string) =>
+		parsed.users
+			.filter((user) => students.has(user.sourcedId) && user.primaryOrgSourcedId === schoolId)
 			.map(({ grades }) => grades);
 	const elementaryStudentGrades = gradeLists(elementary.sourcedId);
 	expect(elementaryStudentGrades).toHaveLength(100);
@@ -531,15 +526,15 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	expect(elementaryStudentGrades.filter(([grade]) => grade === '01')).toHaveLength(50);
 	expect(new Set(gradeLists(middle.sourcedId).flat())).toEqual(new Set(['09', '10', '11', '12']));
 	expect(
-		parsed.dataset.courses.find(({ orgSourcedId }) => orgSourcedId === elementary.sourcedId)?.grades
+		parsed.courses.find(({ orgSourcedId }) => orgSourcedId === elementary.sourcedId)?.grades
 	).toEqual(['KG', '01']);
-	expect(parsed.dataset.academicSessions[1]).toMatchObject({
+	expect(parsed.academicSessions[1]).toMatchObject({
 		title: 'Autumn 2026',
 		startDate: '2026-09-01'
 	});
 	expect(
-		parsed.dataset.users.find(
-			(user) => user.role === 'student' && user.orgSourcedIds[0] === 'maple-middle'
+		parsed.users.find(
+			(user) => students.has(user.sourcedId) && user.primaryOrgSourcedId === 'maple-middle'
 		)?.email
 	).toMatch(/@middle\.maple\.example\.test$/);
 
@@ -550,7 +545,7 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await expect(page.getByText(/Rows 101–200 of/)).toBeVisible();
 	await expect(
 		page.getByRole('table').getByRole('row').nth(1).getByRole('cell').first()
-	).toHaveText(parsed.dataset.users[100].sourcedId);
+	).toHaveText(parsed.users[100].sourcedId);
 	await page.getByRole('searchbox', { name: 'Search rows' }).fill('maple-middle');
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	await expect(page.getByText(/Rows 1–100 of 312/)).toBeVisible();
@@ -587,12 +582,12 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByLabel('Student arrival school').selectOption('maple-middle');
 	await page.getByLabel('Arrival grade').selectOption('10');
 	await page.getByLabel('Student arrival count').fill('2');
-	const firstClass = parsed.dataset.classes.find(
+	const firstClass = parsed.classes.find(
 		({ schoolSourcedId }) => schoolSourcedId === 'maple-middle'
 	)!;
 	await page
 		.getByRole('group', { name: 'Initial class enrollments' })
-		.getByRole('checkbox', { name: new RegExp(firstClass.classCode) })
+		.getByRole('checkbox', { name: new RegExp(firstClass.classCode!) })
 		.check();
 	await page.getByRole('button', { name: 'Preview changes' }).click();
 
@@ -606,15 +601,13 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	const startedDownload = page.waitForEvent('download');
 	await page.getByRole('link', { name: 'Download ZIP' }).click();
 	const scenarioZip = await startedDownload;
-	const downloaded = parseOneRoster12BulkZip(await readFile(await scenarioZip.path()));
-	expect(downloaded.valid).toBe(true);
-	if (!downloaded.valid) return;
-	const arrivals = downloaded.dataset.users.slice(parsed.dataset.users.length);
+	const downloaded = parseRoster(await readFile(await scenarioZip.path()));
+	const arrivals = downloaded.users.slice(parsed.users.length);
 	expect(arrivals).toMatchObject([
-		{ grades: ['10'], orgSourcedIds: ['maple-middle'] },
-		{ grades: ['10'], orgSourcedIds: ['maple-middle'] }
+		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' },
+		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' }
 	]);
-	expect(downloaded.dataset.enrollments.slice(parsed.dataset.enrollments.length)).toMatchObject(
+	expect(downloaded.enrollments.slice(parsed.enrollments.length)).toMatchObject(
 		arrivals.map(({ sourcedId }) => ({
 			userSourcedId: sourcedId,
 			classSourcedId: firstClass.sourcedId,
@@ -643,9 +636,9 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await expect(page.getByText('Copied classes are ready to select.')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Save roster scenario' })).toHaveCount(0);
 
-	const returning = parsed.dataset.users.find(
-		({ role, orgSourcedIds }) =>
-			role === 'student' && orgSourcedIds.includes(firstClass.schoolSourcedId)
+	const returning = parsed.users.find(
+		(user) =>
+			students.has(user.sourcedId) && user.primaryOrgSourcedId === firstClass.schoolSourcedId
 	)!;
 	await page.getByRole('checkbox', { name: 'Class placement' }).check();
 	await page.getByLabel('Person to place').selectOption(returning.sourcedId);
@@ -667,13 +660,13 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 		.locator(`input[value="${placementClassId}"]`)
 		.check();
 
-	const transferring = parsed.dataset.users.find(
-		({ role, orgSourcedIds }) =>
-			role === 'student' && !orgSourcedIds.includes(firstClass.schoolSourcedId)
+	const transferring = parsed.users.find(
+		(user) =>
+			students.has(user.sourcedId) && user.primaryOrgSourcedId !== firstClass.schoolSourcedId
 	)!;
 	await page.getByRole('checkbox', { name: 'School transfer' }).check();
 	await page.getByLabel('Student transferring').selectOption(transferring.sourcedId);
-	await page.getByLabel('School to leave').selectOption(transferring.orgSourcedIds[0]);
+	await page.getByLabel('School to leave').selectOption(transferring.primaryOrgSourcedId!);
 	await page
 		.getByRole('combobox', { name: 'Destination school', exact: true })
 		.selectOption(firstClass.schoolSourcedId);
@@ -695,27 +688,21 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	const rolloverUrl = (await page
 		.getByRole('link', { name: 'Download ZIP' })
 		.getAttribute('href'))!;
-	const rollover = parseOneRoster12BulkZip(await (await request.get(rolloverUrl)).body());
-	expect(rollover.valid).toBe(true);
-	if (!rollover.valid) return;
-	expect(rollover.dataset.academicSessions).toEqual(
-		expect.arrayContaining(parsed.dataset.academicSessions)
-	);
-	expect(rollover.dataset.classes).toEqual(expect.arrayContaining(parsed.dataset.classes));
-	expect(rollover.dataset.enrollments).toEqual(
-		expect.arrayContaining(downloaded.dataset.enrollments)
-	);
-	expect(
-		rollover.dataset.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)
-	).toEqual([returning]);
-	const placedEnrollments = rollover.dataset.enrollments.filter(
+	const rollover = parseRoster(await (await request.get(rolloverUrl)).body());
+	expect(rollover.academicSessions).toEqual(expect.arrayContaining(parsed.academicSessions));
+	expect(rollover.classes).toEqual(expect.arrayContaining(parsed.classes));
+	expect(rollover.enrollments).toEqual(expect.arrayContaining(downloaded.enrollments));
+	expect(rollover.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)).toEqual([
+		returning
+	]);
+	const placedEnrollments = rollover.enrollments.filter(
 		({ classSourcedId }) => classSourcedId === placementClassId
 	);
 	expect(placedEnrollments).toHaveLength(3);
 	for (const userSourcedId of [
 		returning.sourcedId,
 		transferring.sourcedId,
-		rollover.dataset.users.at(-1)?.sourcedId
+		rollover.users.at(-1)?.sourcedId
 	]) {
 		expect(
 			placedEnrollments.find((enrollment) => enrollment.userSourcedId === userSourcedId)

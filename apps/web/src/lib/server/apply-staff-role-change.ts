@@ -1,4 +1,5 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import { addDatedRole } from './add-dated-role';
+import type { Roster } from '#lib/roster.js';
 import { isStaffRole } from '#lib/staff-role.js';
 import {
 	activeStaffRoles,
@@ -10,8 +11,8 @@ import { RosterInputError } from './district-roster';
 import { endAssignmentOn } from './end-assignment';
 
 export function applyStaffRoleChange(
-	baseline: OneRosterDataset,
-	dataset: OneRosterDataset,
+	baseline: Roster,
+	dataset: Roster,
 	operation: StaffRoleChange,
 	date: string
 ) {
@@ -53,18 +54,16 @@ export function applyStaffRoleChange(
 		throw new RosterInputError('Choose End or Continue once for each active teaching assignment.');
 	}
 
-	dataset.roles.push({
-		...source,
-		sourcedId: nextAssignmentId(dataset, 'role'),
-		role: replacementRole,
-		status: '',
-		dateLastModified: '',
-		beginDate: date
-	});
 	endAssignmentOn(
 		dataset.roles.find(({ sourcedId }) => sourcedId === sourceRoleId)!,
 		date
 	);
+	addDatedRole(dataset, {
+		...source,
+		sourcedId: nextAssignmentId(dataset, 'role'),
+		role: replacementRole,
+		beginDate: date
+	});
 	for (const enrollment of dataset.enrollments) {
 		if (choices.get(enrollment.sourcedId) === 'end') endAssignmentOn(enrollment, date);
 	}

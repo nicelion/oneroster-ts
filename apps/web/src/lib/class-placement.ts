@@ -1,4 +1,4 @@
-import type { OneRosterDataset, RoleRow } from '@nicelion/oneroster-ts';
+import type { Roster, RoleRow } from '#lib/roster.js';
 import { isActiveOn } from './assignment-dates.js';
 import { isStaffRole, staffEnrollmentRoles } from './staff-role.js';
 
@@ -26,10 +26,7 @@ export function placementEnrollmentRole(role: string) {
 			: undefined;
 }
 
-export function activePlacementRoles(
-	roster: Pick<OneRosterDataset, 'orgs' | 'roles'>,
-	date: string
-) {
+export function activePlacementRoles(roster: Pick<Roster, 'orgs' | 'roles'>, date: string) {
 	const schools = new Set(
 		roster.orgs.filter(({ type }) => type === 'school').map(({ sourcedId }) => sourcedId)
 	);

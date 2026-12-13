@@ -1,13 +1,8 @@
-import {
-	createOneRosterZip,
-	generateOneRosterDataset,
-	parseOneRosterZip,
-	validateOneRosterDataset
-} from '@nicelion/oneroster-ts';
+import { createOneRoster, generateOneRosterFileSet } from '@nicelion/oneroster-ts';
 import { expect, test } from 'vitest';
 
-test('round-trips a synthetic roster through the workspace package', async () => {
-	const dataset = generateOneRosterDataset({
+test('round-trips a synthetic roster through the workspace package', () => {
+	const dataset = generateOneRosterFileSet({
 		seed: 11,
 		counts: {
 			districts: 1,
@@ -21,8 +16,10 @@ test('round-trips a synthetic roster through the workspace package', async () =>
 		}
 	});
 
-	expect(validateOneRosterDataset(dataset).errors).toEqual([]);
-	const result = await parseOneRosterZip(createOneRosterZip(dataset).toBuffer());
-	expect(result.valid).toBe(true);
-	expect(result.dataset?.orgs).toEqual(dataset.orgs);
+	const binding = createOneRoster({ version: '1.2' });
+	const archive = binding.write(dataset, 'zip');
+	if (!archive.valid) throw new Error(JSON.stringify(archive.diagnostics));
+	const result = binding.parse(archive.data);
+	if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+	expect(result.data.files).toEqual(dataset.files);
 });

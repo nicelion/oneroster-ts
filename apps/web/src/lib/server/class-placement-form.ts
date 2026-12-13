@@ -1,4 +1,4 @@
-import { roleRoleSchema } from '@nicelion/oneroster-ts';
+import { isStaffRole } from '#lib/staff-role.js';
 import type { ClassPlacement, ClassPlacementFields } from '#lib/class-placement.js';
 import { RosterInputError } from './district-roster';
 
@@ -16,13 +16,14 @@ export function readClassPlacementFields(
 }
 
 export function classPlacementOperation(values: ClassPlacementFields): ClassPlacement {
-	const role = roleRoleSchema.safeParse(values.role);
-	if (!role.success) throw new RosterInputError('Choose a placement role.');
+	const { role } = values;
+	if (role !== 'student' && !isStaffRole(role))
+		throw new RosterInputError('Choose a placement role.');
 	return {
 		kind: 'class-placement',
 		userId: values.userId,
 		schoolId: values.schoolId,
-		role: role.data,
+		role,
 		classIds: values.classIds
 	};
 }

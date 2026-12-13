@@ -23,7 +23,7 @@
 
 	function displayValue(field: string, value: unknown) {
 		if (value === undefined || value === '') return '—';
-		if (field === 'enabledUser') return value === 'true' ? 'Enabled' : 'Disabled';
+		if (field === 'enabledUser') return value ? 'Enabled' : 'Disabled';
 		return typeof value === 'string' ? value : JSON.stringify(value);
 	}
 </script>

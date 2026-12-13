@@ -1,10 +1,10 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { placementEnrollmentRole } from '#lib/class-placement.js';
 import type { RosterOperation } from '#lib/roster-scenario.js';
 import { RosterInputError } from './district-roster';
 
 export function validateRosterOperationConflicts(
-	source: OneRosterDataset,
+	source: Roster,
 	operations: readonly RosterOperation[]
 ) {
 	const accessUsers = new Set<string>();
@@ -57,9 +57,7 @@ export function validateRosterOperationConflicts(
 		}
 	}
 
-	const sourceEnrollments = new Map(
-		source.enrollments.map((row) => [row.sourcedId as string, row])
-	);
+	const sourceEnrollments = new Map(source.enrollments.map((row) => [row.sourcedId, row]));
 	const changedRoles = new Set(
 		operations.flatMap((operation) =>
 			operation.kind === 'staff-role-change' ? [operation.sourceRoleId] : []

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -55,10 +55,7 @@ function createBaseline() {
 function downloadRoster(id: string, revision: number) {
 	const exportId = saveBulkExport(id, undefined, revision);
 	const { zip } = getExportZip(id, exportId)!;
-	const parsed = parseOneRoster12BulkZip(zip);
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return parsed.dataset;
+	return parseRoster(zip);
 }
 
 test('advances a selected student group while retaining their identities and class placement', () => {
@@ -96,7 +93,7 @@ test('advances a selected student group while retaining their identities and cla
 
 test('previews terminal-grade candidates and exports a dated departure for the selected graduate', () => {
 	const { id, baseline } = createBaseline();
-	const baselineExport = downloadRoster(id, 1);
+	expect(downloadRoster(id, 1)).toEqual(baseline);
 	const operations = [{ kind: 'graduation', userIds: ['student-4'] }] as const;
 	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
 	expect(preview.graduationCandidates).toEqual(['student-4', 'student-8']);
@@ -105,23 +102,23 @@ test('previews terminal-grade candidates and exports a dated departure for the s
 		{
 			file: 'users',
 			sourcedId: 'student-4',
-			after: { enabledUser: 'false', grades: ['12'] }
+			after: { enabledUser: false, grades: ['12'] }
 		},
-		expect.objectContaining({
+		{
 			file: 'roles',
-			after: expect.objectContaining({ userSourcedId: 'student-4', endDate: effectiveDate })
-		}),
-		expect.objectContaining({
+			after: { userSourcedId: 'student-4', endDate: effectiveDate }
+		},
+		{
 			file: 'enrollments',
-			after: expect.objectContaining({ userSourcedId: 'student-4', endDate: effectiveDate })
-		})
+			after: { userSourcedId: 'student-4', endDate: effectiveDate }
+		}
 	]);
 
 	const revision = saveRosterScenario(id, preview.token);
 	const expected = {
 		...baseline,
 		users: baseline.users.map((user) =>
-			user.sourcedId === 'student-4' ? { ...user, enabledUser: 'false' } : user
+			user.sourcedId === 'student-4' ? { ...user, enabledUser: false } : user
 		),
 		roles: baseline.roles.map((role) =>
 			role.userSourcedId === 'student-4' ? { ...role, endDate: effectiveDate } : role
@@ -133,7 +130,7 @@ test('previews terminal-grade candidates and exports a dated departure for the s
 		)
 	};
 	expect(getRosterSnapshot(id, revision)?.dataset).toEqual(expected);
-	expect(downloadRoster(id, revision)).toEqual({ ...expected, manifest: baselineExport.manifest });
+	expect(downloadRoster(id, revision)).toEqual(expected);
 	expect(getRosterSnapshot(id, 1)?.dataset).toEqual(baseline);
 	expect(() => previewRosterScenario(id, { effectiveDate, operations }, modifiedAt)).toThrow(
 		'Choose students with an active student role'

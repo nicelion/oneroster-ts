@@ -1,7 +1,8 @@
+import type { Roster } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip, type OneRosterDataset } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -24,7 +25,7 @@ afterEach(() => {
 	rmSync(directory, { recursive: true, force: true });
 });
 
-function createBaseline(configure?: (dataset: OneRosterDataset) => void) {
+function createBaseline(configure?: (dataset: Roster) => void) {
 	const counts = {
 		studentsPerSchool: 9,
 		teachersPerSchool: 3,
@@ -56,10 +57,7 @@ function createBaseline(configure?: (dataset: OneRosterDataset) => void) {
 function downloadRoster(id: string, revision: number) {
 	const exportId = saveBulkExport(id, undefined, revision);
 	const { zip } = getExportZip(id, exportId)!;
-	const parsed = parseOneRoster12BulkZip(zip);
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return parsed.dataset;
+	return parseRoster(zip);
 }
 
 test('previews and exports an exact count of district departures within one school and grade', () => {
@@ -83,7 +81,7 @@ test('previews and exports an exact count of district departures within one scho
 	const after = downloadRoster(id, revision);
 	expect(after.users).toEqual(
 		baseline.users.map((user) =>
-			selectedIds.includes(user.sourcedId) ? { ...user, enabledUser: 'false' } : user
+			selectedIds.includes(user.sourcedId) ? { ...user, enabledUser: false } : user
 		)
 	);
 	expect(after.roles).toEqual(
@@ -131,14 +129,14 @@ test('preserves historical and future teaching assignments while departing the s
 		earlierClass.termSourcedIds = [earlierTerm.sourcedId];
 		futureClass.termSourcedIds = [futureTerm.sourcedId];
 		const teacher = dataset.users.find(({ sourcedId }) => sourcedId === 'teacher-4')!;
-		teacher.enabledUser = 'false';
+		teacher.enabledUser = false;
 		dataset.roles.find(({ userSourcedId }) => userSourcedId === teacher.sourcedId)!.beginDate =
-			effectiveDate;
+			'2026-10-14';
 		for (const enrollment of dataset.enrollments) {
 			if (enrollment.role !== 'teacher' || enrollment.schoolSourcedId !== 'pine-south') continue;
 			enrollment.userSourcedId = teacher.sourcedId;
 			if (enrollment.classSourcedId === dataset.classes[3].sourcedId) {
-				enrollment.beginDate = effectiveDate;
+				enrollment.beginDate = '2026-10-14';
 			}
 		}
 	});
@@ -158,7 +156,7 @@ test('preserves historical and future teaching assignments while departing the s
 	const after = downloadRoster(id, saveRosterScenario(id, preview.token));
 	expect(after.users).toEqual(
 		before.users.map((user) =>
-			user.sourcedId === 'teacher-5' ? { ...user, enabledUser: 'false' } : user
+			user.sourcedId === 'teacher-5' ? { ...user, enabledUser: false } : user
 		)
 	);
 	expect(after.roles).toEqual(
@@ -169,7 +167,7 @@ test('preserves historical and future teaching assignments while departing the s
 		)
 	);
 	const activeTeachingAssignment = baseline.enrollments.find(
-		({ userSourcedId, beginDate }) => userSourcedId === 'teacher-4' && beginDate === effectiveDate
+		({ userSourcedId, beginDate }) => userSourcedId === 'teacher-4' && beginDate === '2026-10-14'
 	)!;
 	expect(after.enrollments).toEqual(
 		before.enrollments.map((enrollment) =>

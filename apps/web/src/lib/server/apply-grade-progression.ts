@@ -1,4 +1,4 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import {
 	isStudentActiveOn,
 	nextDistrictGrades,
@@ -9,7 +9,7 @@ import {
 } from '#lib/grade-progression.js';
 import { RosterInputError } from './district-roster';
 
-export function gradeStudents({ users, roles }: OneRosterDataset): GradeStudent[] {
+export function gradeStudents({ users, roles }: Roster): GradeStudent[] {
 	const memberships = new Map<string, GradeStudent['memberships']>();
 	for (const { role, userSourcedId, orgSourcedId, beginDate, endDate } of roles) {
 		if (role !== 'student') continue;
@@ -24,7 +24,7 @@ export function gradeStudents({ users, roles }: OneRosterDataset): GradeStudent[
 }
 
 function selectedActiveStudents(
-	source: OneRosterDataset,
+	source: Roster,
 	operation: GradeAdvancement | Graduation,
 	effectiveDate: string
 ) {
@@ -46,8 +46,8 @@ function selectedActiveStudents(
 }
 
 export function advanceGrades(
-	source: OneRosterDataset,
-	dataset: OneRosterDataset,
+	source: Roster,
+	dataset: Roster,
 	operation: GradeAdvancement,
 	effectiveDate: string
 ) {
@@ -71,11 +71,7 @@ export function advanceGrades(
 	}
 }
 
-export function selectGraduates(
-	source: OneRosterDataset,
-	operation: Graduation,
-	effectiveDate: string
-) {
+export function selectGraduates(source: Roster, operation: Graduation, effectiveDate: string) {
 	const students = selectedActiveStudents(source, operation, effectiveDate);
 	if (students.some(({ grades }) => !grades.includes(terminalGrade))) {
 		throw new RosterInputError(`Choose Grade ${terminalGrade} students for Graduation.`);
@@ -83,7 +79,7 @@ export function selectGraduates(
 	return students.map(({ sourcedId }) => sourcedId);
 }
 
-export function graduationCandidates(source: OneRosterDataset, effectiveDate: string) {
+export function graduationCandidates(source: Roster, effectiveDate: string) {
 	return gradeStudents(source)
 		.filter(
 			(student) =>

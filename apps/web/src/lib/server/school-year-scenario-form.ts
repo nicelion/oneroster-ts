@@ -1,4 +1,4 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import type {
 	CopyClassSchedule,
 	CreateSchoolYear,
@@ -7,7 +7,7 @@ import type {
 } from '#lib/school-year-scenario.js';
 import { RosterInputError } from './district-roster';
 
-export function schoolYearOptions(dataset: OneRosterDataset): SchoolYearOption[] {
+export function schoolYearOptions(dataset: Roster): SchoolYearOption[] {
 	return dataset.academicSessions
 		.filter((row) => row.type === 'schoolYear')
 		.toSorted((a, b) => b.startDate.localeCompare(a.startDate))

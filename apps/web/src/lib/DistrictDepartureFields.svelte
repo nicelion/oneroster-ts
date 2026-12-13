@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { OrgRow } from '@nicelion/oneroster-ts';
+	import type { OrgRow } from '#lib/roster.js';
 	import {
 		departureFieldPrefixes,
 		type DepartureFields,

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -51,7 +51,7 @@ function createBaseline() {
 	const [{ id }] = listDistrictProfiles();
 	const baseline = generateDistrictBaseline(profile);
 	const student = baseline.users.find(
-		(user) => user.role === 'student' && user.orgSourcedIds[0] === sourceSchoolId
+		(user) => user.sourcedId === 'student-1' && user.primaryOrgSourcedId === sourceSchoolId
 	)!;
 	const [sourceClass, openSection, anotherClass, priorClass] = baseline.classes.filter(
 		({ schoolSourcedId }) => schoolSourcedId === sourceSchoolId
@@ -66,7 +66,7 @@ function createBaseline() {
 	const term = baseline.academicSessions.find(({ sourcedId }) => sourcedId === termId)!;
 	const priorTerm = {
 		...term,
-		sourcedId: `${termId}-prior` as typeof termId,
+		sourcedId: `${termId}-prior`,
 		title: 'Prior term',
 		startDate: '2026-08-01',
 		endDate: '2026-09-30'
@@ -74,15 +74,23 @@ function createBaseline() {
 	baseline.academicSessions.push(priorTerm);
 	priorClass.termSourcedIds = [priorTerm.sourcedId];
 	saveBaseline(id, baseline);
-	return { id, baseline, student, sourceEnrollment, openSection, anotherClass };
+	const saved = getRosterSnapshot(id, 1)!.dataset;
+	return {
+		id,
+		baseline: saved,
+		student,
+		sourceEnrollment: saved.enrollments.find(
+			(row) => row.sourcedId === sourceEnrollment.sourcedId
+		)!,
+		openSection,
+		anotherClass
+	};
 }
 
 function exportRevision(id: string, revision: number) {
 	const exportId = saveBulkExport(id, undefined, revision);
 	const zip = getExportZip(id, exportId)!.zip;
-	const parsed = parseOneRoster12BulkZip(zip);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return parsed;
+	return parseRoster(zip);
 }
 
 test('ends one class enrollment and starts an open section without changing the student or membership', () => {
@@ -124,7 +132,7 @@ test('ends one class enrollment and starts an open section without changing the 
 	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([2, 1]);
 	expect(getRosterSnapshot(id, 1)?.dataset.enrollments).toEqual(baseline.enrollments);
 
-	const { dataset } = exportRevision(id, saved);
+	const dataset = exportRevision(id, saved);
 	expect(dataset.users.find(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual(student);
 	expect(dataset.roles).toEqual(baseline.roles);
 	expect(dataset.enrollments).toEqual(
@@ -174,11 +182,11 @@ test('exports a transfer with one student, the new primary school, and historica
 	});
 
 	const saved = saveRosterScenario(id, preview.token);
-	const { dataset, files } = exportRevision(id, saved);
+	const dataset = exportRevision(id, saved);
 	expect(dataset.users.filter(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual([
 		expect.objectContaining({ username: student.username, enabledUser: student.enabledUser })
 	]);
-	expect(files.find(({ name }) => name === 'users.csv')?.rows).toContainEqual(
+	expect(dataset.users).toContainEqual(
 		expect.objectContaining({
 			sourcedId: student.sourcedId,
 			primaryOrgSourcedId: destinationSchoolId
@@ -191,7 +199,7 @@ test('exports a transfer with one student, the new primary school, and historica
 			orgSourcedId: destinationSchoolId,
 			role: 'student',
 			beginDate: '2026-10-01',
-			endDate: ''
+			endDate: undefined
 		})
 	]);
 	const [firstEnrollment, secondEnrollment, priorEnrollment] = beforeEnrollments;
@@ -217,7 +225,7 @@ test('exports a transfer with one student, the new primary school, and historica
 	expect(getRosterSnapshot(id, 1)?.dataset).toEqual(baseline);
 });
 
-test('uses inclusive term starts and exclusive term ends when a baseline enrollment has blank dates', () => {
+test('requires a nonempty enrollment within the class term when baseline dates are blank', () => {
 	const { id, baseline, student, sourceEnrollment, openSection } = createBaseline();
 	const operations = [
 		{
@@ -234,19 +242,20 @@ test('uses inclusive term starts and exclusive term ends when a baseline enrollm
 	expect(() =>
 		previewRosterScenario(id, { effectiveDate: '2026-12-21', operations }, modifiedAt)
 	).toThrow('Choose an active Class enrollment');
+	expect(() =>
+		previewRosterScenario(id, { effectiveDate: '2026-08-01', operations }, modifiedAt)
+	).toThrow('Enrollment must end within a class term');
 	const preview = previewRosterScenario(
 		id,
-		{ effectiveDate: '2026-08-01', operations },
+		{ effectiveDate: '2026-08-02', operations },
 		modifiedAt
 	);
 	expect(preview.changes.map(({ after }) => after)).toEqual([
-		{ ...sourceEnrollment, endDate: '2026-08-01' },
-		expect.objectContaining({ beginDate: '2026-08-01', endDate: '2026-12-21' })
+		{ ...sourceEnrollment, endDate: '2026-08-02' },
+		expect.objectContaining({ beginDate: '2026-08-02', endDate: '2026-12-21' })
 	]);
 	const saved = saveRosterScenario(id, preview.token);
-	expect(exportRevision(id, saved).dataset.enrollments).toHaveLength(
-		baseline.enrollments.length + 1
-	);
+	expect(exportRevision(id, saved).enrollments).toHaveLength(baseline.enrollments.length + 1);
 });
 
 test('rejects a class from the wrong school and a destination at its exclusive term end', () => {
@@ -277,4 +286,39 @@ test('rejects a class from the wrong school and a destination at its exclusive t
 		)
 	).toThrow('has no term on the Effective date');
 	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([1]);
+});
+
+test('a student returning to the same school retains dated roles and one primary role there', () => {
+	const { id, student } = createBaseline();
+	const transfer = {
+		kind: 'school-transfer',
+		userId: student.sourcedId,
+		sourceSchoolId,
+		destinationSchoolId,
+		destinationClassIds: []
+	} as const;
+	const first = previewRosterScenario(id, { effectiveDate, operations: [transfer] }, modifiedAt);
+	saveRosterScenario(id, first.token);
+	const back = previewRosterScenario(
+		id,
+		{
+			effectiveDate: '2026-11-01',
+			operations: [
+				{ ...transfer, sourceSchoolId: destinationSchoolId, destinationSchoolId: sourceSchoolId }
+			]
+		},
+		modifiedAt
+	);
+	const saved = exportRevision(id, saveRosterScenario(id, back.token));
+	expect(saved.users.find((row) => row.sourcedId === student.sourcedId)?.primaryOrgSourcedId).toBe(
+		sourceSchoolId
+	);
+	expect(
+		saved.roles.filter(
+			(row) => row.userSourcedId === student.sourcedId && row.orgSourcedId === sourceSchoolId
+		)
+	).toMatchObject([
+		{ roleType: 'secondary', endDate: effectiveDate },
+		{ roleType: 'primary', beginDate: '2026-11-01' }
+	]);
 });

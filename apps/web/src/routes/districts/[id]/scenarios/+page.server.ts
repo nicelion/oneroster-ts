@@ -70,7 +70,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 			grades: [
 				...new Set([
 					...(snapshot?.dataset.users.flatMap(({ grades }) => grades) ?? []),
-					...(snapshot?.dataset.courses.flatMap(({ grades }) => grades) ?? [])
+					...(snapshot?.dataset.courses.flatMap(({ grades }) => grades ?? []) ?? [])
 				])
 			].sort()
 		},

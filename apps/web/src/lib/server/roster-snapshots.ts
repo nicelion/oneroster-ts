@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import type { FileCounts } from '#lib/export-selection.js';
 import type { RosterScenario } from '#lib/roster-scenario.js';
 import { withDatabase } from './district-profiles';
@@ -71,7 +71,7 @@ export function readRosterSnapshot(db: DatabaseSync, districtId: string, revisio
 	if (!row) return;
 	return {
 		...revisionInfo(row),
-		dataset: JSON.parse(row.dataset) as OneRosterDataset,
+		dataset: JSON.parse(row.dataset) as Roster,
 		counts: JSON.parse(row.counts) as FileCounts
 	};
 }

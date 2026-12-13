@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { createOneRoster } from '@nicelion/oneroster-ts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -53,7 +53,7 @@ test('reopens independent delivery and receiver observations and records a repla
 	const districtId = saveDistrict('Two-school district');
 	const exportId = saveBulkExport(districtId, ['enrollments']);
 	const initialZip = getExportZip(districtId, exportId)!;
-	expect(parseOneRoster12BulkZip(Buffer.from(initialZip.zip)).valid).toBe(true);
+	expect(createOneRoster({ version: '1.2' }).parse(Buffer.from(initialZip.zip)).valid).toBe(true);
 	expect(readReceiverResults(districtId, exportId)).toMatchObject({
 		archive: { filename: initialZip.filename, revision: 1 },
 		observations: []
@@ -77,6 +77,9 @@ test('reopens independent delivery and receiver observations and records a repla
 	expect(readReceiverResults(reopenedDistrict.id, exportId)?.observations).toMatchObject([initial]);
 	expect(getExportZip(reopenedDistrict.id, exportId)).toEqual(initialZip);
 
+	const failed = { ...initial, attempt: 'replay', deliveryStatus: 'failed' } as const;
+	saveReceiverObservation(reopenedDistrict.id, exportId, failed);
+	expect(getExportZip(reopenedDistrict.id, exportId)?.zip).toEqual(initialZip.zip);
 	const replay = {
 		...initial,
 		attempt: 'replay',
@@ -87,7 +90,11 @@ test('reopens independent delivery and receiver observations and records a repla
 	} as const;
 	saveReceiverObservation(reopenedDistrict.id, exportId, replay);
 
-	expect(readReceiverResults(districtId, exportId)?.observations).toMatchObject([initial, replay]);
+	expect(readReceiverResults(districtId, exportId)?.observations).toMatchObject([
+		initial,
+		failed,
+		replay
+	]);
 	expect(getExportZip(districtId, exportId)).toEqual(initialZip);
 });
 

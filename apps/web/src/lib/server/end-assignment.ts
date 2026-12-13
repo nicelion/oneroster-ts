@@ -1,7 +1,7 @@
 import { RosterInputError } from './district-roster';
 
 export function endAssignmentOn(
-	assignment: { sourcedId: string; beginDate: string; endDate: string },
+	assignment: { sourcedId: string; beginDate?: string; endDate?: string },
 	date: string
 ) {
 	if (assignment.beginDate === date) {

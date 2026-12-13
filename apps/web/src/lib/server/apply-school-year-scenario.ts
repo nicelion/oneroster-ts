@@ -1,9 +1,4 @@
-import {
-	sourcedIdSchema,
-	type AcademicSessionRow,
-	type OneRosterDataset,
-	type SourcedId
-} from '@nicelion/oneroster-ts';
+import type { AcademicSessionRow, Roster } from '#lib/roster.js';
 import { isCalendarDate } from '#lib/calendar-date.js';
 import type {
 	CopyClassSchedule,
@@ -16,7 +11,7 @@ function allocateId(used: Set<string>, base: string) {
 	let id = base;
 	for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
 	used.add(id);
-	return sourcedIdSchema.parse(id);
+	return id;
 }
 
 function validateSession({ title, startDate, endDate }: SessionDates, label: string) {
@@ -26,7 +21,7 @@ function validateSession({ title, startDate, endDate }: SessionDates, label: str
 	}
 }
 
-export function createSchoolYear(dataset: OneRosterDataset, operation: CreateSchoolYear) {
+export function createSchoolYear(dataset: Roster, operation: CreateSchoolYear) {
 	validateSession(operation, 'the school year');
 	if (operation.terms.length === 0) {
 		throw new RosterInputError('Enter at least one term for the school year.');
@@ -40,10 +35,7 @@ export function createSchoolYear(dataset: OneRosterDataset, operation: CreateSch
 		startDate: operation.startDate,
 		endDate: operation.endDate,
 		type: 'schoolYear',
-		parentSourcedId: '',
-		schoolYear,
-		status: '',
-		dateLastModified: ''
+		schoolYear
 	};
 	const terms = operation.terms.map<AcademicSessionRow>((term, index) => {
 		validateSession(term, `term ${index + 1}`);
@@ -56,16 +48,14 @@ export function createSchoolYear(dataset: OneRosterDataset, operation: CreateSch
 			sourcedId: allocateId(used, `${year.sourcedId}-term-${index + 1}`),
 			type: 'term',
 			parentSourcedId: year.sourcedId,
-			schoolYear,
-			status: '',
-			dateLastModified: ''
+			schoolYear
 		};
 	});
 	dataset.academicSessions.push(year, ...terms);
 	return { year, terms };
 }
 
-function savedCalendar(dataset: OneRosterDataset, yearId: string, label: string) {
+function savedCalendar(dataset: Roster, yearId: string, label: string) {
 	const year = dataset.academicSessions.find(
 		(row) => row.type === 'schoolYear' && row.sourcedId === yearId
 	);
@@ -77,7 +67,7 @@ function savedCalendar(dataset: OneRosterDataset, yearId: string, label: string)
 }
 
 export function copyClassSchedule(
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	operation: CopyClassSchedule,
 	createdCalendar?: ReturnType<typeof createSchoolYear>
 ) {
@@ -99,12 +89,12 @@ export function copyClassSchedule(
 		throw new RosterInputError('Choose a destination school year different from the source.');
 	}
 
-	const targetTermsBySource = new Map<string, Set<SourcedId>>();
+	const targetTermsBySource = new Map<string, Set<string>>();
 	for (const mapping of termMappings) {
 		if (!origin.terms.some((term) => term.sourcedId === mapping.sourceTermId)) {
 			throw new RosterInputError('Choose a source term from the source school year.');
 		}
-		const terms = targetTermsBySource.get(mapping.sourceTermId) ?? new Set<SourcedId>();
+		const terms = targetTermsBySource.get(mapping.sourceTermId) ?? new Set<string>();
 		for (const destinationId of mapping.destinationTerms) {
 			const term = target.terms.find((row) => row.sourcedId === destinationId);
 			if (!term)
@@ -129,7 +119,7 @@ export function copyClassSchedule(
 	const coursesToCopy = new Set(sections.map(({ row }) => row.courseSourcedId));
 	const usedCourseIds = new Set<string>(dataset.courses.map((row) => row.sourcedId));
 	const usedClassIds = new Set<string>(dataset.classes.map((row) => row.sourcedId));
-	const newCourseIds = new Map<SourcedId, SourcedId>();
+	const newCourseIds = new Map<string, string>();
 	for (const course of sourceCourses) {
 		if (!coursesToCopy.has(course.sourcedId)) continue;
 		const sourcedId = allocateId(

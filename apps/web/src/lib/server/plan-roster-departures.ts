@@ -1,11 +1,11 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import type { RosterScenarioInput } from '#lib/roster-scenario.js';
 import { selectDistrictDepartures } from './apply-district-departure';
 import { selectGraduates } from './apply-grade-progression';
 import { RosterInputError } from './district-roster';
 
 export function planRosterDepartures(
-	source: OneRosterDataset,
+	source: Roster,
 	{ effectiveDate, operations: requested }: RosterScenarioInput
 ) {
 	const departing = new Map<string, string>();

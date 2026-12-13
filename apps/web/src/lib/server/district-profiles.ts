@@ -13,10 +13,17 @@ type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
 };
 
 export function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
-	const filename = resolve(process.env.ONEROSTER_WEB_DB || '.data/districts.sqlite');
+	const filename = resolve(process.env.ONEROSTER_WEB_DB || '.data/districts-v2.sqlite');
 	mkdirSync(dirname(filename), { recursive: true });
 	const database = new DatabaseSync(filename);
 	try {
+		const version = database.prepare('PRAGMA user_version').get()?.user_version;
+		if (version !== 2) {
+			if (version !== 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+				throw new Error('Incompatible district database. Set ONEROSTER_WEB_DB to a fresh path.');
+			}
+			database.exec('PRAGMA user_version = 2');
+		}
 		database.exec(`
 			PRAGMA busy_timeout = 5000;
 			CREATE TABLE IF NOT EXISTS district_profiles (

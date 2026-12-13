@@ -1,7 +1,7 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { RosterInputError } from './district-roster';
 
-type User = OneRosterDataset['users'][number];
+type User = Roster['users'][number];
 
 export function omissionUser({ sourcedId, givenName, familyName }: User) {
 	return { sourcedId: String(sourcedId), name: `${givenName} ${familyName}` };
@@ -13,7 +13,7 @@ export type BulkOmission = {
 	agentReferences: { sourcedId: string; before: string[]; after: string[] }[];
 };
 
-export function omitUser(source: OneRosterDataset, userId: string) {
+export function omitUser(source: Roster, userId: string) {
 	const user = source.users.find(({ sourcedId }) => sourcedId === userId);
 	if (!user) throw new RosterInputError('The user is absent from this Roster snapshot.');
 	const details: BulkOmission = {

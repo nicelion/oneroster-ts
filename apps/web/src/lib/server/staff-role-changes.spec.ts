@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import type { StaffRoleChange } from '#lib/staff-role-change.js';
@@ -54,7 +54,7 @@ function createBaseline() {
 	const [ending, continuing, historical] = baseline.enrollments.filter(
 		({ userSourcedId, role }) => userSourcedId === user.sourcedId && role === 'teacher'
 	);
-	user.enabledUser = 'false';
+	user.enabledUser = false;
 	sourceRole.endDate = '2027-06-01';
 	historical.endDate = '2026-09-30';
 	saveBaseline(id, baseline);
@@ -89,7 +89,7 @@ test('previews and exports a teacher becoming a site administrator with selected
 		file: 'roles',
 		sourcedId: sourceRole.sourcedId,
 		before: sourceRole,
-		after: { ...sourceRole, endDate: '2026-10-15' }
+		after: { ...sourceRole, roleType: 'secondary', endDate: '2026-10-15' }
 	});
 	expect(preview.changes.filter(({ file }) => file === 'enrollments')).toEqual([
 		{
@@ -111,17 +111,14 @@ test('previews and exports a teacher becoming a site administrator with selected
 	});
 	expect(getRosterSnapshot(id, 1)?.dataset).toEqual(baseline);
 	const exportId = saveBulkExport(id, undefined, revision);
-	const parsed = parseOneRoster12BulkZip(getExportZip(id, exportId)!.zip);
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	expect(parsed.dataset.users.filter(({ sourcedId }) => sourcedId === user.sourcedId)).toEqual([
-		user
+	const parsed = parseRoster(getExportZip(id, exportId)!.zip);
+	expect(parsed.users.filter(({ sourcedId }) => sourcedId === user.sourcedId)).toEqual([user]);
+	expect(parsed.roles.filter(({ userSourcedId }) => userSourcedId === user.sourcedId)).toEqual([
+		{ ...sourceRole, roleType: 'secondary', endDate: '2026-10-15' },
+		newRole
 	]);
 	expect(
-		parsed.dataset.roles.filter(({ userSourcedId }) => userSourcedId === user.sourcedId)
-	).toEqual([{ ...sourceRole, endDate: '2026-10-15' }, newRole]);
-	expect(
-		parsed.dataset.enrollments.filter(({ userSourcedId }) => userSourcedId === user.sourcedId)
+		parsed.enrollments.filter(({ userSourcedId }) => userSourcedId === user.sourcedId)
 	).toEqual([{ ...ending, endDate: '2026-10-15' }, continuing, historical]);
 });
 

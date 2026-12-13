@@ -1,4 +1,4 @@
-import { validateOneRosterDataset, type OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { exportFiles, type ExportFile } from '#lib/export-selection.js';
 import type {
 	AccessChange,
@@ -11,12 +11,12 @@ import { advanceGrades } from './apply-grade-progression';
 import { applyRosterArrival } from './apply-roster-arrival';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { applyStaffRoleChange } from './apply-staff-role-change';
-import { RosterInputError, validationMessage } from './district-roster';
+import { RosterInputError, validateRoster } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
 import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
 
-export function applyRosterScenario(source: OneRosterDataset, input: RosterScenarioInput) {
+export function applyRosterScenario(source: Roster, input: RosterScenarioInput) {
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
 	const { operations, departingUserIds } = planRosterDepartures(source, input);
@@ -63,29 +63,26 @@ export function applyRosterScenario(source: OneRosterDataset, input: RosterScena
 	if (departingUserIds.length)
 		applyDistrictDeparture(dataset, departingUserIds, input.effectiveDate);
 
-	const result = validateOneRosterDataset(dataset, {
-		mode: 'bulk',
-		allowExternalReferences: false
-	});
-	if (!result.valid) throw new RosterInputError(validationMessage(result.errors));
+	validateRoster(dataset);
 	return { dataset, operations };
 }
 
-function applyAccessChange(dataset: OneRosterDataset, operation: AccessChange) {
+function applyAccessChange(dataset: Roster, operation: AccessChange) {
 	const user = dataset.users.find(({ sourcedId }) => sourcedId === operation.userId);
 	if (!user) throw new RosterInputError('Choose a user from this roster.');
-	if (user.enabledUser === operation.enabledUser) {
-		const access = operation.enabledUser === 'true' ? 'enabled' : 'disabled';
+	const enabled = operation.enabledUser === 'true';
+	if (user.enabledUser === enabled) {
+		const access = enabled ? 'enabled' : 'disabled';
 		throw new RosterInputError(
 			`${user.givenName} ${user.familyName} already has access ${access}.`
 		);
 	}
-	user.enabledUser = operation.enabledUser;
+	user.enabledUser = enabled;
 }
 
-type RosterRow = OneRosterDataset[ExportFile][number];
+type RosterRow = Roster[ExportFile][number];
 
-export function rosterRecordChanges(source: OneRosterDataset, next: OneRosterDataset) {
+export function rosterRecordChanges(source: Roster, next: Roster) {
 	return exportFiles.flatMap((file) => {
 		const afterById = new Map<string, RosterRow>(next[file].map((row) => [row.sourcedId, row]));
 		const changes: RosterRecordChange[] = [];

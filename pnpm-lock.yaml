@@ -164,9 +164,6 @@ importers:
       '@faker-js/faker':
         specifier: ^9.6.0
         version: 9.9.0
-      adm-zip:
-        specifier: ^0.5.16
-        version: 0.5.17
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -174,9 +171,6 @@ importers:
         specifier: ^4.0.0
         version: 4.4.3
     devDependencies:
-      '@types/adm-zip':
-        specifier: ^0.5.7
-        version: 0.5.8
       '@types/node':
         specifier: ^22.10.0
         version: 22.19.19

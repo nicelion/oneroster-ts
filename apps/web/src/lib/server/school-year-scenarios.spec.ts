@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ClassPlacement } from '#lib/class-placement.js';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
@@ -65,9 +65,7 @@ function createBaseline() {
 function exportRoster(id: string, revision: number) {
 	const exportId = saveBulkExport(id, undefined, revision);
 	const { zip } = getExportZip(id, exportId)!;
-	const parsed = parseOneRoster12BulkZip(zip);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return parsed.dataset;
+	return parseRoster(zip);
 }
 
 test('adds a school year and its terms without touching users, grades, or class assignments', () => {
@@ -77,13 +75,13 @@ test('adds a school year and its terms without touching users, grades, or class 
 	const year = preview.changes.find(
 		(change) => change.file === 'academicSessions' && change.after?.type === 'schoolYear'
 	);
+	expect(year?.after).not.toHaveProperty('parentSourcedId');
 	expect(year).toMatchObject({
 		after: {
 			title: '2027–2028',
 			startDate: '2027-08-01',
 			endDate: '2028-07-01',
-			schoolYear: '2028',
-			parentSourcedId: ''
+			schoolYear: '2028'
 		}
 	});
 	expect(preview.changes).toHaveLength(3);
@@ -254,7 +252,7 @@ test('places returning students and teachers in a copied class without replacing
 			schoolSourcedId: 'cedar-north',
 			beginDate: '2027-08-01',
 			endDate: '2027-12-20',
-			primary: ''
+			primary: undefined
 		},
 		{
 			userSourcedId: 'teacher-1',
@@ -263,7 +261,7 @@ test('places returning students and teachers in a copied class without replacing
 			schoolSourcedId: 'cedar-north',
 			beginDate: '2027-08-01',
 			endDate: '2027-12-20',
-			primary: 'false'
+			primary: false
 		}
 	];
 	expect(preview.changes).toMatchObject(

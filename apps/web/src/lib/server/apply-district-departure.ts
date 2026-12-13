@@ -1,11 +1,11 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { type DistrictDeparture } from '#lib/district-departure.js';
 import { isStaffRole } from '#lib/staff-role.js';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
 import { RosterInputError } from './district-roster';
 
 export function selectDistrictDepartures(
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	operation: DistrictDeparture,
 	effectiveDate: string
 ) {
@@ -50,14 +50,14 @@ export function selectDistrictDepartures(
 }
 
 export function applyDistrictDeparture(
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	userIds: readonly string[],
 	effectiveDate: string
 ) {
 	const departing = new Set(userIds);
 	const terms = classTermDates(dataset);
 	for (const user of dataset.users) {
-		if (departing.has(user.sourcedId)) user.enabledUser = 'false';
+		if (departing.has(user.sourcedId)) user.enabledUser = false;
 	}
 	for (const role of dataset.roles) {
 		if (departing.has(role.userSourcedId) && isActiveOn(role, effectiveDate)) {

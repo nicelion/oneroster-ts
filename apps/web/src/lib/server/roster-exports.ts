@@ -1,9 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-	createOneRoster12BulkZip,
-	parseOneRoster12BulkZip,
-	type OneRosterDataset
-} from '@nicelion/oneroster-ts';
+import { bulkFiles, type Roster } from '#lib/roster.js';
 import {
 	exportFiles,
 	resolveExportFiles,
@@ -12,10 +8,10 @@ import {
 } from '#lib/export-selection.js';
 import { omissionUser, omitUser, type BulkOmission } from './bulk-omission';
 import { withDatabase } from './district-profiles';
-import { RosterInputError, validationMessage } from './district-roster';
+import { binding, RosterInputError, validationMessage } from './district-roster';
 import { getRosterSnapshot } from './roster-snapshots';
 
-export function saveBaseline(districtId: string, dataset: OneRosterDataset) {
+export function saveBaseline(districtId: string, dataset: Roster) {
 	const counts = Object.fromEntries(exportFiles.map((file) => [file, dataset[file].length]));
 	withDatabase((db) => {
 		db.prepare(
@@ -130,7 +126,7 @@ export function saveBulkOmission(districtId: string, revision: number, userId: s
 function saveExportArchive(
 	districtId: string,
 	revision: number,
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	test?: { omission: BulkOmission } | { customFiles: true }
 ) {
 	const district = dataset.orgs.find((org) => org.type === 'district');
@@ -140,12 +136,17 @@ function saveExportArchive(
 			.replace(/[^a-z0-9]+/g, '-')
 			.replace(/^-|-$/g, '')
 			.slice(0, 80) || 'district';
-	const zip = createOneRoster12BulkZip(dataset, {
-		systemName: district?.name,
-		systemCode: district?.sourcedId
-	}).toBuffer();
-	const parsed = parseOneRoster12BulkZip(zip);
-	if (!parsed.valid) throw new RosterInputError(validationMessage(parsed.errors));
+	const written = binding.write(
+		{
+			...bulkFiles(dataset),
+			manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
+		},
+		'zip'
+	);
+	if (!written.valid) throw new RosterInputError(validationMessage(written.diagnostics));
+	const zip = written.data;
+	const parsed = binding.parse(zip, { includeCsv: true });
+	if (!parsed.valid) throw new RosterInputError(validationMessage(parsed.diagnostics));
 
 	const id = randomUUID();
 	const createdAt = new Date().toISOString();
@@ -171,16 +172,11 @@ function saveExportArchive(
 			const insertRow = db.prepare(
 				`INSERT INTO export_rows (export_id, file, row_number, cells) VALUES (?, ?, ?, ?)`
 			);
-			for (const [position, file] of parsed.files.entries()) {
-				insertFile.run(id, position, file.name, JSON.stringify(file.headers), file.rows.length);
-				for (const [index, row] of file.rows.entries()) {
-					insertRow.run(
-						id,
-						file.name,
-						index,
-						JSON.stringify(file.headers.map((header) => row[header]))
-					);
-				}
+			// The preview preserves the exact CSV cells, including blank and list fields.
+			for (const [position, { name, headers, rows }] of parsed.data.csv!.entries()) {
+				insertFile.run(id, position, name, JSON.stringify(headers), rows.length);
+				for (const [index, row] of rows.entries())
+					insertRow.run(id, name, index, JSON.stringify(row));
 			}
 			db.exec('COMMIT');
 		} catch (error) {

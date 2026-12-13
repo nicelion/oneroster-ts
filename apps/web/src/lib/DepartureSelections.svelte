@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { UserRow } from '@nicelion/oneroster-ts';
+	import type { UserRow } from '#lib/roster.js';
 	import type { RosterScenario } from '#lib/roster-scenario.js';
 
 	let {
@@ -18,7 +18,7 @@
 	);
 </script>
 
-{#each selections as operation}
+{#each selections as operation (operation)}
 	<div class="mt-4">
 		<h3 class="text-sm font-semibold">
 			{operation.group === 'student' ? 'Departing students' : 'Departing staff'}
