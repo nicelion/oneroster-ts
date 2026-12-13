@@ -51,6 +51,6 @@ export const academic = {
 };
 
 export function requiredTargetType(file: string, field: string) {
-  if (file === "classes.csv" && field === "schoolSourcedId") return "school";
+  if ((file === "classes.csv" || file === "lineItems.csv") && field === "schoolSourcedId") return "school";
   if (file === "courses.csv" && field === "schoolYearSourcedId") return "schoolYear";
 }
