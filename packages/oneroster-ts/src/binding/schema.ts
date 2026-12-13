@@ -1,10 +1,12 @@
 import { academic } from "./academic.js";
+import { identitySchemas } from "./identity.js";
 import { z } from "zod";
 import { standardFields, id, type DataFilename, type CsvManifest, type Mode } from "./common.js";
 export * from "./common.js";
 
 export const schemas = {
   ...academic,
+  ...identitySchemas,
   "orgs.csv": z.object({
     ...standardFields("orgs"),
     name: z.string().min(1),
@@ -40,6 +42,14 @@ export const references: Record<SupportedFile, Record<string, DataFilename>> = {
     schoolSourcedId: "orgs.csv",
     termSourcedIds: "academicSessions.csv"
   },
+  "users.csv": { agentSourcedIds: "users.csv", primaryOrgSourcedId: "orgs.csv" },
+  "roles.csv": {
+    userSourcedId: "users.csv",
+    orgSourcedId: "orgs.csv",
+    userProfileSourcedId: "userProfiles.csv"
+  },
+  "userProfiles.csv": { userSourcedId: "users.csv" },
+  "demographics.csv": { sourcedId: "users.csv" },
   "orgs.csv": { parentSourcedId: "orgs.csv" }
 };
 

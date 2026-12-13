@@ -1,3 +1,4 @@
+import { identityCodecs } from "./identity.js";
 import type { SupportedFile } from "./schema.js";
 
 export interface CellCodec {
@@ -25,6 +26,7 @@ const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
     subjectCodes: list,
     periods: list
   },
+  ...identityCodecs,
   "orgs.csv": {}
 };
 
