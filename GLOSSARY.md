@@ -4,6 +4,26 @@ This project works with OneRoster data and uses synthetic districts to test inge
 
 ## Language
 
+**OneRoster CSV file set**
+
+A **Manifest** and the OneRoster data files supplied with it. The file set can contain only the **Manifest** when there are no updates.
+
+**Manifest**
+
+The `manifest.csv` control file. It declares the OneRoster version and whether each standard data file is absent or supplied in bulk or delta mode.
+
+**Bulk file**
+
+A OneRoster data file representing the authoritative set of records for that file. Its rows leave `status` and `dateLastModified` blank. References to OneRoster records resolve within the **OneRoster CSV file set**.
+
+**Delta file**
+
+A OneRoster data file carrying timestamped record changes. Its rows use `active` or `tobedeleted` and can reference records already held by the receiver.
+
+**Receiver snapshot**
+
+The OneRoster records held by a receiving application at a given point in time. A **Delta file** can refer to records in this snapshot.
+
 **District profile**
 
 The saved setup for a simulated district, including its schools and the settings used to create its **Baseline roster**.

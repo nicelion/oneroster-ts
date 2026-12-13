@@ -8,7 +8,7 @@ const config: Config = {
   baseUrl: "/",
   onBrokenLinks: "throw",
   markdown: {
-    hooks: { onBrokenMarkdownLinks: "throw" }
+    hooks: { onBrokenMarkdownLinks: "throw" },
   },
   presets: [
     [
@@ -16,14 +16,17 @@ const config: Config = {
       {
         docs: {
           path: "../..",
-          include: ["apps/*/docs/**/*.{md,mdx}", "packages/*/docs/**/*.{md,mdx}"],
+          include: [
+            "apps/*/docs/**/*.{md,mdx}",
+            "packages/*/docs/**/*.{md,mdx}",
+          ],
           routeBasePath: "/",
-          sidebarPath: "./sidebars.ts"
+          sidebarPath: "./sidebars.ts",
         },
         blog: false,
-        pages: false
-      } satisfies Options
-    ]
+        pages: false,
+      } satisfies Options,
+    ],
   ],
   themeConfig: {
     navbar: {
@@ -32,11 +35,11 @@ const config: Config = {
         {
           href: "https://github.com/nicelion/oneroster-ts",
           label: "GitHub",
-          position: "right"
-        }
-      ]
-    }
-  } satisfies ThemeConfig
+          position: "right",
+        },
+      ],
+    },
+  } satisfies ThemeConfig,
 };
 
 export default config;
