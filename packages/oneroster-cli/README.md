@@ -12,7 +12,7 @@ In a repository checkout, run `pnpm build` at the root and use `node packages/on
 
 ## Generate A OneRoster ZIP
 
-Generate a deterministic bulk ZIP with the default generator settings.
+Generate a bulk ZIP of reproducible synthetic Rostering records with the default generator settings.
 
 ```bash
 pnpm exec oneroster generate --out ./oneroster.zip
@@ -67,7 +67,7 @@ Available flags:
 | `--courses-per-school` | `6` | Number of courses in each school. |
 | `--classes-per-school` | `12` | Number of classes in each school. |
 
-CLI count flags override values from the config file.
+Flags override the corresponding global config values. The CLI creates missing output directories when writing a valid ZIP.
 
 ## Generator Config File
 
@@ -219,7 +219,7 @@ The same option can be set in config:
 }
 ```
 
-Accepted file names are either dataset keys or CSV file names:
+Each selector accepts the filename with or without the `.csv` extension.
 
 - `academicSessions` or `academicSessions.csv`
 - `orgs` or `orgs.csv`
@@ -229,7 +229,7 @@ Accepted file names are either dataset keys or CSV file names:
 - `roles` or `roles.csv`
 - `enrollments` or `enrollments.csv`
 
-When a selected-file export omits referenced target files, validation allows those references to point to records that already exist in the receiving system. Full bulk snapshots still validate cross-file references strictly.
+The CLI validates a standalone file set without a Receiver snapshot. Delta rows can reference records held by the receiver. The CLI warns about unresolved references because it cannot verify those records. Bulk references must resolve within the supplied file set, even with `--files`.
 
 ## Validate A ZIP Or Directory
 
@@ -245,7 +245,15 @@ Validate an extracted directory of CSV files:
 pnpm exec oneroster validate ./oneroster-csv-directory
 ```
 
-Validation checks:
+Both commands use the same OneRoster 1.2 CSV contract as `createOneRoster({ version: "1.2" })`. Diagnostics go to standard error with the severity, code, filename, and available record and field details. For example, a partial Delta export can produce this warning.
+
+```text
+warning [unresolved_reference] users.csv:record 2:primaryOrgSourcedId: External reference to orgs.csv.
+```
+
+Warnings allow the command to succeed with exit code `0`. Errors return `1`. Generation validates the file set before writing the ZIP.
+
+Validation checks include
 
 - CSV headers and required fields
 - OneRoster enum values

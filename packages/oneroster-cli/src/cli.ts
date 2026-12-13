@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  generateOneRosterDataset,
-  parseOneRosterDirectory,
-  parseOneRosterZip,
-  validateOneRosterDataset,
-  writeOneRosterZip,
+  createOneRoster,
+  generateOneRosterFileSet,
+  type Diagnostic,
+  type Mode,
   type GeneratedDataFile,
-  type OneRosterGeneratorConfig,
-  type OneRosterMode
+  type OneRosterGeneratorConfig
 } from "@nicelion/oneroster-ts";
+
+const oneRoster = createOneRoster({ version: "1.2" });
 
 interface ParsedArgs {
   command?: string;
@@ -58,19 +59,12 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
 
   // CLI flags intentionally override config-file values.
   const mergedConfig = mergeConfigWithFlags(config, parsed.flags);
-  const dataset = generateOneRosterDataset(mergedConfig);
-  const validation = validateOneRosterDataset(dataset, { mode: mergedConfig.mode });
-  if (!validation.valid) {
-    for (const error of validation.errors) {
-      console.error(formatValidationError(error));
-    }
-    return 1;
-  }
+  const result = oneRoster.write(generateOneRosterFileSet(mergedConfig), "zip");
+  printDiagnostics(result.diagnostics);
+  if (!result.valid) return 1;
 
-  await writeOneRosterZip(dataset, out, {
-    systemName: mergedConfig.systemName,
-    systemCode: mergedConfig.systemCode
-  });
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, result.data);
   console.log(`Wrote ${out}`);
   return 0;
 }
@@ -81,20 +75,12 @@ async function runValidate(parsed: ParsedArgs): Promise<number> {
     throw new Error("Missing ZIP or directory path");
   }
 
-  const targetStat = await stat(target);
-  const result = targetStat.isDirectory()
-    ? await parseOneRosterDirectory(target)
-    : await parseOneRosterZip(target);
+  const result = oneRoster.validate(target);
+  printDiagnostics(result.diagnostics);
+  if (!result.valid) return 1;
 
-  if (result.valid) {
-    console.log("OneRoster dataset is valid");
-    return 0;
-  }
-
-  for (const error of result.errors) {
-    console.error(formatValidationError(error));
-  }
-  return 1;
+  console.log("OneRoster dataset is valid");
+  return 0;
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
@@ -137,7 +123,7 @@ function mergeConfigWithFlags(
 ): OneRosterGeneratorConfig {
   return {
     ...config,
-    mode: (stringFlag({ flags }, "mode") as OneRosterMode | undefined) ?? config.mode,
+    mode: (stringFlag({ flags }, "mode") as Mode | undefined) ?? config.mode,
     seed: numberFlag(flags, "seed") ?? config.seed,
     files: listFlag(flags, "files") ?? config.files,
     counts: mergeCountsWithFlags(config.counts, flags)
@@ -202,11 +188,11 @@ function numberFlag(flags: Record<string, string | boolean>, name: string): numb
   return parsed;
 }
 
-function formatValidationError(error: { file: string; row?: number; field?: string; message: string }) {
-  const location = [error.file, error.row ? `row ${error.row}` : undefined, error.field]
-    .filter(Boolean)
-    .join(":");
-  return `${location}: ${error.message}`;
+function printDiagnostics(diagnostics: Diagnostic[]) {
+  for (const { severity, code, file, record, field, message } of diagnostics) {
+    const location = [file, record === undefined ? undefined : `record ${record}`, field].filter(Boolean).join(":");
+    console.error(`${severity} [${code}] ${location}: ${message}`);
+  }
 }
 
 function printUsage() {

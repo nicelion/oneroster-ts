@@ -1,3 +1,4 @@
+import { scales } from "./scales.js";
 import { resources } from "./resources.js";
 import { gradebook } from "./gradebook.js";
 import { enrollment } from "./enrollments.js";
@@ -11,6 +12,7 @@ export const schemas = {
   ...resources,
   ...academic,
   ...gradebook,
+  ...scales,
   "enrollments.csv": enrollment,
   ...identitySchemas,
   "orgs.csv": z.object({
@@ -62,6 +64,15 @@ export const references: Record<SupportedFile, Record<string, DataFilename>> = {
     schoolSourcedId: "orgs.csv",
     termSourcedIds: "academicSessions.csv"
   },
+  "scoreScales.csv": {
+    orgSourcedId: "orgs.csv",
+    courseSourcedId: "courses.csv",
+    classSourcedId: "classes.csv"
+  },
+  "lineItemScoreScales.csv": { lineItemSourcedId: "lineItems.csv", scoreScaleSourcedId: "scoreScales.csv" },
+  "resultScoreScales.csv": { resultSourcedId: "results.csv", scoreScaleSourcedId: "scoreScales.csv" },
+  "lineItemLearningObjectiveIds.csv": { lineItemSourcedId: "lineItems.csv" },
+  "resultLearningObjectiveIds.csv": { resultSourcedId: "results.csv" },
   "categories.csv": {},
   "lineItems.csv": {
     classSourcedId: "classes.csv",
