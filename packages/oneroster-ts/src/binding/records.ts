@@ -2,6 +2,19 @@ import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
 import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
 
+/** Known receiver records by filename. Parsed and authored file sets can be passed directly. */
+export interface ReceiverSnapshot {
+  files: Partial<Record<DataFilename, { rows: readonly { sourcedId: string }[] }>>;
+}
+
+export function indexSnapshot(snapshot: ReceiverSnapshot) {
+  const ids = new Map<string, Set<string>>();
+  for (const [name, file] of Object.entries(snapshot.files)) {
+    if (file) ids.set(name, new Set(file.rows.map((row) => row.sourcedId)));
+  }
+  return ids;
+}
+
 interface Reference {
   id: string;
   target: DataFilename;
@@ -95,7 +108,7 @@ export class Records {
     return { rows, mode: mode ?? "bulk" };
   }
 
-  resolve() {
+  resolve(receiver?: ReturnType<typeof indexSnapshot>) {
     for (const { profile, user, record } of this.roleProfiles) {
       const owner = this.profileUsers.get(profile);
       if (owner && owner !== user)
@@ -117,7 +130,8 @@ export class Records {
     }
     for (const { id, target, mode, record, field, issue } of this.references) {
       if (this.ids.get(target)?.has(id)) continue;
-      if (mode === "bulk") {
+      if (mode === "delta" && receiver?.get(target)?.has(id)) continue;
+      if (mode === "bulk" || receiver) {
         issue("missing_reference", `Missing target in ${target}.`, record, field);
       } else {
         issue("unresolved_reference", `External reference to ${target}.`, record, field, "warning");

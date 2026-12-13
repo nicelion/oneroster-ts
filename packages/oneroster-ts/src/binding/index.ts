@@ -1,6 +1,6 @@
 import { decodeRow, encodeRow } from "./codec.js";
 import { stringifyCsv } from "../csv.js";
-import { Records } from "./records.js";
+import { Records, indexSnapshot, type ReceiverSnapshot } from "./records.js";
 import { readCsv, metadataKey } from "./csv.js";
 import {
   schemas,
@@ -10,7 +10,7 @@ import {
   type SupportedFile,
   type Kind
 } from "./schema.js";
-import { Report, type CsvResult, type Diagnostic } from "./diagnostics.js";
+import { Report, type CsvResult, type CsvValidation } from "./diagnostics.js";
 import { checkInventory, filenames, readManifest, makeManifest } from "./manifest.js";
 
 export type {
@@ -22,7 +22,9 @@ export type {
   Mode,
   Kind
 } from "./schema.js";
-export type { Diagnostic, CsvResult } from "./diagnostics.js";
+export type { Diagnostic, CsvValidation, CsvResult } from "./diagnostics.js";
+
+export type { ReceiverSnapshot } from "./records.js";
 
 export interface NamedCsv {
   name: string;
@@ -31,6 +33,8 @@ export interface NamedCsv {
 
 export interface BindingOptions {
   version: "1.2";
+  /** Index known records at configuration time to check external Delta references. */
+  receiverSnapshot?: ReceiverSnapshot;
   requiredFiles?: readonly DataFilename[];
 }
 
@@ -38,7 +42,7 @@ export interface CsvBinding {
   /** Read named UTF-8 CSVs. Returns the typed file set and warnings on success, or diagnostics alone on failure. */
   parse(input: readonly NamedCsv[]): CsvResult<ParsedFileSet>;
   /** Check an upload or authored file set. Returns validity and diagnostics, including any warnings. */
-  validate(input: readonly NamedCsv[] | AuthoredFileSet): { valid: boolean; diagnostics: Diagnostic[] };
+  validate(input: readonly NamedCsv[] | AuthoredFileSet): CsvValidation;
   /** Validate authored or parsed records and emit named CSVs with a derived manifest. Errors prevent all output. */
   write(input: AuthoredFileSet): CsvResult<{ name: string; content: string }[]>;
 }
@@ -50,10 +54,11 @@ function supported(name: string): name is SupportedFile {
 /** Configure OneRoster 1.2 operations and optional required filenames. Unsupported versions throw a RangeError. */
 export function createOneRoster(config: BindingOptions): CsvBinding {
   if (config.version !== "1.2") throw new RangeError("Expected OneRoster version 1.2.");
+  const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
 
   function parse(input: readonly NamedCsv[]): CsvResult<ParsedFileSet> {
-    const report = new Report();
+    const report = new Report(receiver ? "receiver" : "standalone");
     const files: ParsedFileSet["files"] = {};
     const records = new Records(report);
     const names = new Set<string>();
@@ -87,7 +92,7 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
     }
     if (!manifest) report.file("manifest.csv")("missing_file", "The manifest is required.");
     checkInventory(names, manifest, required, report);
-    records.resolve();
+    records.resolve(receiver);
     if (manifest) {
       for (const [name, file] of Object.entries(files)) {
         const hint = manifest[`file.${name.slice(0, -4) as Kind}`];
@@ -111,7 +116,7 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
   }
 
   function author(input: AuthoredFileSet): CsvResult<ParsedFileSet> {
-    const report = new Report();
+    const report = new Report(receiver ? "receiver" : "standalone");
     const files: ParsedFileSet["files"] = {};
     const records = new Records(report);
     for (const [name, file] of Object.entries(input.files)) {
@@ -132,7 +137,7 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
         issue("invalid_mode", "Authored mode must match the records.", 2, "status");
       Object.assign(files, { [name]: parsed });
     }
-    records.resolve();
+    records.resolve(receiver);
     checkInventory(new Set(Object.keys(files)), undefined, required, report);
     const manifest = makeManifest(files, report.file("manifest.csv"), input.manifest);
     return report.result({ manifest, files });
@@ -141,8 +146,8 @@ export function createOneRoster(config: BindingOptions): CsvBinding {
   return {
     parse,
     validate(input) {
-      const { valid, diagnostics } = "files" in input ? author(input) : parse(input);
-      return { valid, diagnostics };
+      const { valid, diagnostics, referenceCheck } = "files" in input ? author(input) : parse(input);
+      return { valid, diagnostics, referenceCheck };
     },
     write(input) {
       const result = author(input);

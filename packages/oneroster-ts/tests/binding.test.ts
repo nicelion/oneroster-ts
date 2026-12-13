@@ -63,7 +63,7 @@ it("reads a typed bulk file and preserves extensions, UTF-8 and identifier text"
 
 it("checks both directions of the manifest inventory and integration requirements", () => {
   const only = [{ name: "manifest.csv", content: manifest.replace("orgs,bulk", "orgs,absent") }];
-  expect(api.validate(only)).toEqual({ valid: true, diagnostics: [] });
+  expect(api.validate(only)).toEqual({ valid: true, diagnostics: [], referenceCheck: "standalone" });
   const required = createOneRoster({ version: "1.2", requiredFiles: ["orgs.csv"] });
   expect(required.validate(only).valid).toBe(false);
   const bad =
@@ -241,4 +241,89 @@ it("keeps authored source metadata and text safe to read as UTF-8 CSV", () => {
       files: { "orgs.csv": { mode: "bulk", rows: [{ sourcedId: "001", name: "\ud800", type: "school" }] } }
     }).valid
   ).toBe(false);
+});
+
+const externalParent = upload(header + "\n" + delta, manifest.replace("orgs,bulk", "orgs,delta"));
+
+it("locates unresolved external references in a standalone Delta file", () => {
+  const verdict = {
+    valid: true,
+    referenceCheck: "standalone",
+    diagnostics: [
+      {
+        file: "orgs.csv",
+        record: 2,
+        field: "parentSourcedId",
+        severity: "warning",
+        code: "unresolved_reference"
+      }
+    ]
+  };
+  expect(api.parse(externalParent)).toMatchObject(verdict);
+  expect(api.validate(externalParent)).toMatchObject(verdict);
+});
+
+it("resolves a Delta parent against a previously parsed Receiver snapshot", () => {
+  const baseline = api.parse(upload(header + "\n001,,,District,district,,"));
+  if (!baseline.valid) throw Error("Expected a valid district");
+  const receiver = createOneRoster({
+    version: "1.2",
+    receiverSnapshot: baseline.data
+  });
+  const parsed = receiver.parse(externalParent);
+  expect(parsed).toMatchObject({
+    valid: true,
+    referenceCheck: "receiver",
+    diagnostics: []
+  });
+  if (!parsed.valid) throw Error("Expected a resolved parent");
+  expect(parsed.data.files["orgs.csv"]?.rows).toHaveLength(1);
+  expect(receiver.write(parsed.data)).toMatchObject({
+    valid: true,
+    referenceCheck: "receiver",
+    diagnostics: []
+  });
+});
+
+it("rejects a Delta target missing from both the exchange and Receiver snapshot", () => {
+  const receiver = createOneRoster({
+    version: "1.2",
+    receiverSnapshot: { files: {} }
+  });
+  const parsed = receiver.parse(externalParent);
+  expect(parsed).not.toHaveProperty("data");
+  expect(receiver.validate(externalParent)).toEqual(parsed);
+  expect(parsed).toMatchObject({
+    valid: false,
+    referenceCheck: "receiver",
+    diagnostics: [
+      {
+        file: "orgs.csv",
+        record: 2,
+        field: "parentSourcedId",
+        severity: "error",
+        code: "missing_reference"
+      }
+    ]
+  });
+  const parent = "001,active,2025-01-20T00:00:00.000Z,District,district,,";
+  const complete = upload([header, delta, parent].join("\n"), manifest.replace("orgs,bulk", "orgs,delta"));
+  expect(receiver.validate(complete)).toMatchObject({
+    valid: true,
+    diagnostics: []
+  });
+});
+
+it("requires Bulk targets in the exchange even if known to the receiver", () => {
+  const receiver = createOneRoster({
+    version: "1.2",
+    receiverSnapshot: {
+      files: { "orgs.csv": { rows: [{ sourcedId: "001" }] } }
+    }
+  });
+  expect(receiver.parse(upload(header + "\n002,,,West,school,,001"))).toMatchObject({
+    valid: false,
+    referenceCheck: "receiver",
+    diagnostics: [{ code: "missing_reference", severity: "error" }]
+  });
 });
