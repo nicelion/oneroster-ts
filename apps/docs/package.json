@@ -3,10 +3,11 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "dev": "docusaurus start --host 127.0.0.1 --no-open",
-    "build": "docusaurus build --out-dir dist",
+    "dev": "pnpm docs:api && docusaurus start --host 127.0.0.1 --no-open",
+    "build": "pnpm docs:api && docusaurus build --out-dir dist",
     "preview": "docusaurus serve --dir dist --host 127.0.0.1 --no-open",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "docs:api": "pnpm --filter @nicelion/oneroster-ts docs:api"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

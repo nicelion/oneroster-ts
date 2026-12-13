@@ -23,7 +23,31 @@ function readPath(path: string): CsvInput {
   return statSync(path).isDirectory() ? readDirectory(path) : readFileSync(path);
 }
 
-/** Configure OneRoster 1.2 operations with optional required filenames and Node path support. Unsupported versions throw a RangeError. */
+/**
+ * Configure OneRoster 1.2 parsing, validation, and writing in Node.js or a browser.
+ *
+ * Both environments accept ZIP bytes, uploads, and named CSV entries. Node.js also
+ * accepts paths to ZIPs and extracted directories. The browser export returns
+ * `CsvBinding<never>` and the Node.js export returns `CsvBinding<string>`.
+ * Use [the input guide](/library/reading) to choose a synchronous or asynchronous call.
+ * Configuration errors throw immediately. File errors appear in the operation's diagnostics.
+ *
+ * @param config - Version, required data files, and optional receiver snapshot.
+ * @returns Reusable operations that apply the same rules to every exchange.
+ * @throws RangeError if the requested version is unsupported.
+ * @example
+ * ```ts
+ * import { createOneRoster } from "@nicelion/oneroster-ts";
+ *
+ * const api = createOneRoster({ version: "1.2", requiredFiles: ["users.csv"] });
+ *
+ * async function inspectUpload(file: File) {
+ *   const result = await api.parse(file);
+ *   if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+ *   return result.data.files["users.csv"]?.rows.length;
+ * }
+ * ```
+ */
 export function createOneRoster(config: BindingOptions): CsvBinding<string> {
   return configure(config, readPath);
 }

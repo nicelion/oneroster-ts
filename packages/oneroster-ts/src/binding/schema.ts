@@ -30,13 +30,47 @@ export const schemas = {
 export type ParsedRow = z.output<(typeof schemas)[keyof typeof schemas]>;
 
 type Metadata = { [key: `metadata.${string}`]: string | undefined };
+
+/**
+ * Validated manifest and filename-keyed records returned by a successful parse.
+ *
+ * Only supplied files are present. Each file contains an effective mode and typed rows.
+ * Use [typed records](/library/records) for joins. A successful result can still have
+ * warnings about external delta references or a mismatched manifest hint.
+ *
+ * @example
+ * ```ts
+ * import type { ParsedFileSet } from "@nicelion/oneroster-ts";
+ *
+ * type User = NonNullable<ParsedFileSet["files"]["users.csv"]>["rows"][number];
+ *
+ * function firstUser(set: ParsedFileSet): User | undefined {
+ *   return set.files["users.csv"]?.rows[0];
+ * }
+ * ```
+ */
 export type ParsedFileSet = {
+  /** Original version, source, and file declarations from the upload. */
   manifest: CsvManifest;
-  /** Ordered CSV cells including the manifest, present only when parsed with includeCsv. */
-  csv?: { name: string; headers: string[]; rows: string[][] }[];
+  /** Ordered CSV preview, including the manifest. Present only with `includeCsv: true`. */
+  csv?: {
+    /** Original filename, such as `users.csv`. */
+    name: string;
+    /** Column names in file order, including trailing metadata. */
+    headers: string[];
+    /** Data rows without the header. Blanks stay empty strings and each list occupies one cell. */
+    rows: string[][];
+  }[];
+  /**
+   * Each filename determines the row type. IDs carry record-kind brands, blank optional
+   * scalars become `undefined`, and blank lists become empty arrays. Access vendor fields
+   * by their literal key, such as `row["metadata.campus"]`.
+   */
   files: {
     [F in keyof typeof schemas]?: {
+      /** Effective processing mode determined from the rows. */
       mode: Mode;
+      /** Decoded records in input order, including any metadata columns. */
       rows: (z.output<(typeof schemas)[F]> & Metadata)[];
     };
   };
@@ -100,11 +134,40 @@ export const references: Record<SupportedFile, Record<string, DataFilename>> = {
   "orgs.csv": { parentSourcedId: "orgs.csv" }
 };
 
+/**
+ * Input records for `validate` or `write`, using ordinary strings for IDs and dates.
+ *
+ * Each supplied file needs a mode and at least one row. Use arrays for list fields,
+ * booleans for flags, and numbers for scores. Omit optional values or use `undefined`.
+ * Put vendor text in `metadata.*` properties. See [writing files](/library/writing)
+ * for an exchange with linked users, roles, and schools.
+ *
+ * @example
+ * ```ts
+ * import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
+ *
+ * const school: AuthoredFileSet = {
+ *   files: {
+ *     "orgs.csv": {
+ *       mode: "bulk",
+ *       rows: [{ sourcedId: "001", type: "school", name: "East" }]
+ *     }
+ *   }
+ * };
+ * ```
+ */
 export type AuthoredFileSet = {
+  /** Optional source name and code. The writer derives versions and declarations from the output. */
   manifest?: Pick<CsvManifest, "source.systemName" | "source.systemCode">;
+  /**
+   * Files to emit. Omit unchanged files in a delta. An empty object produces a manifest
+   * alone if the configuration permits it. Each file's mode must agree with its rows.
+   */
   files: {
     [F in SupportedFile]?: {
+      /** Mode to declare in the manifest for this file. */
       mode: Mode;
+      /** One or more input records in the order they should appear in the CSV. */
       rows: readonly (z.input<(typeof schemas)[F]> & Metadata)[];
     };
   };

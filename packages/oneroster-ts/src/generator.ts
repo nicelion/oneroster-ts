@@ -11,65 +11,187 @@ type ClassRow = Row<"classes.csv">;
 type EnrollmentRow = Row<"enrollments.csv">;
 
 /**
- * Configuration for generating a synthetic OneRoster rostering dataset.
+ * Options for {@link generateOneRosterFileSet}. All settings are optional.
  *
- * Named districts, named schools, and schoolDefaults are treated as minimums:
- * the generator always creates at least those entities, then fills additional
- * entities from counts when counts request more.
+ * District and school names set minimum sizes. The generator fills any remaining
+ * places using the requested counts. When both school lists contain an entry at
+ * the same index, `schoolDefaults` takes precedence. See [generation](/library/generation)
+ * for an example that also publishes a ZIP.
+ *
+ * @example
+ * ```ts
+ * import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-ts";
+ *
+ * const config: OneRosterGeneratorConfig = {
+ *   seed: 17,
+ *   districtNames: ["Lake District"],
+ *   schoolNames: ["East", "West"],
+ *   counts: { studentsPerSchool: 5 },
+ *   idPrefixes: { student: "pupil" }
+ * };
+ * const roster = generateOneRosterFileSet(config);
+ * console.log(roster.files["orgs.csv"]?.rows.length); // 3
+ * ```
  */
 export interface OneRosterGeneratorConfig {
-  /** Export mode. Bulk emits blank status/dateLastModified; delta emits active timestamped rows. */
+  /**
+   * Defaults to `bulk`. In `delta` mode every selected row is `active` with
+   * `dateLastModified` fixed at `2026-01-01T00:00:00.000Z`. No previous roster is compared.
+   */
   mode?: Mode;
   /** Faker seed used to make generated data reproducible. Defaults to 42. */
   seed?: number;
-  /** Data files to include. Omit to include every generated file. Empty files are always omitted. */
+  /**
+   * Select files after ID allocation. Omit to include every nonempty generated file.
+   * An empty list selects no data files. The writer still creates the manifest.
+   */
   files?: GeneratedDataFile[];
-  /** Global generation counts used by every generated school unless overridden by schoolDefaults. */
+  /** Global targets. Missing keys use {@link GeneratorCounts} defaults. School overrides apply last. */
   counts?: Partial<GeneratorCounts>;
   /** District defaults used before districtNames, including optional fixed sourcedIds. */
   districtDefaults?: DistrictGeneratorDefaults[];
-  /** District names to use before falling back to faker-generated names. */
+  /** Additional district names after `districtDefaults`. Exact duplicate names share one district. */
   districtNames?: string[];
   /** School names to use before falling back to faker-generated names. */
   schoolNames?: string[];
-  /** Per-school generation overrides for named schools. */
+  /** Per-school overrides in generation order. Each entry describes one school. */
   schoolDefaults?: SchoolGeneratorDefaults[];
+  /**
+   * Academic year and term. Dates use YYYY-MM-DD. Set all boundaries when changing
+   * years because each omitted field keeps its own default.
+   */
   schoolYear?: {
+    /** School year display title. Defaults to `2025-2026`. */
     title?: string;
+    /** Four-digit year used in the session rows and IDs. Defaults to `2026`. */
     year?: string;
+    /** School year start date. Defaults to `2025-08-01`. */
     startDate?: string;
+    /** School year end date. Defaults to `2026-06-30`. */
     endDate?: string;
+    /** Display title of the term shared by all classes. Defaults to `Fall Term`. */
     termTitle?: string;
+    /** Term start date. Defaults to `2025-08-01`. */
     termStartDate?: string;
+    /** Term end date. Defaults to `2025-12-20`. */
     termEndDate?: string;
   };
+  /**
+   * Prefixes for generated IDs. Keys are `district`, `school`, `student`, `teacher`, `admin`,
+   * `parent`, `course`, `class`, `enrollment`, `role`, `schoolYear`, and `term`. Each
+   * defaults to its key. For example, `{ student: "pupil" }` starts with `pupil-1`.
+   */
   idPrefixes?: Partial<IdPrefixes>;
+  /**
+   * Grades assigned in rotation to students and listed on courses and classes.
+   * Defaults to `["09", "10", "11", "12"]`.
+   */
   gradeBands?: string[];
+  /** Course titles to cycle through when creating courses at each school. */
   courseNames?: string[];
+  /** Publisher name for the manifest’s `source.systemName` property. */
   systemName?: string;
+  /** Publisher code for the manifest’s `source.systemCode` property. */
   systemCode?: string;
 }
 
 type GeneratedKind = "academicSessions" | "orgs" | "users" | "roles" | "courses" | "classes" | "enrollments";
 
-/** Supported generator file selectors, with or without the .csv extension. */
+/**
+ * Selector for one of the seven files produced by the synthetic roster generator.
+ *
+ * Use `academicSessions`, `orgs`, `users`, `roles`, `courses`, `classes`, or `enrollments`
+ * with or without the `.csv` suffix. Selection preserves generated IDs but does
+ * not automatically include related files. A partial bulk roster may fail validation.
+ *
+ * @example
+ * ```ts
+ * import { generateOneRosterFileSet, type GeneratedDataFile } from "@nicelion/oneroster-ts";
+ *
+ * const files: GeneratedDataFile[] = ["users", "enrollments.csv"];
+ * const changes = generateOneRosterFileSet({ mode: "delta", files });
+ * console.log(Object.keys(changes.files)); // ["users.csv", "enrollments.csv"]
+ * ```
+ */
 export type GeneratedDataFile = GeneratedKind | `${GeneratedKind}.csv`;
 
-/** Global counts for generated districts, schools, users, courses, and classes. */
+/**
+ * Global targets for the size of the synthetic roster.
+ *
+ * Pass a partial object in {@link OneRosterGeneratorConfig} to override individual defaults.
+ * Use nonnegative integers. Each student joins every class at their school.
+ * If teachers are available, each class also gets one primary teacher in rotation.
+ *
+ * @example
+ * ```ts
+ * import { generateOneRosterFileSet, type GeneratorCounts } from "@nicelion/oneroster-ts";
+ *
+ * const counts: Partial<GeneratorCounts> = {
+ *   schoolsPerDistrict: 1, studentsPerSchool: 3, teachersPerSchool: 1,
+ *   coursesPerSchool: 1, classesPerSchool: 2
+ * };
+ * const files = generateOneRosterFileSet({ counts }).files;
+ * console.log(files["enrollments.csv"]?.rows.length); // 2 × (3 students + 1 teacher) = 8
+ * ```
+ */
 export interface GeneratorCounts {
+  /** Target number of districts. Defaults to 1. */
   districts: number;
+  /** Target number of schools per district. Defaults to 2. */
   schoolsPerDistrict: number;
+  /** Number of students at each school. Defaults to 100. */
   studentsPerSchool: number;
+  /** Number of teachers at each school. Defaults to 10. */
   teachersPerSchool: number;
+  /** Number of administrators at each school. Defaults to 2. */
   adminsPerSchool: number;
+  /** Number of parent records per student. Defaults to 2. */
   parentsPerStudent: number;
+  /** Number of courses at each school. Defaults to 6. */
   coursesPerSchool: number;
+  /**
+   * Section target, distributed across courses. Defaults to 12. No courses means
+   * no classes. Explicit `sectionsPerCourse` values can change the total.
+   */
   classesPerSchool: number;
 }
 
+/**
+ * The six counts a school can override independently of the district.
+ *
+ * Set any subset of the per-school user, parent, course, and class counts in
+ * {@link SchoolGeneratorDefaults}. Omitted values inherit the global settings.
+ *
+ * @example
+ * ```ts
+ * import type { SchoolCounts, SchoolGeneratorDefaults } from "@nicelion/oneroster-ts";
+ *
+ * const counts: Partial<SchoolCounts> = { studentsPerSchool: 20, parentsPerStudent: 0 };
+ * const school: SchoolGeneratorDefaults = { name: "East", counts };
+ * ```
+ */
 export type SchoolCounts = Omit<GeneratorCounts, "districts" | "schoolsPerDistrict">;
 
-/** Per-district overrides applied to a specific generated district. */
+/**
+ * A named district with an optional fixed organization ID.
+ *
+ * Schools use `districtName` to select this district. Repeated names refer to one
+ * district. The first explicit ID for that name wins. Keep IDs unique across schools
+ * and districts because both appear in `orgs.csv`.
+ *
+ * @example
+ * ```ts
+ * import { generateOneRosterFileSet, type DistrictGeneratorDefaults } from "@nicelion/oneroster-ts";
+ *
+ * const district: DistrictGeneratorDefaults = { name: "Lake", sourcedId: "001" };
+ * const roster = generateOneRosterFileSet({
+ *   districtDefaults: [district],
+ *   schoolDefaults: [{ name: "East", districtName: "Lake" }],
+ *   counts: { schoolsPerDistrict: 1 }
+ * });
+ * console.log(roster.files["orgs.csv"]?.rows[1]?.parentSourcedId); // 001
+ * ```
+ */
 export interface DistrictGeneratorDefaults {
   /** District name to write into orgs.csv. */
   name: string;
@@ -77,15 +199,40 @@ export interface DistrictGeneratorDefaults {
   sourcedId?: string;
 }
 
-/** Per-school overrides applied to a specific generated school. */
+/**
+ * Settings for a single school, applied after the global generation settings.
+ *
+ * The course arrays use zero-based course order. The course count determines
+ * how many courses are created, even if fewer titles are provided.
+ *
+ * @example
+ * ```ts
+ * import { generateOneRosterFileSet, type SchoolGeneratorDefaults } from "@nicelion/oneroster-ts";
+ *
+ * const east: SchoolGeneratorDefaults = {
+ *   name: "East",
+ *   counts: { coursesPerSchool: 2 },
+ *   courseNames: ["Science", "Art"],
+ *   sectionsPerCourse: [2, 1]
+ * };
+ * const roster = generateOneRosterFileSet({
+ *   counts: { schoolsPerDistrict: 1 },
+ *   schoolDefaults: [east]
+ * });
+ * console.log(roster.files["classes.csv"]?.rows.length); // 3
+ * ```
+ */
 export interface SchoolGeneratorDefaults {
   /** School name to write into orgs.csv. */
   name: string;
   /** Fixed school sourcedId to use instead of the generated school prefix and ordinal. */
   sourcedId?: string;
-  /** District name for this school. Created automatically if not already listed in districtNames. */
+  /**
+   * Parent district name. A new name creates a district. If omitted, schools
+   * are assigned to districts in rotation.
+   */
   districtName?: string;
-  /** Email domain for generated users at this school. */
+  /** Email domain for the school's users. Defaults to `example.edu`. */
   domain?: string;
   /** Count overrides for this school only. */
   counts?: Partial<SchoolCounts>;
@@ -95,7 +242,10 @@ export interface SchoolGeneratorDefaults {
   courseNames?: string[];
   /** Optional subject lists by course index. Missing entries use the course title. */
   subjectsPerCourse?: (string[] | undefined)[];
-  /** Optional section counts by course index. Missing entries use the school class allocation. */
+  /**
+   * Replace each course's share of `classesPerSchool`. Use 0 to skip the course
+   * or `undefined` to retain its original share. The other shares are unchanged.
+   */
   sectionsPerCourse?: (number | undefined)[];
 }
 
@@ -174,12 +324,26 @@ const defaultCourseNames = [
 ];
 
 /**
- * Generate a seeded OneRoster 1.2 Rostering file set for validation or writing.
+ * Generate a repeatable synthetic Rostering file set for validation or publication.
  *
- * @param config District and school settings, seed, mode and file selection.
- * @returns Authored rows keyed by filename, with optional source metadata for the writer.
- * @throws Error for an unsupported file selector. Validate the returned records
- * with createOneRoster before relying on caller-provided IDs, dates and references.
+ * The default is one district with two schools. Generation allocates IDs before
+ * selecting files. To reproduce a roster, reuse the same seed, settings, and package
+ * version. Changing counts can shift ordinal IDs. A generated delta marks all
+ * selected records active and does not compute changes from an earlier roster.
+ *
+ * @param config - Optional district, school, calendar, count, mode, and file settings.
+ * @returns An {@link AuthoredFileSet} with nonempty selected files and optional
+ * publisher metadata. Call `validate` or `write` to check custom IDs, dates, and references.
+ * @throws Error if a file selector is unsupported.
+ * @example
+ * ```ts
+ * import { createOneRoster, generateOneRosterFileSet } from "@nicelion/oneroster-ts";
+ *
+ * const roster = generateOneRosterFileSet({ seed: 42, schoolNames: ["East", "West"] });
+ * const zip = createOneRoster({ version: "1.2" }).write(roster, "zip");
+ * if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
+ * console.log(zip.data.byteLength);
+ * ```
  */
 export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };

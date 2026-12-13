@@ -31,7 +31,8 @@
     "build": "tsup && node checks/package.mjs && node --conditions=browser checks/package.mjs && node checks/types.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "docs:api": "typedoc"
   },
   "dependencies": {
     "@faker-js/faker": "^9.6.0",
@@ -41,6 +42,9 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "tsup": "^8.3.5",
+    "typedoc": "0.28.20",
+    "typedoc-docusaurus-theme": "1.4.3",
+    "typedoc-plugin-markdown": "4.14.1",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   },

@@ -1,11 +1,17 @@
 {
-  "extends": ["//"],
+  "extends": [
+    "//"
+  ],
   "tasks": {
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/*/docs/**",
-        "$TURBO_ROOT$/packages/*/docs/**"
+        "$TURBO_ROOT$/packages/*/docs/**",
+        "$TURBO_ROOT$/packages/oneroster-ts/src/**",
+        "$TURBO_ROOT$/packages/oneroster-ts/typedoc*",
+        "$TURBO_ROOT$/packages/oneroster-ts/tsconfig.json",
+        "$TURBO_ROOT$/packages/oneroster-ts/package.json"
       ]
     }
   }

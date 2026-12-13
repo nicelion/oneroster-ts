@@ -26,43 +26,198 @@ export type { Diagnostic, CsvValidation, CsvResult } from "./diagnostics.js";
 
 export type { ReceiverSnapshot } from "./records.js";
 
+/**
+ * One file in a loose CSV exchange, including the manifest.
+ *
+ * Pass an array of entries to {@link CsvBinding.parse}. Keep the original names so
+ * duplicate, unknown, and nested files can be diagnosed. A byte array in `content`
+ * represents one CSV. A byte array passed directly to `parse` represents a ZIP.
+ *
+ * @example
+ * ```ts
+ * import type { NamedCsv } from "@nicelion/oneroster-ts";
+ *
+ * function organizationFiles(manifest: string, organizations: Uint8Array): NamedCsv[] {
+ *   return [
+ *     { name: "manifest.csv", content: manifest },
+ *     { name: "orgs.csv", content: organizations }
+ *   ];
+ * }
+ * ```
+ */
 export interface NamedCsv {
+  /** Original filename including the extension, with no directory prefix. */
   name: string;
+  /** Decoded CSV text or UTF-8 bytes. A leading byte order mark is accepted. */
   content: string | Uint8Array;
 }
 
+/**
+ * A ZIP that can be read asynchronously, including a browser File or Blob.
+ *
+ * Await `parse` or `validate` for this input. The package reads the complete archive into memory.
+ *
+ * @example
+ * ```ts
+ * import { createOneRoster, type ZipUpload } from "@nicelion/oneroster-ts";
+ *
+ * async function checkUpload(upload: ZipUpload) {
+ *   const api = createOneRoster({ version: "1.2" });
+ *   const result = await api.validate(upload);
+ *   return result.diagnostics;
+ * }
+ * ```
+ */
 export interface ZipUpload {
+  /**
+   * Read the complete ZIP.
+   * @returns A promise for the archive bytes. If it rejects, the binding reports `invalid_zip`.
+   */
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/**
+ * In-memory input that both Node.js and browsers can process synchronously.
+ *
+ * Supply all loose files as {@link NamedCsv} entries or one ZIP as bytes.
+ * Node paths and asynchronous {@link ZipUpload} objects have separate overloads.
+ *
+ * @example
+ * ```ts
+ * import { createOneRoster, type CsvInput } from "@nicelion/oneroster-ts";
+ *
+ * function countFiles(input: CsvInput) {
+ *   const result = createOneRoster({ version: "1.2" }).parse(input);
+ *   if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+ *   return Object.keys(result.data.files).length; // Excludes the manifest
+ * }
+ * ```
+ */
 export type CsvInput = readonly NamedCsv[] | Uint8Array | ArrayBuffer;
 
+/**
+ * Rules shared by every operation on the instance returned by {@link createOneRoster}.
+ *
+ * Use a separate instance for a full import and a partial update if they require different files.
+ * Every supplied file is validated even when it is absent from the required list.
+ *
+ * @example
+ * ```ts
+ * import { createOneRoster, type BindingOptions } from "@nicelion/oneroster-ts";
+ *
+ * const options: BindingOptions = {
+ *   version: "1.2",
+ *   requiredFiles: ["users.csv", "roles.csv"]
+ * };
+ * const api = createOneRoster(options);
+ * console.log(api.validate({ files: {} }).valid); // false
+ * ```
+ */
 export interface BindingOptions {
+  /** Exchange version declared by the OneRoster CSV 1.2.1 binding. */
   version: "1.2";
-  /** Index known records at configuration time to check external Delta references. */
+  /**
+   * Known target IDs for delta references. Omitting this option allows external
+   * references with warnings. Passing `{ files: {} }` makes every missing target an error.
+   */
   receiverSnapshot?: ReceiverSnapshot;
+  /**
+   * Data files required on import and export. Defaults to an empty list.
+   * The manifest is always required on input and generated on output.
+   */
   requiredFiles?: readonly DataFilename[];
 }
 
+/** @inline */
 interface ParseOptions {
   /** Retain the manifest and data files as ordered headers and string cells alongside typed records. */
   includeCsv?: boolean;
 }
 
-type WrittenCsv = { name: string; content: string };
+/** @inline */
+type WrittenCsv = {
+  /** Filename to use at the root of the exchange. */
+  name: string;
+  /** Complete CSV text including the header. Encode as UTF-8 when saving. */
+  content: string;
+};
 
+/**
+ * Operations for reading, checking, and publishing exchanges under one configuration.
+ *
+ * Call `parse` when you need records, `validate` when you only need diagnostics,
+ * and `write` to publish records. All three validate their inputs. Check `valid`
+ * before accessing `data` and inspect warnings even on success.
+ *
+ * @typeParam Path - Node accepts string paths. The browser uses `never` to disable paths.
+ * @example
+ * ```ts
+ * import { createOneRoster } from "@nicelion/oneroster-ts";
+ *
+ * const api = createOneRoster({ version: "1.2" });
+ * const loose = api.write({ files: {} });
+ * if (!loose.valid) throw new Error(JSON.stringify(loose.diagnostics));
+ *
+ * const parsed = api.parse(loose.data, { includeCsv: true });
+ * if (parsed.valid) {
+ *   console.log(parsed.data.csv?.[0]?.name); // manifest.csv
+ *   const zip = api.write(parsed.data, "zip");
+ *   if (zip.valid) console.log(api.validate(zip.data).valid); // true
+ * }
+ * ```
+ */
 export interface CsvBinding<Path extends string = never> {
-  /** Read named UTF-8 CSVs, ZIP bytes, or a Node ZIP or directory path. Returns the typed file set and warnings on success, or diagnostics alone on failure. */
+  /**
+   * Read and validate a complete exchange synchronously.
+   *
+   * @param input - Named CSVs including the manifest, ZIP bytes, or a Node path to a ZIP or directory.
+   * @param options - Set `includeCsv` to keep ordered string cells alongside the typed rows.
+   * @returns The parsed file set and warnings on success. Failures such as an unreadable
+   * path (`read_error`) or corrupt archive (`invalid_zip`) return diagnostics without data.
+   */
   parse(input: CsvInput | Path, options?: ParseOptions): CsvResult<ParsedFileSet>;
-  /** Read a ZIP Blob or File asynchronously. Resolves with the typed file set or diagnostics on failure. */
+  /**
+   * Read a ZIP upload asynchronously and apply the same checks as for ZIP bytes.
+   *
+   * @param input - A File, Blob, or another object with an asynchronous `arrayBuffer()` method.
+   * @param options - Request a CSV preview with `includeCsv`. The default omits it.
+   * @returns A promise for the parsed result. A rejected byte read resolves to an invalid
+   * result with an `invalid_zip` diagnostic.
+   */
   parse(input: ZipUpload, options?: ParseOptions): Promise<CsvResult<ParsedFileSet>>;
-  /** Check an upload, Node path or authored file set. Returns validity and diagnostics, including any warnings. */
+  /**
+   * Check a file set synchronously without returning records.
+   *
+   * @param input - An upload in memory, a Node path, or authored files with explicit modes.
+   * @returns A verdict, diagnostics, and the reference check used. For an upload,
+   * the verdict matches `parse`. For authored records the same checks run as for `write`.
+   */
   validate(input: CsvInput | Path | AuthoredFileSet): CsvValidation;
-  /** Check a ZIP Blob or File asynchronously. Resolves with validity and diagnostics even on read failure. */
+  /**
+   * Check a ZIP upload asynchronously without retaining a parsed result.
+   *
+   * @param input - A File, Blob, or other asynchronous ZIP source.
+   * @returns A promise for the verdict and diagnostics. A failed byte read produces
+   * `valid: false` with code `invalid_zip`.
+   */
   validate(input: ZipUpload): Promise<CsvValidation>;
-  /** Validate authored or parsed records and emit named CSVs with a derived manifest. Errors prevent all output. */
+  /**
+   * Validate records and produce loose CSVs with a generated manifest.
+   *
+   * @param input - Authored records or a successful parse's `data`. Each included file
+   * needs a mode and at least one row. The writer derives declarations from those modes.
+   * @returns On success, `data` contains `{ name: string, content: string }` entries,
+   * starting with `manifest.csv`. Validation errors prevent all output.
+   */
   write(input: AuthoredFileSet): CsvResult<WrittenCsv[]>;
-  /** Validate authored or parsed records and emit a ZIP with a derived manifest. Errors prevent all output. */
+  /**
+   * Validate records and package the manifest and data files in a ZIP.
+   *
+   * @param input - Authored or parsed records. Omitted files are declared absent.
+   * @param format - Pass `"zip"` to request an archive instead of named CSV strings.
+   * @returns ZIP bytes on success, or diagnostics without bytes on failure.
+   * Save the returned bytes if delivery retries must be identical.
+   */
   write(input: AuthoredFileSet, format: "zip"): CsvResult<Uint8Array>;
 }
 

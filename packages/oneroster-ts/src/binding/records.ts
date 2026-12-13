@@ -6,9 +6,46 @@ import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
 import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
 
-/** Known receiver records by filename. Parsed and authored file sets can be passed directly. */
+/**
+ * Known receiver records used to resolve external delta references.
+ *
+ * Supply a parsed or authored roster, or just the IDs by filename. The binding
+ * indexes these IDs at configuration time. Create a new binding after the receiver changes.
+ * Only the IDs are checked. Supply the actual rows in the exchange to check properties
+ * such as a school's type or the dates of a term. Bulk references must still resolve
+ * inside the exchange.
+ *
+ * @example
+ * ```ts
+ * import { createOneRoster, type ReceiverSnapshot } from "@nicelion/oneroster-ts";
+ *
+ * const snapshot: ReceiverSnapshot = {
+ *   files: { "orgs.csv": { rows: [{ sourcedId: "001" }] } }
+ * };
+ * const api = createOneRoster({ version: "1.2", receiverSnapshot: snapshot });
+ * const check = api.validate({
+ *   files: {
+ *     "orgs.csv": {
+ *       mode: "delta",
+ *       rows: [{
+ *         sourcedId: "002", name: "East", type: "school", parentSourcedId: "001",
+ *         status: "active", dateLastModified: "2026-09-01T12:00:00.000Z"
+ *       }]
+ *     }
+ *   }
+ * });
+ * console.log(check.referenceCheck, check.valid); // receiver true
+ * ```
+ */
 export interface ReceiverSnapshot {
-  files: Partial<Record<DataFilename, { rows: readonly { sourcedId: string }[] }>>;
+  /** Each row needs only a `sourcedId`. An empty object means the receiver holds no targets. */
+  files: Partial<Record<DataFilename, {
+    /** Records the receiver currently holds for this filename. */
+    rows: readonly {
+      /** Target ID as stored by the receiver, including any leading zeroes. */
+      sourcedId: string;
+    }[];
+  }>>;
 }
 
 export function indexSnapshot(snapshot: ReceiverSnapshot) {
