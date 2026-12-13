@@ -1,3 +1,4 @@
+import { ScaleChecks } from "./scales.js";
 import { EnrollmentChecks } from "./enrollments.js";
 import { requiredTargetType } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
@@ -39,8 +40,15 @@ export class Records {
     string,
     { classSourcedId: string; resultValueMin?: number; resultValueMax?: number }
   >();
-  private results: { lineItemSourcedId: string; classSourcedId?: string; score?: number; record: number }[] =
-    [];
+  private scales = new ScaleChecks();
+  private results: {
+    sourcedId: string;
+    textScore?: string;
+    lineItemSourcedId: string;
+    classSourcedId?: string;
+    score?: number;
+    record: number;
+  }[] = [];
   private references: Reference[] = [];
 
   constructor(private report: Report) {}
@@ -90,6 +98,8 @@ export class Records {
       const metadata = Object.fromEntries(Object.entries(values).filter(([key]) => metadataKey.test(key)));
       const row = { ...result.data, ...metadata };
       rows.push(row);
+      if ("scoreScaleValue" in row) this.scales.add(row);
+      if ("scoreScaleSourcedId" in row) this.scales.link(row);
       if ("assignDate" in row) this.lineItems.set(sourcedId, row);
       if ("scoreStatus" in row) this.results.push({ ...row, record });
       if ("termSourcedIds" in row) this.enrollments.classes.set(sourcedId, row.termSourcedIds);
@@ -136,7 +146,15 @@ export class Records {
   }
 
   resolve(receiver?: ReturnType<typeof indexSnapshot>) {
-    for (const { lineItemSourcedId, classSourcedId, score, record } of this.results) {
+    for (const { sourcedId, textScore, lineItemSourcedId, classSourcedId, score, record } of this.results) {
+      if (textScore && !this.scales.accepts(sourcedId, lineItemSourcedId, textScore)) {
+        this.report.file("results.csv")(
+          "score_scale_mismatch",
+          "Text score must occur in an assigned scale.",
+          record,
+          "textScore"
+        );
+      }
       const item = this.lineItems.get(lineItemSourcedId);
       if (item && classSourcedId && item.classSourcedId !== classSourcedId) {
         this.report.file("results.csv")(

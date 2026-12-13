@@ -200,3 +200,135 @@ it("reports missing bulk links and checks the assignment school and result class
       .sort()
   ).toEqual(["academicSessionSourcedId", "categorySourcedId", "classSourcedId", "schoolSourcedId"]);
 });
+
+const scale = {
+  sourcedId: "scale",
+  title: "Grades",
+  type: "letters",
+  orgSourcedId: "school",
+  courseSourcedId: "course",
+  classSourcedId: "section",
+  scoreScaleValue: [
+    { left: "A", right: "9-10" },
+    { left: "00-08", right: "B" }
+  ]
+};
+const objective = { source: "case", learningObjectiveId: "f6e25e8a-6a93-11e8-98be-0242ac120003" } as const;
+const linked = {
+  "scoreScales.csv": { mode: "bulk", rows: [scale] },
+  "lineItemScoreScales.csv": {
+    mode: "bulk",
+    rows: [{ sourcedId: "ls", lineItemSourcedId: "lab", scoreScaleSourcedId: "scale" }]
+  },
+  "resultScoreScales.csv": {
+    mode: "bulk",
+    rows: [{ sourcedId: "rs", resultSourcedId: "001", scoreScaleSourcedId: "scale" }]
+  },
+  "lineItemLearningObjectiveIds.csv": {
+    mode: "bulk",
+    rows: [{ sourcedId: "lo", lineItemSourcedId: "lab", ...objective }]
+  },
+  "resultLearningObjectiveIds.csv": {
+    mode: "bulk",
+    rows: [{ sourcedId: "ro", resultSourcedId: "001", ...objective, score: 0.5, textScore: "Partial" }]
+  }
+} as const;
+
+it("exchanges linked bulk gradebook mappings and objective mastery scores", () => {
+  const written = api.write({ files: { ...bulk("student").files, ...linked } });
+  if (!written.valid) throw Error(JSON.stringify(written.diagnostics));
+  expect(written.data.find((file) => file.name === "scoreScales.csv")?.content).toContain(
+    '"{A:9-10},{00-08:B}"'
+  );
+  const parsed = api.parse(written.data);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  expect(parsed.data.files).toMatchObject(linked);
+  expectTypeOf(parsed.data.files["resultScoreScales.csv"]!.rows[0]!.scoreScaleSourcedId).toEqualTypeOf<
+    RecordId<"scoreScales">
+  >();
+  expect(api.write(parsed.data)).toEqual(written);
+});
+
+it("rejects malformed scale cells and mappings that cannot be represented", () => {
+  const written = api.write({
+    files: { "scoreScales.csv": { mode: "delta", rows: [{ ...scale, ...delta }] } }
+  });
+  if (!written.valid) throw Error(JSON.stringify(written.diagnostics));
+  const malformed = written.data.map(({ name, content }) => ({
+    name,
+    content: content.replace("{A:9-10}", "{A:}")
+  }));
+  expect(api.parse(malformed).valid).toBe(false);
+  const check = api.validate({
+    files: {
+      "scoreScales.csv": {
+        mode: "delta",
+        rows: [
+          { ...scale, ...delta, scoreScaleValue: [] },
+          { ...scale, ...delta, sourcedId: "bad", scoreScaleValue: [{ left: "A", right: "a:b" }] }
+        ]
+      }
+    }
+  });
+  expect(check.diagnostics.filter((d) => d.field === "scoreScaleValue").map((d) => d.record)).toEqual([2, 3]);
+});
+
+it("requires UUIDs only for CASE objectives and resolves both types of parent", () => {
+  const check = api.validate({
+    files: {
+      "resultLearningObjectiveIds.csv": {
+        mode: "delta",
+        rows: [
+          { ...delta, sourcedId: "r", resultSourcedId: "001", source: "case", learningObjectiveId: "bad" },
+          {
+            ...delta,
+            sourcedId: "s",
+            resultSourcedId: "001",
+            source: "unknown",
+            learningObjectiveId: "local"
+          }
+        ]
+      },
+      "lineItemLearningObjectiveIds.csv": {
+        mode: "bulk",
+        rows: [
+          { sourcedId: "i", lineItemSourcedId: "lab", source: "case", learningObjectiveId: "urn:uuid:bad" },
+          {
+            sourcedId: "j",
+            lineItemSourcedId: "lab",
+            source: "case",
+            learningObjectiveId: "urn:uuid:" + objective.learningObjectiveId
+          }
+        ]
+      }
+    }
+  });
+  expect(check.diagnostics.map((d) => [d.record, d.field]).sort()).toEqual([
+    [2, "learningObjectiveId"],
+    [2, "learningObjectiveId"],
+    [3, "lineItemSourcedId"],
+    [3, "resultSourcedId"]
+  ]);
+});
+
+it.each(["lineItemScoreScales.csv", "resultScoreScales.csv"] as const)(
+  "checks text scores against either mapping side via %s",
+  (name) => {
+    const files = {
+      ...bulk("student").files,
+      "scoreScales.csv": linked["scoreScales.csv"],
+      [name]: linked[name]
+    };
+    expect(
+      api.validate({
+        files: { ...files, "results.csv": { mode: "bulk", rows: [{ ...result, textScore: "B" }] } }
+      }).valid
+    ).toBe(true);
+    const check = api.validate({
+      files: { ...files, "results.csv": { mode: "bulk", rows: [{ ...result, textScore: "Unlisted" }] } }
+    });
+    expect(check.diagnostics).toContainEqual(
+      expect.objectContaining({ file: "results.csv", field: "textScore", record: 2, severity: "error" })
+    );
+  }
+);

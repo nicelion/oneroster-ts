@@ -1,3 +1,4 @@
+import { mappings } from "./scales.js";
 import { boolean, identityCodecs } from "./identity.js";
 import type { SupportedFile } from "./schema.js";
 
@@ -35,6 +36,11 @@ const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
     subjectCodes: list,
     periods: list
   },
+  "scoreScales.csv": { scoreScaleValue: mappings },
+  "lineItemScoreScales.csv": {},
+  "resultScoreScales.csv": {},
+  "lineItemLearningObjectiveIds.csv": {},
+  "resultLearningObjectiveIds.csv": { score: float },
   "categories.csv": { weight: numeric(/^[+-]?\d+$/) },
   "lineItems.csv": { resultValueMin: float, resultValueMax: float },
   "results.csv": { score: float, inProgress: boolean, incomplete: boolean, late: boolean, missing: boolean },
