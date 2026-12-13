@@ -1,4 +1,5 @@
 import { gradebook } from "./gradebook.js";
+import { enrollment } from "./enrollments.js";
 import { academic } from "./academic.js";
 import { identitySchemas } from "./identity.js";
 import { z } from "zod";
@@ -8,6 +9,7 @@ export * from "./common.js";
 export const schemas = {
   ...academic,
   ...gradebook,
+  "enrollments.csv": enrollment,
   ...identitySchemas,
   "orgs.csv": z.object({
     ...standardFields("orgs"),
@@ -34,6 +36,11 @@ export type ParsedFileSet = {
 
 export type SupportedFile = keyof typeof schemas;
 export const references: Record<SupportedFile, Record<string, DataFilename>> = {
+  "enrollments.csv": {
+    classSourcedId: "classes.csv",
+    schoolSourcedId: "orgs.csv",
+    userSourcedId: "users.csv"
+  },
   "academicSessions.csv": { parentSourcedId: "academicSessions.csv" },
   "courses.csv": {
     schoolYearSourcedId: "academicSessions.csv",

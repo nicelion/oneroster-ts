@@ -39,6 +39,7 @@ const codecs: Record<SupportedFile, Record<string, CellCodec>> = {
   "lineItems.csv": { resultValueMin: float, resultValueMax: float },
   "results.csv": { score: float, inProgress: boolean, incomplete: boolean, late: boolean, missing: boolean },
   ...identityCodecs,
+  "enrollments.csv": { primary: boolean },
   "orgs.csv": {}
 };
 

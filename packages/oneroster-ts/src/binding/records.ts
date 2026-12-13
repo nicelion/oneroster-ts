@@ -1,3 +1,4 @@
+import { EnrollmentChecks } from "./enrollments.js";
 import { requiredTargetType } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
@@ -27,6 +28,7 @@ interface Reference {
 }
 
 export class Records {
+  private enrollments = new EnrollmentChecks();
   private ids = new Map<DataFilename, Map<string, string | undefined>>();
   private bulkUsers = new Map<string, number>();
   private usersWithRoles = new Set<string>();
@@ -90,6 +92,9 @@ export class Records {
       rows.push(row);
       if ("assignDate" in row) this.lineItems.set(sourcedId, row);
       if ("scoreStatus" in row) this.results.push({ ...row, record });
+      if ("termSourcedIds" in row) this.enrollments.classes.set(sourcedId, row.termSourcedIds);
+      if ("schoolYear" in row) this.enrollments.terms.set(sourcedId, row);
+      if ("classSourcedId" in row && "role" in row) this.enrollments.rows.push({ row, record });
       if (name === "users.csv" && effective === "bulk") this.bulkUsers.set(sourcedId, record);
       if ("profileType" in row) this.profileUsers.set(sourcedId, row.userSourcedId);
       if ("roleType" in row) {
@@ -154,6 +159,7 @@ export class Records {
         );
       }
     }
+    this.enrollments.resolve(this.report.file("enrollments.csv"));
     for (const { profile, user, record } of this.roleProfiles) {
       const owner = this.profileUsers.get(profile);
       if (owner && owner !== user)
