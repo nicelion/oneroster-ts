@@ -1,108 +1,77 @@
-# oneroster-ts
+# @nicelion/oneroster-ts
 
-Type-safe OneRoster CSV generation, parsing, and validation for TypeScript.
+Read, validate and write all 21 Rostering, Resources and Gradebook data files from the [OneRoster CSV Binding 1.2.1](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/). The Manifest declares version `1.0` and OneRoster version `1.2`.
 
-This package currently targets the OneRoster CSV Binding 1.2 rostering files:
-
-- `manifest.csv`
-- `academicSessions.csv`
-- `orgs.csv`
-- `courses.csv`
-- `classes.csv`
-- `users.csv`
-- `roles.csv`
-- `enrollments.csv`
-
-## Install
-
-```bash
+```sh
 pnpm add @nicelion/oneroster-ts
 ```
 
-Install `@nicelion/oneroster-cli` for the `oneroster` command.
-
-## Library Usage
-
-Generate, validate, write, and parse a OneRoster ZIP from TypeScript.
+## Read a file set
 
 ```ts
-import {
-  generateOneRosterDataset,
-  parseOneRosterZip,
-  validateOneRosterDataset,
-  writeOneRosterZip
-} from "@nicelion/oneroster-ts";
+import { createOneRoster } from "@nicelion/oneroster-ts";
 
-const dataset = generateOneRosterDataset({
-  seed: 123,
-  counts: {
-    districts: 1,
-    schoolsPerDistrict: 1,
-    studentsPerSchool: 10
+const api = createOneRoster({ version: "1.2", requiredFiles: ["users.csv"] });
+const result = api.parse("./district.zip"); // Node also accepts a directory path
+for (const issue of result.diagnostics) {
+  console.log(issue.severity, issue.code, issue.file, issue.record, issue.field, issue.message);
+}
+if (result.valid) {
+  console.log(result.data.manifest["file.users"]);
+  const users = result.data.files["users.csv"];
+  console.log(users?.mode, users?.rows[0]?.primaryOrgSourcedId);
+}
+```
+
+Omit `requiredFiles` to allow a Manifest alone. Every supplied file is checked. If valid rows disagree with a Manifest mode hint, the file's `mode` reflects the rows and the original hint remains in `manifest`. Mixed modes within one file are errors.
+
+In Node and browsers, pass ZIP bytes (`Uint8Array` or `ArrayBuffer`) or a list of named CSVs including the Manifest. Each entry has a `name` and UTF-8 `content` (string or Uint8Array). For a ZIP `File` or `Blob`, use `await api.parse(file)` or `await api.validate(file)`. Convert SDK-specific response bodies to bytes first.
+
+`validate` accepts uploads and authored records. It returns `valid`, `diagnostics` and `referenceCheck`. Only successful `parse` and `write` results include `data`. Diagnostics count the header as record 1. The messages omit raw cell values.
+
+## Author and publish records
+
+```ts
+import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
+import { writeFileSync } from "node:fs";
+
+const district: AuthoredFileSet = {
+  files: {
+    "orgs.csv": {
+      mode: "bulk",
+      rows: [{ sourcedId: "001", type: "district", name: "Lake District" }]
+    }
   }
+};
+const api = createOneRoster({ version: "1.2" });
+const zip = api.write(district, "zip");
+if (zip.valid) writeFileSync("district.zip", zip.data);
+else console.error(zip.diagnostics);
+```
+
+Use `api.write(district)` for named CSV strings. You can pass a successful parse's `data` directly to either writer. Both validate first and generate the Manifest from emitted files and modes. Author IDs as ordinary strings. Parsed IDs are branded by record kind. Blank optional scalars become `undefined`, blank lists become `[]`, and compound values such as external user IDs become objects.
+
+Bulk references must resolve in the same file set. Delta rows use `active` or `tobedeleted` and a modification timestamp. Standalone checks warn about external Delta references. Pass a known snapshot as `receiverSnapshot` to check them against receiver IDs. A missing target in both sources is then an error.
+
+## Generate a synthetic roster
+
+```ts
+import { createOneRoster, generateOneRosterFileSet } from "@nicelion/oneroster-ts";
+
+const baseline = generateOneRosterFileSet({ seed: 42 });
+const delta = generateOneRosterFileSet({
+  seed: 42,
+  mode: "delta",
+  files: ["users", "enrollments"]
 });
-
-const validation = validateOneRosterDataset(dataset);
-
-if (!validation.valid) {
-  console.error(validation.errors);
-}
-
-await writeOneRosterZip(dataset, "./oneroster.zip");
-
-const parsed = await parseOneRosterZip("./oneroster.zip");
+const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline });
+const result = api.write(delta, "zip");
 ```
 
-Known OneRoster list fields are decoded as arrays for application code. For example, `orgSourcedIds`, `agentSourcedIds`, and `termSourcedIds` come back as arrays even though they are stored as comma-separated CSV cell values in the ZIP. When writing a dataset, array values are encoded back into CSV-safe comma-list cells automatically.
+The generator creates seven Rostering files by default. It uses a fixed timestamp in Delta mode. File selection happens after ID allocation. The example produces a partial synthetic export without computing a diff.
 
-For ingestion code, `parseOneRosterCsv` is the most flexible parser entry point. It accepts a ZIP path, extracted directory path, `Buffer`, `Uint8Array`, `ArrayBuffer`, Node stream, web stream, Blob-like object, AWS SDK byte-array body, or an S3-style `{ Body }` wrapper:
+## Migrating
 
-```ts
-import { parseOneRosterCsv } from "@nicelion/oneroster-ts";
+This release replaces the previous dataset API and dedicated bulk path. Configure once with `createOneRoster`, then use `parse`, `validate` and `write`. Replace dataset arrays with filename keys under `files`. Read user affiliations from `primaryOrgSourcedId` and separate `roles.csv` records. Recreate old synthetic exports with `generateOneRosterFileSet`. The previous wire format and schema helpers have been retired.
 
-const fromZipPath = await parseOneRosterCsv("./oneroster.zip");
-const fromDirectory = await parseOneRosterCsv("./oneroster-csv-directory");
-const fromBuffer = await parseOneRosterCsv(zipBuffer);
-const fromS3 = await parseOneRosterCsv(s3GetObjectResult);
-const fromS3Body = await parseOneRosterCsv(s3GetObjectResult.Body);
-```
-
-In browser apps such as SvelteKit client components, bundlers resolve a browser-specific build that accepts `File` and `Blob` ZIPs without importing Node-only modules:
-
-```ts
-import { parseOneRosterCsv } from "@nicelion/oneroster-ts";
-
-const result = await parseOneRosterCsv(file);
-```
-
-If `file` came from a Supabase Storage download, pass the returned `Blob` directly:
-
-```ts
-const { data: download } = await supabase.storage
-  .from("uploads")
-  .download(pathToZip);
-
-if (!download) {
-  throw new Error("No OneRoster ZIP downloaded");
-}
-
-const result = await parseOneRosterCsv(download);
-```
-
-Other exported helpers include:
-
-- `parseOneRosterDirectory(path)`
-- `parseOneRosterCsv(input)`
-- Zod schemas for supported CSV rows
-- inferred TypeScript row and dataset types
-- CSV parse/stringify helpers
-
-## Project Checks
-
-Run the full local verification suite from the repository root.
-
-```bash
-pnpm check
-```
-
-This runs TypeScript typechecking, Vitest tests, and builds across the workspace.
+From the repository root, run `pnpm check`. The [independent conformance checks](https://github.com/nicelion/oneroster-ts/blob/main/docs/csv-conformance.md) require the official fixture archive.

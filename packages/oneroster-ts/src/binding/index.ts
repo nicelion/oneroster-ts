@@ -1,8 +1,7 @@
 import { unzipSync, zipSync, strToU8 } from "fflate";
 import { decodeRow, encodeRow } from "./codec.js";
-import { stringifyCsv } from "../csv.js";
 import { Records, indexSnapshot, type ReceiverSnapshot } from "./records.js";
-import { readCsv, metadataKey } from "./csv.js";
+import { readCsv, metadataKey, stringifyCsv } from "./csv.js";
 import {
   schemas,
   type DataFilename,

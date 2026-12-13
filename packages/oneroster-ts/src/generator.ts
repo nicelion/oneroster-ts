@@ -1,8 +1,6 @@
 import { faker } from "@faker-js/faker";
 import type { AuthoredFileSet, Mode } from "./binding/index.js";
 
-export { generateOneRosterDataset } from "./legacy-generator.js";
-
 type Row<F extends keyof AuthoredFileSet["files"]> = NonNullable<AuthoredFileSet["files"][F]>["rows"][number];
 type AcademicSessionRow = Row<"academicSessions.csv">;
 type OrgRow = Row<"orgs.csv">;

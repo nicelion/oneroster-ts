@@ -28,19 +28,17 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node checks/package.mjs && node --conditions=browser checks/package.mjs && node checks/types.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
     "@faker-js/faker": "^9.6.0",
-    "adm-zip": "^0.5.16",
     "fflate": "^0.8.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@types/adm-zip": "^0.5.7",
     "@types/node": "^22.10.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",

@@ -82,3 +82,19 @@ export function readCsv(content: string | Uint8Array, expected: string[], issue:
   if (record === 2) issue("empty_file", "A supplied CSV requires at least one data row.");
   return rows;
 }
+
+export function stringifyCsv(headers: string[], rows: readonly Record<string, unknown>[]): string {
+  const lines = [headers.map(escapeCell).join(",")];
+  for (const row of rows) {
+    lines.push(headers.map((header) => escapeCell(row[header] ?? "")).join(","));
+  }
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+function escapeCell(value: unknown): string {
+  const stringValue = Array.isArray(value) ? value.join(",") : String(value ?? "");
+  if (/[",\r\n]/.test(stringValue)) {
+    return `"${stringValue.replaceAll('"', '""')}"`;
+  }
+  return stringValue;
+}

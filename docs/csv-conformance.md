@@ -1,0 +1,75 @@
+# OneRoster CSV Binding 1.2.1 verification
+
+On 2026-12-13 the package was checked against [1EdTech’s conformance test set](https://www.1edtech.org/standards/oneroster/conformance-testing). These checks cover example files and do not establish product certification.
+
+## Reproduce the import comparison
+
+Download and extract the [2023-11-12 archive](https://www.imsglobal.org/sites/default/files/OneRoster/OneRosterv1p2CSV_Conformance_TestSet_20231112v1.zip) outside the checkout. SHA-256 of the ZIP is `700cdef00b053ca1b3753e29c4621c28e44235b410a550c7891eaa7842202450`. The extracted directory has a 2022 date. Use the ZIP inventory because the HTML descriptions omit VRb001 through VRb008.
+
+From the workspace root, substitute the path containing ValidFileSet and InvalidFileSet.
+
+```sh
+pnpm --filter @nicelion/oneroster-ts build
+node packages/oneroster-ts/checks/imports.mjs /path/to/OneRosterv1p2CSV_Conformance_TestSet_20220707v1
+```
+
+The script calls the public Node package, checks each expected verdict and fails on unreviewed differences. The library has no fixture-specific exceptions.
+
+| Area | Valid accepted standalone | Invalid rejected standalone | Invalid rejected with empty receiver |
+| --- | ---: | ---: | ---: |
+| Rostering | 182/184 | 520/535 | 535/535 |
+| Resources | 22/24 | 136/150 | 145/150 |
+| Outcomes | 66/68 | 364/386 | 378/386 |
+| All | 270/276 | 1020/1071 | 1058/1071 |
+
+321 of 321 accepted standalone file sets also wrote and reparsed successfully. This checks validity, not record equality. The script parses all InvalidFileSet inputs both ways. No standalone rejection turned into an acceptance with an empty receiver.
+
+## [CSV binding](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/) decisions
+
+Six ValidFileSet rejections
+
+* VRb155, VRd155 — both classes and enrollments reference an ext:technicalCollege through schoolSourcedId. §§3.4 and 3.9 explicitly require type school. Extensible organization types do not change that constraint.
+* VCb101, VCd101 — classes reference district, local, national, state and department through schoolSourcedId (§3.4). VCb101 also repeats ROLE_8 in roles.csv (§3.18). Its manifest mode mismatch alone would only warrant a warning (§3.1).
+* VOb006, VOb007 — the former lacks results.csv for RESULT_001 (§3.17), the latter lacks lineItems.csv for LI_001 (§3.12). §3 requires complete Bulk references. The corresponding Delta fixtures can rely on receiver data.
+
+Thirteen InvalidFileSet acceptances in both contexts
+
+* ICd306, ICd312, ICd318 — BROKEN_SID is a unique legal assignment sourcedId in classResources, courseResources and userResources respectively. No row references the previous ID. There is no constraint tying those IDs to a known external value (§3 and §§3.5, 3.6, 3.21).
+* ICd309, ICd314 — members are identical to VCd105. Assignment titles are optional in classResources and courseResources (§§3.5, 3.6).
+* IOb212, IOd212, IOb213, IOd213 — §3.11 marks each line item score bound optional. Minimum-only (212) and maximum-only (213) are valid. §3.16 still applies to each supplied bound.
+* IOb231, IOd231 — scoreScaleValue uses the same brace-delimited mappings as valid examples. §3.19 allows strings and does not prohibit spaces after the colon.
+* IOb243, IOd243 — source unknown permits a string such as BROKEN_LEARNING_OBJECTIVE_ID. §3.15 applies the UUID URN constraint to CASE.
+
+## 38 receiver-dependent invalid Delta cases
+
+§3 treats Delta records as changes to receiver data. The following were accepted standalone. Every one failed with missing_reference when the receiver was explicitly empty. The comparison checks this diagnostic for every ID below.
+
+* Rostering (§§3.4, 3.7, 3.9, 3.13, 3.18, 3.20, 3.22) — IRd210 IRd211 IRd212 IRd217 IRd218 IRd234 IRd235 IRd236 IRd245 IRd246 IRd250 IRd253 IRd254 IRd259 IRd262
+* Resources (§§3.5, 3.6, 3.21) — ICd301 ICd310 ICd311 ICd315 ICd316 ICd321 ICd322 ICd323 ICd324
+* Outcomes (§§3.10–3.12, 3.16, 3.17, 3.19) — IOd208 IOd209 IOd210 IOd211 IOd216 IOd217 IOd228 IOd229 IOd230 IOd234 IOd235 IOd238 IOd239 IOd246
+
+## Independent CSV export checks, 2026-12-13
+
+Six synthetic archives from the built Node entry point passed the [official 1EdTech CSV ZIP validator](https://onerostervalidator.imsglobal.org:8443/oneroster-server-cts-webapp/fileValidation/1). All six HTML reports show the expected filename, Processing Version 1.2, Valid submitted file(s), and Conformant. These results concern the example files only. No account, personal data, email, or certification request was used.
+
+| Synthetic example | Data files excluding Manifest | Bulk | Delta |
+| --- | ---: | --- | --- |
+| Rostering | 9 | Conformant | Conformant |
+| Resources with Rostering | 13 | Conformant | Conformant |
+| Gradebook with Rostering | 17 | Conformant | Conformant |
+
+Each data file contains one record. The Resources and Gradebook examples include the roster targets so all references resolve. Each area uses a single mode per ZIP. Bulk rows leave processing fields blank. Delta rows are active additions as of 2025-10-12T12:00:00.000Z. The combined examples cover all 21 data files in both modes.
+
+## Reproduce the exports
+
+After building, run this command with a new empty output directory.
+
+```sh
+node packages/oneroster-ts/checks/exports.mjs /path/to/empty-directory
+```
+
+The generator validates each ZIP locally and checks the SHA-256 of its uncompressed members concatenated in filename order against the six reviewed archives. This comparison ignores variable ZIP timestamps. To repeat the independent check, upload one generated synthetic ZIP at a time to the validator, choose Run Conformance Checks, verify the filename, processing version and status, then choose Start Over. The script makes no network requests.
+
+## Shipped package
+
+The package build exercises Node import and require and the browser export condition. It compiles external consumer examples against the emitted declarations and checks callable signatures for JSDoc. A Chrome 158 run also exercised the browser bundle with File and Blob uploads, ZIP bytes and ArrayBuffer, named strings and bytes, malformed inputs, duplicate names and invalid writes.
