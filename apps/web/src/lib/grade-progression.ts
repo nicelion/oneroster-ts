@@ -1,4 +1,4 @@
-import type { RoleRow, UserRow } from '@nicelion/oneroster-ts';
+import type { RoleRow, UserRow } from '#lib/roster.js';
 import { isActiveOn } from './assignment-dates.js';
 
 export const districtGradeSequence: readonly string[] = ['09', '10', '11', '12'];

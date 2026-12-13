@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -56,9 +56,7 @@ function createBaseline() {
 function exportRevision(id: string, revision: number) {
 	const exportId = saveBulkExport(id, undefined, revision);
 	const zip = getExportZip(id, exportId)!.zip;
-	const parsed = parseOneRoster12BulkZip(zip);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return parsed.dataset;
+	return parseRoster(zip);
 }
 
 test('previews and exports exactly two new students with the chosen grade and class', () => {
@@ -93,9 +91,9 @@ test('previews and exports exactly two new students with the chosen grade and cl
 	]);
 	for (const { sourcedId, after } of users) {
 		expect(after).toMatchObject({
-			enabledUser: 'true',
+			enabledUser: true,
 			grades: ['10'],
-			orgSourcedIds: [schoolId],
+			primaryOrgSourcedId: schoolId,
 			agentSourcedIds: []
 		});
 		const exported = saved.users.find((user) => user.sourcedId === sourcedId);
@@ -107,7 +105,7 @@ test('previews and exports exactly two new students with the chosen grade and cl
 				roleType: 'primary',
 				orgSourcedId: schoolId,
 				beginDate: effectiveDate,
-				endDate: ''
+				endDate: undefined
 			}
 		]);
 		expect(
@@ -165,13 +163,13 @@ test('exports exact staff counts and only the selected staff class assignments',
 	const saved = exportRevision(id, revision);
 	const newRoles = saved.roles.slice(baseline.roles.length);
 	expect(newRoles).toMatchObject([
-		{ orgSourcedId: schoolId, role: 'teacher', beginDate: effectiveDate, endDate: '' },
-		{ orgSourcedId: schoolId, role: 'teacher', beginDate: effectiveDate, endDate: '' },
+		{ orgSourcedId: schoolId, role: 'teacher', beginDate: effectiveDate, endDate: undefined },
+		{ orgSourcedId: schoolId, role: 'teacher', beginDate: effectiveDate, endDate: undefined },
 		{
 			orgSourcedId: 'cedar-north',
 			role: 'siteAdministrator',
 			beginDate: effectiveDate,
-			endDate: ''
+			endDate: undefined
 		}
 	]);
 
@@ -189,7 +187,7 @@ test('exports exact staff counts and only the selected staff class assignments',
 				classSourcedId: sourcedId,
 				schoolSourcedId: schoolId,
 				role: 'teacher',
-				primary: 'false',
+				primary: false,
 				beginDate: effectiveDate,
 				endDate: '2026-12-21'
 			}))
@@ -232,4 +230,24 @@ test('does not preview a fractional count, a class at another school, or a class
 		previewRosterScenario(id, { effectiveDate: '2026-12-21', operations: [operation] }, modifiedAt)
 	).toThrow('has no term on the Effective date.');
 	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([1]);
+});
+
+test('an arriving aide keeps the staff role and uses an extended class enrollment role', () => {
+	const { id, baseline } = createBaseline();
+	const section = baseline.classes.find((row) => row.schoolSourcedId === schoolId)!;
+	const operations = [
+		{
+			kind: 'arrival',
+			group: 'staff',
+			count: 1,
+			schoolId,
+			role: 'aide',
+			classIds: [section.sourcedId]
+		}
+	] as const;
+	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
+	const saved = exportRevision(id, saveRosterScenario(id, preview.token));
+	const userSourcedId = saved.users.at(-1)!.sourcedId;
+	expect(saved.roles.at(-1)).toMatchObject({ userSourcedId, role: 'aide' });
+	expect(saved.enrollments.at(-1)).toMatchObject({ userSourcedId, role: 'ext:aide' });
 });

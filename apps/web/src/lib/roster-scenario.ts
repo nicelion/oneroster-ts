@@ -1,4 +1,4 @@
-import type { EnabledUser, OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import type { ClassPlacement } from './class-placement.js';
 import type { DistrictDeparture } from './district-departure.js';
 import type { ExportFile } from './export-selection.js';
@@ -10,7 +10,7 @@ import type { StaffRoleChange } from './staff-role-change.js';
 export type AccessChange = {
 	kind: 'access';
 	userId: string;
-	enabledUser: EnabledUser;
+	enabledUser: 'true' | 'false';
 };
 
 export type ClassEnrollmentChange = {
@@ -60,7 +60,7 @@ export type RosterRecordChange = {
 	[File in ExportFile]: {
 		file: File;
 		sourcedId: string;
-		before?: OneRosterDataset[File][number];
-		after?: OneRosterDataset[File][number];
+		before?: Roster[File][number];
+		after?: Roster[File][number];
 	};
 }[ExportFile];

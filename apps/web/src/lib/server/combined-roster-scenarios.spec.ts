@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
@@ -60,7 +60,7 @@ function createBaseline(openSectionFor?: string) {
 		);
 	}
 	saveBaseline(id, baseline);
-	return { id, baseline };
+	return { id, baseline: getRosterSnapshot(id, 1)!.dataset };
 }
 
 function saveAndExport(id: string, preview: ReturnType<typeof previewRosterScenario>) {
@@ -77,8 +77,7 @@ function saveAndExport(id: string, preview: ReturnType<typeof previewRosterScena
 	});
 	const exportId = saveBulkExport(id, undefined, revision);
 	const { zip } = getExportZip(id, exportId)!;
-	const parsed = parseOneRoster12BulkZip(zip);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
+	const parsed = parseRoster(zip);
 	for (const { file, sourcedId, after } of preview.changes) {
 		expect(saved.dataset[file].find((row) => row.sourcedId === sourcedId)).toEqual(after);
 	}
@@ -125,7 +124,7 @@ test('saves calendar creation, schedule copying, and grade advancement as one ro
 	)!;
 	expect(term.after).toMatchObject({ parentSourcedId: year.sourcedId, startDate: rolloverDate });
 
-	const { dataset: exported } = saveAndExport(id, preview);
+	const exported = saveAndExport(id, preview);
 	expect(
 		exported.users.filter(({ sourcedId }) => sourcedId === 'student-1' || sourcedId === 'student-6')
 	).toMatchObject([
@@ -179,14 +178,14 @@ test('advances and transfers the same student in one revision while retaining th
 	const student = {
 		sourcedId: userId,
 		grades: ['10'],
-		orgSourcedIds: [destinationSchoolId],
-		enabledUser: 'true'
+		primaryOrgSourcedId: destinationSchoolId,
+		enabledUser: true
 	};
 	const newRole = {
 		userSourcedId: userId,
 		orgSourcedId: destinationSchoolId,
 		beginDate: effectiveDate,
-		endDate: ''
+		endDate: undefined
 	};
 	const newEnrollment = {
 		userSourcedId: userId,
@@ -203,11 +202,9 @@ test('advances and transfers the same student in one revision while retaining th
 		{ file: 'enrollments', after: newEnrollment }
 	]);
 
-	const { dataset: exported, files } = saveAndExport(id, preview);
-	expect(exported.users.filter(({ sourcedId }) => sourcedId === userId)).toMatchObject([
-		{ ...student, orgSourcedIds: [sourceSchoolId, destinationSchoolId] }
-	]);
-	expect(files.find(({ name }) => name === 'users.csv')?.rows).toContainEqual(
+	const exported = saveAndExport(id, preview);
+	expect(exported.users.filter(({ sourcedId }) => sourcedId === userId)).toMatchObject([student]);
+	expect(exported.users).toContainEqual(
 		expect.objectContaining({ sourcedId: userId, primaryOrgSourcedId: destinationSchoolId })
 	);
 	expect(exported.roles.filter(({ userSourcedId }) => userSourcedId === userId)).toMatchObject([

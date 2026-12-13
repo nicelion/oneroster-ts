@@ -1,18 +1,18 @@
-import type { EnrollmentRole, OneRosterDataset, SourcedId } from '@nicelion/oneroster-ts';
+import type { EnrollmentRole, Roster } from '#lib/roster.js';
 import { classTermDates, classTermEndOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
 import { nextAssignmentId } from './assignment-ids';
 import { RosterInputError } from './district-roster';
 
 export function addClassEnrollment(
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	{
 		userId,
 		schoolId,
 		classId,
 		role
 	}: {
-		userId: SourcedId;
-		schoolId: SourcedId;
+		userId: string;
+		schoolId: string;
 		classId: string;
 		role: EnrollmentRole;
 	},
@@ -33,7 +33,7 @@ export function addClassEnrollment(
 		if (row.userSourcedId !== userId || row.classSourcedId !== classId || row.role !== role) {
 			return false;
 		}
-		const overlapStart = row.beginDate > date ? row.beginDate : date;
+		const overlapStart = row.beginDate && row.beginDate > date ? row.beginDate : date;
 		return overlapStart < endDate && isEnrollmentActiveOn(row, overlapStart, termsByClass);
 	});
 	if (alreadyEnrolled) {
@@ -43,13 +43,11 @@ export function addClassEnrollment(
 	}
 	dataset.enrollments.push({
 		sourcedId: nextAssignmentId(dataset, 'enrollment'),
-		status: '',
-		dateLastModified: '',
 		classSourcedId: section.sourcedId,
 		schoolSourcedId: schoolId,
 		userSourcedId: userId,
 		role,
-		primary: role === 'teacher' ? 'false' : '',
+		primary: role === 'teacher' ? false : undefined,
 		beginDate: date,
 		endDate
 	});

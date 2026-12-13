@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { UserRow } from '@nicelion/oneroster-ts';
+	import type { UserRow } from '#lib/roster.js';
 	import { staffRoleNames } from '#lib/staff-role.js';
 	import {
 		activeStaffRoles,

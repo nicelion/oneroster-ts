@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOneRoster12BulkZip } from '@nicelion/oneroster-ts';
+import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import {
@@ -52,17 +52,15 @@ function createBaseline() {
 	saveBaseline(id, generateDistrictBaseline(profile));
 	const baseline = getRosterSnapshot(id)!;
 	const teacher = baseline.dataset.users.find(
-		(user) => user.role === 'teacher' && user.orgSourcedIds[0] === 'pine-middle'
+		(user) => user.sourcedId === 'teacher-2' && user.primaryOrgSourcedId === 'pine-middle'
 	)!;
 	return { id, profile, baseline, teacher };
 }
 
 function downloadRoster(id: string, exportId: string) {
 	const zip = getExportZip(id, exportId)!.zip;
-	const parsed = parseOneRoster12BulkZip(zip);
-	expect(parsed.valid).toBe(true);
-	if (!parsed.valid) throw new Error(JSON.stringify(parsed.errors));
-	return { zip, dataset: parsed.dataset };
+	const parsed = parseRoster(zip);
+	return { zip, dataset: parsed };
 }
 
 test('previews, saves, reopens, and exports a dated access-only change for a teacher', () => {
@@ -80,7 +78,7 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 			file: 'users',
 			sourcedId: teacher.sourcedId,
 			before: teacher,
-			after: { ...teacher, enabledUser: 'false' }
+			after: { ...teacher, enabledUser: false }
 		}
 	]);
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
@@ -93,7 +91,7 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 		revision: 2,
 		scenario: { sourceRevision: 1, effectiveDate, modifiedAt, operations }
 	});
-	expect(reopened.dataset.users).toContainEqual({ ...teacher, enabledUser: 'false' });
+	expect(reopened.dataset.users).toContainEqual({ ...teacher, enabledUser: false });
 	expect(reopened.dataset.roles).toEqual(baseline.dataset.roles);
 	expect(reopened.dataset.enrollments).toEqual(baseline.dataset.enrollments);
 	expect(getRosterSnapshot(id, 1)).toEqual(baseline);
@@ -106,7 +104,7 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 	expect(after.dataset).toEqual({
 		...before,
 		users: before.users.map((user) =>
-			user.sourcedId === teacher.sourcedId ? { ...user, enabledUser: 'false' } : user
+			user.sourcedId === teacher.sourcedId ? { ...user, enabledUser: false } : user
 		)
 	});
 	expect(getExportZip(id, exportId)?.zip).toEqual(after.zip);
@@ -137,7 +135,7 @@ test('requires a refreshed preview and re-enables the same teacher without rewri
 		{
 			file: 'users',
 			sourcedId: teacher.sourcedId,
-			before: { ...teacher, enabledUser: 'false' },
+			before: { ...teacher, enabledUser: false },
 			after: teacher
 		}
 	]);
@@ -145,6 +143,6 @@ test('requires a refreshed preview and re-enables the same teacher without rewri
 	expect(getRosterSnapshot(id)?.dataset).toEqual(baseline.dataset);
 	const historical = saveBulkExport(id, undefined, 2);
 	expect(downloadRoster(id, historical).dataset.users).toContainEqual(
-		expect.objectContaining({ sourcedId: teacher.sourcedId, enabledUser: 'false' })
+		expect.objectContaining({ sourcedId: teacher.sourcedId, enabledUser: false })
 	);
 });

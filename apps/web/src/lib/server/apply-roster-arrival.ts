@@ -1,10 +1,6 @@
 import { createHash } from 'node:crypto';
-import {
-	generateOneRosterDataset,
-	userRoleSchema,
-	type OneRosterDataset,
-	type SourcedId
-} from '@nicelion/oneroster-ts';
+import { generateOneRosterFileSet } from '@nicelion/oneroster-ts';
+import { rosterRows, type Roster } from '#lib/roster.js';
 import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
 import { isStaffRole, staffEnrollmentRoles } from '#lib/staff-role.js';
 import { exportFiles } from '#lib/export-selection.js';
@@ -12,11 +8,7 @@ import { districtGradeSequence } from '#lib/grade-progression.js';
 import { type RosterArrival } from '#lib/roster-arrival.js';
 import { RosterInputError } from './district-roster';
 
-export function applyRosterArrival(
-	dataset: OneRosterDataset,
-	operation: RosterArrival,
-	date: string
-) {
+export function applyRosterArrival(dataset: Roster, operation: RosterArrival, date: string) {
 	const { count, schoolId, classIds, group } = operation;
 	if (!Number.isSafeInteger(count) || count < 1) {
 		throw new RosterInputError('Enter a positive whole-person arrival count.');
@@ -61,7 +53,7 @@ export function applyRosterArrival(
 	const nextOrdinal = { student: 1, staff: 1, role: 1, enrollment: 1 };
 	function nextId(kind: keyof typeof nextOrdinal) {
 		for (;;) {
-			const id = `scenario-arrival-${kind}-${nextOrdinal[kind]++}` as SourcedId;
+			const id = `scenario-arrival-${kind}-${nextOrdinal[kind]++}`;
 			if (used.has(id)) continue;
 			used.add(id);
 			return id;
@@ -73,23 +65,23 @@ export function applyRosterArrival(
 		.update(JSON.stringify([school.sourcedId, date, firstUserId]))
 		.digest()
 		.readUInt32BE();
-	const generated = generateOneRosterDataset({
-		mode: 'bulk',
-		seed,
-		counts: {
-			districts: 1,
-			schoolsPerDistrict: 1,
-			studentsPerSchool: group === 'student' ? count : 0,
-			teachersPerSchool: group === 'staff' ? count : 0,
-			adminsPerSchool: 0,
-			parentsPerStudent: 0,
-			coursesPerSchool: 0,
-			classesPerSchool: 0
-		},
-		gradeBands: group === 'student' ? [operation.grade] : undefined
-	});
-
-	const legacyRole = userRoleSchema.safeParse(role);
+	const generated = rosterRows(
+		generateOneRosterFileSet({
+			mode: 'bulk',
+			seed,
+			counts: {
+				districts: 1,
+				schoolsPerDistrict: 1,
+				studentsPerSchool: group === 'student' ? count : 0,
+				teachersPerSchool: group === 'staff' ? count : 0,
+				adminsPerSchool: 0,
+				parentsPerStudent: 0,
+				coursesPerSchool: 0,
+				classesPerSchool: 0
+			},
+			gradeBands: group === 'student' ? [operation.grade] : undefined
+		})
+	);
 	for (const [index, user] of generated.users.entries()) {
 		const sourcedId = index === 0 ? firstUserId : nextId(group);
 		dataset.users.push({
@@ -98,32 +90,26 @@ export function applyRosterArrival(
 			identifier: sourcedId,
 			username: sourcedId,
 			email: `${sourcedId}@example.edu`,
-			orgSourcedIds: [school.sourcedId],
-			role: legacyRole.success ? legacyRole.data : 'administrator'
+			primaryOrgSourcedId: school.sourcedId
 		});
 		dataset.roles.push({
 			sourcedId: nextId('role'),
-			status: '',
-			dateLastModified: '',
 			userSourcedId: sourcedId,
 			roleType: 'primary',
 			role,
 			beginDate: date,
-			endDate: '',
-			orgSourcedId: school.sourcedId,
-			userProfile: ''
+			endDate: undefined,
+			orgSourcedId: school.sourcedId
 		});
 		if (!enrollmentRole) continue;
 		for (const { classSourcedId, endDate } of sections) {
 			dataset.enrollments.push({
 				sourcedId: nextId('enrollment'),
-				status: '',
-				dateLastModified: '',
 				classSourcedId,
 				schoolSourcedId: school.sourcedId,
 				userSourcedId: sourcedId,
 				role: enrollmentRole,
-				primary: enrollmentRole === 'teacher' ? 'false' : '',
+				primary: enrollmentRole === 'teacher' ? false : undefined,
 				beginDate: date,
 				endDate
 			});

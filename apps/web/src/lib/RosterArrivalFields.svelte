@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+	import type { Roster } from '#lib/roster.js';
 	import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
 	import { isStaffRole, staffRoleNames, staffEnrollmentRoles } from '#lib/staff-role.js';
 	import { districtGradeSequence } from '#lib/grade-progression.js';
@@ -16,7 +16,7 @@
 		values
 	}: {
 		group: ArrivalGroup;
-		roster: Pick<OneRosterDataset, 'orgs' | 'classes' | 'academicSessions'>;
+		roster: Pick<Roster, 'orgs' | 'classes' | 'academicSessions'>;
 		effectiveDate: string;
 		values?: ArrivalFields;
 	} = $props();

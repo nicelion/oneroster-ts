@@ -1,12 +1,12 @@
-import type { EnrollmentRow, OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { EnrollmentRow, Roster } from '#lib/roster.js';
 
-type AssignmentDates = { beginDate: string; endDate: string };
+type AssignmentDates = { beginDate?: string; endDate?: string };
 
 export function isActiveOn({ beginDate, endDate }: AssignmentDates, date: string) {
 	return (!beginDate || beginDate <= date) && (!endDate || date < endDate);
 }
 
-export function classTermDates(dataset: Pick<OneRosterDataset, 'academicSessions' | 'classes'>) {
+export function classTermDates(dataset: Pick<Roster, 'academicSessions' | 'classes'>) {
 	const sessions = new Map(dataset.academicSessions.map((session) => [session.sourcedId, session]));
 	return new Map(
 		dataset.classes.map((section) => [

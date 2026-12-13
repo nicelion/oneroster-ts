@@ -54,6 +54,12 @@ importers:
       '@tanstack/svelte-table':
         specifier: ^9
         version: 9.3.2(svelte@5.60.2(@typescript-eslint/types@8.75.0))
+      csv-parse:
+        specifier: ^7.0.3
+        version: 7.0.3
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -3520,6 +3526,9 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  csv-parse@7.0.3:
+    resolution: {integrity: sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw==}
 
   debounce@1.2.1:
     resolution: {integrity: sha512-XRRe6Glud4rd/ZGQfiV1ruXSfbvfJedlV9Y6zOlP+2K04vBYiJEte6stfFkCP03aMnY5tsipamumUjL14fofug==}
@@ -11479,6 +11488,8 @@ snapshots:
       css-tree: 2.2.1
 
   csstype@3.2.4: {}
+
+  csv-parse@7.0.3: {}
 
   debounce@1.2.1: {}
 

@@ -1,4 +1,5 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import { addDatedRole } from './add-dated-role';
+import type { Roster } from '#lib/roster.js';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
 import type { ClassEnrollmentChange, SchoolTransfer } from '#lib/roster-scenario.js';
 import { nextAssignmentId } from './assignment-ids';
@@ -6,12 +7,7 @@ import { addClassEnrollment } from './class-enrollments';
 import { RosterInputError } from './district-roster';
 import { endAssignmentOn } from './end-assignment';
 
-function studentAtSchool(
-	dataset: OneRosterDataset,
-	userId: string,
-	schoolId: string,
-	date: string
-) {
+function studentAtSchool(dataset: Roster, userId: string, schoolId: string, date: string) {
 	return dataset.roles.filter(
 		(role) =>
 			role.userSourcedId === userId &&
@@ -22,7 +18,7 @@ function studentAtSchool(
 }
 
 export function applyClassEnrollmentChange(
-	dataset: OneRosterDataset,
+	dataset: Roster,
 	operation: ClassEnrollmentChange,
 	date: string
 ) {
@@ -60,11 +56,7 @@ export function applyClassEnrollmentChange(
 	endAssignmentOn(source, date);
 }
 
-export function applySchoolTransfer(
-	dataset: OneRosterDataset,
-	operation: SchoolTransfer,
-	date: string
-) {
+export function applySchoolTransfer(dataset: Roster, operation: SchoolTransfer, date: string) {
 	const { userId, sourceSchoolId, destinationSchoolId, destinationClassIds } = operation;
 	const user = dataset.users.find(({ sourcedId }) => sourcedId === userId);
 	const sourceSchool = dataset.orgs.find(
@@ -120,17 +112,12 @@ export function applySchoolTransfer(
 	for (const role of sourceRoles) endAssignmentOn(role, date);
 
 	const previous = sourceRoles.find(({ roleType }) => roleType === 'primary') ?? sourceRoles[0];
-	dataset.roles.push({
+	addDatedRole(dataset, {
 		...previous,
 		sourcedId: nextAssignmentId(dataset, 'role'),
 		orgSourcedId: destination.sourcedId,
-		status: '',
-		dateLastModified: '',
 		beginDate: date,
-		endDate: ''
+		endDate: undefined
 	});
-	const membershipOrder = user.orgSourcedIds.includes(sourceSchool.sourcedId)
-		? user.orgSourcedIds.map((id) => (id === sourceSchool.sourcedId ? destination.sourcedId : id))
-		: [...user.orgSourcedIds, destination.sourcedId];
-	user.orgSourcedIds = [...new Set(membershipOrder)];
+	user.primaryOrgSourcedId = destination.sourcedId;
 }

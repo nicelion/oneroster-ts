@@ -1,4 +1,4 @@
-import type { OneRosterDataset, RoleRow } from '@nicelion/oneroster-ts';
+import type { Roster, RoleRow } from '#lib/roster.js';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from './assignment-dates.js';
 import { isStaffRole, type StaffRole } from './staff-role.js';
 
@@ -26,7 +26,7 @@ export type StaffRoleChangeFields = {
 export const teachingAssignmentFieldPrefix = 'staffRoleChange.teachingAssignments.';
 
 export type StaffRoleRoster = Pick<
-	OneRosterDataset,
+	Roster,
 	'academicSessions' | 'classes' | 'enrollments' | 'roles' | 'orgs'
 >;
 

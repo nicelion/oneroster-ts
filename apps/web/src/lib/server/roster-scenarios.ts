@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { isCalendarDate } from '#lib/calendar-date.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterScenario, RosterScenarioInput } from '#lib/roster-scenario.js';
@@ -16,7 +16,7 @@ type PreviewClaim = RosterScenario & {
 	resultDigest: string;
 };
 
-function digest(dataset: OneRosterDataset) {
+function digest(dataset: Roster) {
 	return createHash('sha256').update(JSON.stringify(dataset)).digest('hex');
 }
 

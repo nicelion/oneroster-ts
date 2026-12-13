@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { OneRosterDataset, UserRow } from '@nicelion/oneroster-ts';
+	import type { Roster, UserRow } from '#lib/roster.js';
 	import {
 		classTermDates,
 		classTermEndOn,
@@ -14,10 +14,7 @@
 		effectiveDate,
 		values
 	}: {
-		roster: Pick<
-			OneRosterDataset,
-			'academicSessions' | 'classes' | 'enrollments' | 'roles' | 'orgs'
-		>;
+		roster: Pick<Roster, 'academicSessions' | 'classes' | 'enrollments' | 'roles' | 'orgs'>;
 		users: Pick<UserRow, 'sourcedId' | 'givenName' | 'familyName'>[];
 		effectiveDate: string;
 		values?: StudentMovementFields;

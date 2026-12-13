@@ -1,4 +1,4 @@
-import type { DatasetKey } from '@nicelion/oneroster-ts';
+import type { Kind } from '@nicelion/oneroster-ts';
 
 export const exportFiles = [
 	'academicSessions',
@@ -8,7 +8,7 @@ export const exportFiles = [
 	'users',
 	'roles',
 	'enrollments'
-] as const satisfies readonly DatasetKey[];
+] as const satisfies readonly Kind[];
 
 export type ExportFile = (typeof exportFiles)[number];
 export type FileCounts = Record<ExportFile, number>;

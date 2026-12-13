@@ -1,4 +1,4 @@
-import type { EnrollmentRole, RoleRow } from '@nicelion/oneroster-ts';
+import type { EnrollmentRole, RoleRow } from '#lib/roster.js';
 
 export const staffRoleNames = {
 	aide: 'Aide',
@@ -18,7 +18,7 @@ export function isStaffRole(role: string): role is StaffRole {
 }
 
 export const staffEnrollmentRoles: Record<StaffRole, EnrollmentRole | undefined> = {
-	aide: 'aide',
+	aide: 'ext:aide',
 	counselor: undefined,
 	districtAdministrator: 'administrator',
 	principal: 'administrator',

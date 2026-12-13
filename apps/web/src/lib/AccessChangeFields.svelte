@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { UserRow } from '@nicelion/oneroster-ts';
+	import type { UserRow } from '#lib/roster.js';
 	import { SvelteSet } from 'svelte/reactivity';
 
 	let {
@@ -173,7 +173,7 @@
 								<td class="py-3 pr-3 font-mono text-xs wrap-anywhere text-slate-600">
 									{user.sourcedId}
 								</td>
-								<td class="py-3">{user.enabledUser === 'true' ? 'Enabled' : 'Disabled'}</td>
+								<td class="py-3">{user.enabledUser ? 'Enabled' : 'Disabled'}</td>
 							</tr>
 						{/each}
 					</tbody>

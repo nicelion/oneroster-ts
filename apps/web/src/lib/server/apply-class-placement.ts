@@ -1,4 +1,4 @@
-import type { OneRosterDataset } from '@nicelion/oneroster-ts';
+import type { Roster } from '#lib/roster.js';
 import { classTermDates } from '#lib/assignment-dates.js';
 import {
 	activePlacementRoles,
@@ -9,8 +9,8 @@ import { addClassEnrollment } from './class-enrollments';
 import { RosterInputError } from './district-roster';
 
 export function applyClassPlacement(
-	source: OneRosterDataset,
-	dataset: OneRosterDataset,
+	source: Roster,
+	dataset: Roster,
 	{ userId, schoolId, role, classIds }: ClassPlacement,
 	date: string
 ) {
