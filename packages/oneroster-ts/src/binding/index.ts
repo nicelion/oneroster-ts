@@ -117,6 +117,13 @@ export interface BindingOptions {
   /** Exchange version declared by the OneRoster CSV 1.2.1 binding. */
   version: "1.2";
   /**
+   * Accept reordered standard columns in data files and the manifest. Defaults to `false`.
+   * Each affected file produces an `unordered_headers` warning on record 1.
+   * Names must still match exactly, occur once, and precede any metadata columns.
+   * Previews retain input order. The writer always emits standard order.
+   */
+  allowUnorderedHeaders?: boolean;
+  /**
    * Known target IDs for delta references. Omitting this option allows external
    * references with warnings. Passing `{ files: {} }` makes every missing target an error.
    */
@@ -247,6 +254,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
   if (config.version !== "1.2") throw new RangeError("Expected OneRoster version 1.2.");
   const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
+  const allowUnorderedHeaders = config.allowUnorderedHeaders === true;
 
   const referenceCheck = receiver ? "receiver" : "standalone";
 
@@ -291,7 +299,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
       }
       names.add(name);
       function read(expected: string[], metadata = true) {
-        const rows = readCsv(content, expected, issue, metadata);
+        const rows = readCsv(content, expected, issue, { metadata, allowUnorderedHeaders });
         if (preview && rows.length) {
           preview.push({
             name,

@@ -121,6 +121,71 @@ it.each([
   expect(JSON.stringify(result.diagnostics)).not.toContain("District");
 });
 
+const flexible = createOneRoster({ version: "1.2", allowUnorderedHeaders: true });
+const reordered = `type,name,sourcedId,status,dateLastModified,identifier,parentSourcedId,metadata.zone
+district,District,001,,,,,
+ext:academy,"École, Nord",002,,,009,001,A
+`;
+
+it("only accepts reordered columns by opt-in and preserves the original preview", () => {
+  const input = upload(reordered);
+  for (const strict of [api, createOneRoster({ version: "1.2", allowUnorderedHeaders: false })]) {
+    expect(strict.parse(input)).toMatchObject({ valid: false, diagnostics: [{ code: "invalid_header" }] });
+  }
+  expect(flexible.parse(upload())).toEqual(api.parse(upload()));
+  const parsed = flexible.parse(input, { includeCsv: true });
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  expect(parsed.diagnostics).toMatchObject([
+    { code: "unordered_headers", severity: "warning", file: "orgs.csv", record: 1 }
+  ]);
+  expect(flexible.validate(input)).toEqual({
+    valid: true, diagnostics: parsed.diagnostics, referenceCheck: "standalone"
+  });
+  expect(parsed.data.csv?.[1]?.headers).toEqual(reordered.split("\n")[0]!.split(","));
+  expect(parsed.data.csv?.[1]?.rows[1]).toEqual(["ext:academy", "École, Nord", "002", "", "", "009", "001", "A"]);
+  expect(parsed.data.files["orgs.csv"]?.rows[1]).toMatchObject({
+    sourcedId: "002", type: "ext:academy", name: "École, Nord", "metadata.zone": "A"
+  });
+  const output = flexible.write(parsed.data);
+  if (!output.valid) throw Error("Expected canonical output");
+  expect(output.data[1]?.content.split("\r\n")[0]).toBe(header + ",metadata.zone");
+  expect(api.parse(output.data)).toEqual(api.parse(upload()));
+});
+
+it("does not allow metadata in a reordered manifest", () => {
+  const result = flexible.validate(upload(orgs, "value,propertyName,metadata.source\n"));
+  expect(result.valid).toBe(false);
+  expect(result.diagnostics).toContainEqual(
+    expect.objectContaining({ file: "manifest.csv", code: "invalid_header", severity: "error" })
+  );
+});
+
+it.each([
+  reordered.replace("type,", ""),
+  reordered.replace("identifier,", ""),
+  reordered.replace("type,", "Type,"),
+  reordered.replace("name,", "other,"),
+  reordered.replace("name,", "type,"),
+  reordered.replace("metadata.zone", "metadata.zone,metadata.zone"),
+  reordered.replace("parentSourcedId,metadata.zone", "metadata.zone,parentSourcedId"),
+  reordered.replace("metadata.zone", "extra")
+])("still rejects invalid header sets with allowUnorderedHeaders %#", content => {
+  expect(flexible.parse(upload(content))).toMatchObject({
+    valid: false, diagnostics: [{ code: "invalid_header", severity: "error" }]
+  });
+});
+
+it.each([
+  [reordered.replace("001,A", "001,A,B"), "invalid_width"],
+  [reordered.replace("ext:academy", "invalid"), "invalid_field"],
+  [reordered.replace("001,A", "999,A"), "missing_reference"]
+])("still validates reordered records %#", (content, code) => {
+  const result = flexible.parse(upload(content));
+  expect(result.valid).toBe(false);
+  expect(result.diagnostics).toContainEqual(expect.objectContaining({ code, severity: "error", record: 3 }));
+  expect(result).not.toHaveProperty("data");
+});
+
 it("counts logical records once, accumulates cell issues, and redacts values", () => {
   const result = api.parse(
     upload(`${header}

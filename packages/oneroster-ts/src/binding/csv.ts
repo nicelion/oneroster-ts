@@ -7,7 +7,37 @@ export interface CsvRow {
   values: Record<string, string>;
 }
 
-export function readCsv(content: string | Uint8Array, expected: string[], issue: Issue, metadata = true) {
+interface HeaderOptions {
+  metadata: boolean;
+  allowUnorderedHeaders: boolean;
+}
+
+function checkHeader(header: string[], expected: string[], issue: Issue, options: HeaderOptions) {
+  const names = new Set(header);
+  const reordered = expected.some((field, index) => header[index] !== field);
+  const extra = header.slice(expected.length);
+  if (
+    names.size !== header.length ||
+    extra.some(key => !options.metadata || !metadataKey.test(key)) ||
+    (reordered && !options.allowUnorderedHeaders) ||
+    expected.some(field => !names.has(field))
+  ) {
+    issue("invalid_header", "Expected unique, ordered OneRoster columns.", 1);
+    return false;
+  }
+  if (reordered) {
+    issue(
+      "unordered_headers",
+      "Columns are out of OneRoster order. Values were matched by header name.",
+      1,
+      undefined,
+      "warning"
+    );
+  }
+  return true;
+}
+
+export function readCsv(content: string | Uint8Array, expected: string[], issue: Issue, options: HeaderOptions) {
   let text: string;
   try {
     text =
@@ -55,14 +85,7 @@ export function readCsv(content: string | Uint8Array, expected: string[], issue:
       if (char === "\r" && text[i + 1] === "\n") i++;
       if (record === 1) {
         header = cells;
-        if (
-          expected.some((field, index) => header[index] !== field) ||
-          header.slice(expected.length).some((key) => !metadata || !metadataKey.test(key)) ||
-          new Set(header).size !== header.length
-        ) {
-          issue("invalid_header", "Expected unique, ordered OneRoster columns.", 1);
-          return [];
-        }
+        if (!checkHeader(header, expected, issue, options)) return [];
       } else if (cells.length !== header.length) {
         issue("invalid_width", "Record width differs from header.", record);
       } else {

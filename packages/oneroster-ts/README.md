@@ -29,6 +29,8 @@ In Node and browsers, pass ZIP bytes (`Uint8Array` or `ArrayBuffer`) or a list o
 
 For a preview, use `api.parse(input, { includeCsv: true })`. On success, `data.csv` lists the Manifest and data files in input order. Each entry includes `name`, `headers` and `rows` with string cells, preserving blank cells and comma-separated lists before conversion.
 
+Header order is strict by default. If a supplier sends correctly named columns in a different order, use `createOneRoster({ version: "1.2", allowUnorderedHeaders: true })`. Both `parse` and `validate` report an `unordered_headers` warning for each affected file. All standard headers must still appear exactly once with the correct case, followed by any permitted metadata. Previews retain the original order and exports use the standard order.
+
 `validate` accepts uploads and authored records. It returns `valid`, `diagnostics` and `referenceCheck`. Only successful `parse` and `write` results include `data`. Diagnostics count the header as record 1. The messages omit raw cell values.
 
 ## Author and publish records

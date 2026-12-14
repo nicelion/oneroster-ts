@@ -26,6 +26,17 @@ console.log(api.validate({ files: {} }).valid); // false
 
 ## Properties
 
+### allowUnorderedHeaders?
+
+> `optional` **allowUnorderedHeaders?**: `boolean`
+
+Accept reordered standard columns in data files and the manifest. Defaults to `false`.
+Each affected file produces an `unordered_headers` warning on record 1.
+Names must still match exactly, occur once, and precede any metadata columns.
+Previews retain input order. The writer always emits standard order.
+
+***
+
 ### receiverSnapshot?
 
 > `optional` **receiverSnapshot?**: [`ReceiverSnapshot`](ReceiverSnapshot.md)

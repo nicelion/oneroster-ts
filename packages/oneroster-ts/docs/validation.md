@@ -32,6 +32,57 @@ console.log(check.diagnostics.map(d => [d.code, d.file]));
 
 `requiredFiles` applies to reads and writes. Every supplied file is still checked. Use a separate configuration for partial deltas if the sender can omit unchanged files. An unsupported version throws a `RangeError` when you create the API.
 
+## Accept reordered headers
+
+By default, `parse` and `validate` reject columns outside the order required by
+[OneRoster CSV Binding §3](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/#csv-format).
+If a supplier moves columns together with their values, set `allowUnorderedHeaders: true`
+for that integration. The reader matches each cell to the header above it.
+
+This example puts `type` before `name` in `orgs.csv` and uses the writer to generate the manifest.
+
+```ts
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+const strict = createOneRoster({ version: "1.2" });
+const supplier = createOneRoster({ version: "1.2", allowUnorderedHeaders: true });
+const files = strict.write({
+  files: {
+    "orgs.csv": {
+      mode: "bulk",
+      rows: [{ sourcedId: "001", type: "district", name: "Lake District" }]
+    }
+  }
+});
+if (!files.valid) throw new Error(JSON.stringify(files.diagnostics));
+
+const input = files.data.map(file => file.name === "orgs.csv"
+  ? { name: file.name, content:
+      "sourcedId,status,dateLastModified,type,name,identifier,parentSourcedId\n" +
+      "001,,,district,Lake District,,\n" }
+  : file);
+
+console.log(strict.validate(input).valid); // false
+const result = supplier.parse(input, { includeCsv: true });
+if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+console.log(result.diagnostics[0]?.code); // unordered_headers
+console.log(result.data.files["orgs.csv"]?.rows[0]?.name); // Lake District
+
+const corrected = supplier.write(result.data);
+if (corrected.valid) console.log(strict.validate(corrected.data).valid); // true
+```
+
+Each reordered file, including `manifest.csv`, produces one warning on record 1.
+The CSV preview preserves the supplied order. Both loose CSV and ZIP exports use
+the standard order. A successful import with this warning still means the original
+file violated the binding's order rule.
+
+All standard headers must appear exactly once, including those for optional values.
+Case must match, and `metadata.*` columns must follow the standard columns in data
+files. Row widths, values, and references are still checked. If a supplier moved
+only the labels, two text fields could be swapped without a validation error.
+Confirm that the values moved with their headers before enabling this option.
+
 ## Locate a broken reference
 
 This school names a parent district that the bulk exchange omits.
@@ -71,6 +122,7 @@ Use `code` for program logic and `message` for a readable explanation. Each diag
 | `missing_file`, `undeclared_file` | Match the manifest declarations to the files actually supplied. |
 | `required_file` | Check the integration's required list, even if the manifest declares the file absent. |
 | `invalid_header`, `invalid_width` | Check column case and order, trailing metadata, quoting, and blank cells. |
+| `unordered_headers` | The reader accepted reordered columns by name. Verify the supplier moved each column's values with its header. |
 | `empty_file` | Provide at least one row or omit the file and declare it absent. |
 | `missing_role` | Include a role for each bulk user. |
 | `invalid_reference_type` | Check the target's kind. For example, a class must point to a school. |

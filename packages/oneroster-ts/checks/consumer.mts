@@ -1,5 +1,7 @@
 import { createOneRoster, type RecordId } from "@nicelion/oneroster-ts";
 
+createOneRoster({ version: "1.2", allowUnorderedHeaders: true });
+
 const result = createOneRoster({ version: "1.2" }).parse(new Uint8Array());
 if (result.valid) {
   const id: RecordId<"users"> = result.data.files["roles.csv"]!.rows[0]!.userSourcedId;
