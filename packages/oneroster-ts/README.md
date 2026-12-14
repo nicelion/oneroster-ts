@@ -29,9 +29,11 @@ In Node and browsers, pass ZIP bytes (`Uint8Array` or `ArrayBuffer`) or a list o
 
 For a preview, use `api.parse(input, { includeCsv: true })`. On success, `data.csv` lists the Manifest and data files in input order. Each entry includes `name`, `headers` and `rows` with string cells, preserving blank cells and comma-separated lists before conversion.
 
-Header order is strict by default. If a supplier sends correctly named columns in a different order, use `createOneRoster({ version: "1.2", allowUnorderedHeaders: true })`. Both `parse` and `validate` report an `unordered_headers` warning for each affected file. All standard headers must still appear exactly once with the correct case, followed by any permitted metadata. Previews retain the original order and exports use the standard order.
+Header order is strict by default. If a supplier sends correctly named columns in a different order, use `createOneRoster({ version: "1.2", allowUnorderedHeaders: true })`. Both `parse` and `validate` report an `unordered_headers` warning for each affected file. With this option alone, all standard headers must still appear exactly once with the correct case, followed by any permitted metadata. Previews retain the original order and exports use the standard order.
 
 Extra columns are rejected by default. Set `ignoreUnknownHeaders: true` independently to accept vendor columns such as `buildingCode`. Each ignored header produces an `unknown_header_ignored` warning with its name in `field`. Ignored values remain in CSV previews but are excluded from typed records and re-exports. To preserve vendor data on export, use a trailing `metadata.*` column instead.
+
+Missing columns are rejected by default, even for optional values. Set `allowMissingOptionalHeaders: true` to treat omitted optional columns as blank and report a `missing_optional_header` warning for each one. Both manifest headers, required fields, `status`, and `dateLastModified` remain mandatory. See [examples and interactions with other header options](./docs/validation.md#allow-missing-optional-headers).
 
 `validate` accepts uploads and authored records. It returns `valid`, `diagnostics` and `referenceCheck`. Only successful `parse` and `write` results include `data`. Diagnostics count the header as record 1. The messages omit raw cell values.
 

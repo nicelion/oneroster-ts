@@ -54,22 +54,23 @@ it("warns once per reordered file on a browser upload and rewrites a strict ZIP"
   expect(node.parse(output.data)).toEqual(node.parse(archive));
 });
 
-it("combines both header options on ZIP uploads and drops ignored cells on export", async () => {
+it("combines all three header options on ZIP uploads and drops ignored cells on export", async () => {
   const control = written.data[0]!.content.trimEnd().split("\r\n")
     .map((line, index) => line + (index === 0 ? ",vendor" : ",extra")).join("\r\n");
   const bytes = zipSync({
     "manifest.csv": strToU8(control),
-    "orgs.csv": strToU8("name,localCode,sourcedId,status,dateLastModified,type,identifier,parentSourcedId\nÉcole,X,001,,,district,,")
+    "orgs.csv": strToU8("name,identifer,sourcedId,status,dateLastModified,type,parentSourcedId\nÉcole,X,001,,,district,")
   });
   const input = new Blob([new Uint8Array(bytes)]);
-  const config = { ...options, allowUnorderedHeaders: true, ignoreUnknownHeaders: true };
+  const config = { ...options, allowUnorderedHeaders: true, ignoreUnknownHeaders: true, allowMissingOptionalHeaders: true };
   const reader = createBrowser(config);
   const parsed = await reader.parse(input);
   if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
-  expect(parsed.diagnostics).toHaveLength(3);
+  expect(parsed.diagnostics).toHaveLength(4);
   expect(parsed.diagnostics).toEqual(expect.arrayContaining([
     expect.objectContaining({ file: "manifest.csv", code: "unknown_header_ignored", field: "vendor" }),
-    expect.objectContaining({ file: "orgs.csv", code: "unknown_header_ignored", field: "localCode" }),
+    expect.objectContaining({ file: "orgs.csv", code: "unknown_header_ignored", field: "identifer" }),
+    expect.objectContaining({ file: "orgs.csv", code: "missing_optional_header", field: "identifier" }),
     expect.objectContaining({ file: "orgs.csv", code: "unordered_headers" })
   ]));
   expect(await reader.validate(input)).toEqual(createOneRoster(config).validate(bytes));

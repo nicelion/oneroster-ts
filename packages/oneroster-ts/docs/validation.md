@@ -77,7 +77,7 @@ The CSV preview preserves the supplied order. Both loose CSV and ZIP exports use
 the standard order. A successful import with this warning still means the original
 file violated the binding's order rule.
 
-All standard headers must appear exactly once, including those for optional values.
+With this option alone, all standard headers must appear exactly once, including those for optional values.
 Case must match, and `metadata.*` columns must follow the standard columns in data
 files. Row widths, values, and references are still checked. If a supplier moved
 only the labels, two text fields could be swapped without a validation error.
@@ -128,20 +128,70 @@ in their original positions, so treat the preview as sensitive input. To retain 
 custom field through re-export, ask the supplier to use a trailing column such as
 `metadata.buildingCode`.
 
-The two options work independently. For an otherwise valid exchange, the reader
-checks the relative order of the standard columns after setting aside extra ones.
+## Allow missing optional headers
+
+By default, even an optional field needs a column. A blank `identifier` cell is
+valid in `orgs.csv`, but removing the column causes an `invalid_header` error.
+If a supplier leaves out the entire column, their file might look like this.
+
+```csv
+sourcedId,status,dateLastModified,name,type,parentSourcedId
+001,,,Lake District,district,
+002,,,East School,school,001
+```
+
+Enable `allowMissingOptionalHeaders` for that supplier. Pass the CSV together
+with its manifest. Both `parse` and `validate` report one `missing_optional_header`
+warning per omitted column on record 1.
+
+```ts
+import { createOneRoster, type NamedCsv } from "@nicelion/oneroster-ts";
+
+const reader = createOneRoster({ version: "1.2", allowMissingOptionalHeaders: true });
+
+export function normalizeDistrict(files: NamedCsv[]) {
+  const result = reader.parse(files, { includeCsv: true });
+  if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+  for (const issue of result.diagnostics) {
+    if (issue.code === "missing_optional_header") {
+      console.warn(issue.file, issue.field); // orgs.csv identifier
+    }
+  }
+  const school = result.data.files["orgs.csv"]?.rows[1];
+  console.log(school?.identifier); // undefined
+  console.log(school?.parentSourcedId); // "001"
+  return reader.write(result.data);
+}
+```
+
+Omitted fields behave like blank cells. Optional scalars read as `undefined`
+and optional lists as `[]`. The CSV preview keeps the original columns.
+CSV and ZIP exports restore the full standard header with blank cells for
+omitted fields. Required columns and both manifest headers must remain present.
+Keep `status` and `dateLastModified` even in bulk files, where their cells are blank.
+
+## Combine header options
+
+Each option defaults to `false`. Enable only the options the supplier needs.
 
 | Supplier's columns | Options to enable |
 | --- | --- |
-| Standard order, no extras | Neither |
-| Standard order with extras at the start, middle, or end | `ignoreUnknownHeaders` |
-| Reordered standard columns only | `allowUnorderedHeaders` |
-| Reordered standard columns and extras | Both |
+| Complete and in standard order | None |
+| Extra vendor columns | `ignoreUnknownHeaders` |
+| Reordered standard columns | `allowUnorderedHeaders` |
+| Missing optional columns | `allowMissingOptionalHeaders` |
+| Reordered columns with optional columns omitted | `allowUnorderedHeaders` and `allowMissingOptionalHeaders` |
+| Extra vendor columns with optional columns omitted | `ignoreUnknownHeaders` and `allowMissingOptionalHeaders` |
 
-Neither option permits blank or duplicate headers, missing standard columns,
-incorrectly cased replacements, or misplaced metadata. Each row must still match
-the full header width, including ignored columns. CSV quoting, standard field
-values, and references are still checked.
+**Check for misspellings before re-exporting.** With the last combination,
+`identifer` produces an `unknown_header_ignored` warning and the absent
+`identifier` produces a `missing_optional_header` warning. The export loses
+the misspelled column's values.
+
+The reader checks the relative order of the remaining standard columns unless
+you enable `allowUnorderedHeaders`. Blank or duplicate headers and misplaced
+metadata still fail. Each row must match the supplied header width, including
+ignored columns. CSV quoting, field values, and references are still checked.
 
 ## Locate a broken reference
 

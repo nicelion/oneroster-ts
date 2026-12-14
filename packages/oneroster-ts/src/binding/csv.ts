@@ -16,6 +16,7 @@ interface CsvReadOptions {
   metadata: boolean;
   allowUnorderedHeaders: boolean;
   ignoreUnknownHeaders: boolean;
+  canOmit?: (key: string) => boolean;
   preview?: { headers: string[]; rows: string[][] };
 }
 
@@ -24,7 +25,12 @@ function selectColumns(header: string[], expected: string[], issue: Issue, optio
     issue("invalid_header", "Expected unique, ordered OneRoster columns.", 1);
     return undefined;
   }
-  if (new Set(header).size !== header.length) return invalid();
+  const supplied = new Set(header);
+  if (supplied.size !== header.length) return invalid();
+
+  const missing = expected.filter(key => !supplied.has(key));
+  if (missing.some(key => !options.canOmit?.(key))) return invalid();
+  const present = expected.filter(key => supplied.has(key));
 
   const standard = new Set(expected);
   const columns: Column[] = [];
@@ -33,10 +39,10 @@ function selectColumns(header: string[], expected: string[], issue: Issue, optio
   let reordered = false;
   for (const [index, key] of header.entries()) {
     if (standard.has(key)) {
-      if (key !== expected[standardCount]) reordered = true;
+      if (key !== present[standardCount]) reordered = true;
       standardCount++;
     } else if (key.startsWith("metadata.")) {
-      if (!options.metadata || !metadataKey.test(key) || standardCount !== expected.length) return invalid();
+      if (!options.metadata || !metadataKey.test(key) || standardCount !== present.length) return invalid();
     } else {
       if (!options.ignoreUnknownHeaders || !key.trim()) return invalid();
       ignored.push(key);
@@ -44,7 +50,11 @@ function selectColumns(header: string[], expected: string[], issue: Issue, optio
     }
     columns.push({ key, index });
   }
-  if (standardCount !== expected.length || (reordered && !options.allowUnorderedHeaders)) return invalid();
+  if (reordered && !options.allowUnorderedHeaders) return invalid();
+
+  for (const key of missing) {
+    issue("missing_optional_header", "Missing optional column treated as blank.", 1, key, "warning");
+  }
 
   for (const key of ignored) {
     issue("unknown_header_ignored", "Unrecognized CSV column was ignored.", 1, key, "warning");

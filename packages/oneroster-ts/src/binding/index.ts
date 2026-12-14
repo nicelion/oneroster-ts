@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { unzipSync, zipSync, strToU8 } from "fflate";
 import { decodeRow, encodeRow } from "./codec.js";
 import { Records, indexSnapshot, type ReceiverSnapshot } from "./records.js";
@@ -127,10 +128,17 @@ export interface BindingOptions {
    * Ignore extra named CSV columns in data files and the manifest. Defaults to `false`.
    * Each ignored column produces an `unknown_header_ignored` warning on record 1.
    * Its cells remain visible in the CSV preview but are omitted from typed records
-   * and re-exports. Standard headers must still be complete, unique, and correctly
-   * ordered unless `allowUnorderedHeaders` relaxes their order. Valid metadata is preserved.
+   * and re-exports. This option alone leaves header order and completeness checks
+   * in place. Valid metadata is preserved.
    */
   ignoreUnknownHeaders?: boolean;
+  /**
+   * Accept omitted optional data columns as blank cells. Defaults to `false`.
+   * Each omission produces a `missing_optional_header` warning on record 1.
+   * Both manifest headers, required fields, `status`, and `dateLastModified` must
+   * still be present. Previews preserve the input and exports restore all columns.
+   */
+  allowMissingOptionalHeaders?: boolean;
   /**
    * Known target IDs for delta references. Omitting this option allows external
    * references with warnings. Passing `{ files: {} }` makes every missing target an error.
@@ -263,6 +271,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
   const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
   const allowUnorderedHeaders = config.allowUnorderedHeaders === true;
+  const allowMissingOptionalHeaders = config.allowMissingOptionalHeaders === true;
   const ignoreUnknownHeaders = config.ignoreUnknownHeaders === true;
 
   const referenceCheck = receiver ? "receiver" : "standalone";
@@ -307,10 +316,11 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
         continue;
       }
       names.add(name);
-      function read(expected: string[], metadata = true) {
+      function read(expected: string[], canOmit?: (key: string) => boolean) {
         const filePreview = preview && { name, headers: [], rows: [] };
         const rows = readCsv(content, expected, issue, {
-          metadata,
+          metadata: name !== "manifest.csv",
+          canOmit,
           allowUnorderedHeaders,
           ignoreUnknownHeaders,
           preview: filePreview
@@ -321,13 +331,19 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
       if (/[/\\]/.test(name)) {
         issue("nested_file", "Files must be at the root.");
       } else if (name === "manifest.csv") {
-        manifest = readManifest(read(["propertyName", "value"], false), issue);
+        manifest = readManifest(read(["propertyName", "value"]), issue);
       } else if (!filenames.has(name)) {
         issue("unknown_file", "Unknown OneRoster filename.");
       } else if (!supported(name)) {
         issue("unsupported_file", "No schema registered for this file.");
       } else {
-        const csv = read(Object.keys(schemas[name].shape));
+        const shape: Record<string, z.ZodType> = schemas[name].shape;
+        const csv = read(Object.keys(shape), key =>
+          allowMissingOptionalHeaders &&
+          key !== "status" &&
+          key !== "dateLastModified" &&
+          shape[key]!.safeParse(undefined).success
+        );
         const parsed = records.read(
           name,
           csv.map(({ record, values }) => ({

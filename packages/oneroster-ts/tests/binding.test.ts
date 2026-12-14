@@ -244,6 +244,69 @@ it.each([
   expect(result).not.toHaveProperty("data");
 });
 
+const partial = createOneRoster({ version: "1.2", allowMissingOptionalHeaders: true });
+const shortOrgs = `sourcedId,status,dateLastModified,name,type,parentSourcedId,metadata.zone
+001,,,District,district,,
+002,,,School,school,001,A
+`;
+
+it("accepts omitted optional columns only by request and restores blank cells on export", () => {
+  const input = upload(shortOrgs);
+  for (const strict of [api, flexible, vendor, createOneRoster({ version: "1.2", allowMissingOptionalHeaders: false })]) {
+    expect(strict.parse(input)).toMatchObject({ valid: false, diagnostics: [{ code: "invalid_header" }] });
+  }
+  expect(partial.parse(upload())).toEqual(api.parse(upload()));
+  const result = partial.parse(input, { includeCsv: true });
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  expect(result.diagnostics).toMatchObject([
+    { code: "missing_optional_header", severity: "warning", file: "orgs.csv", record: 1, field: "identifier" }
+  ]);
+  expect(partial.validate(input)).toMatchObject({ valid: true, diagnostics: result.diagnostics });
+  expect(result.data.csv?.[1]?.headers).toEqual(shortOrgs.split("\n")[0]!.split(","));
+  expect(result.data.csv?.[1]?.rows[1]).toEqual(["002", "", "", "School", "school", "001", "A"]);
+  const school = result.data.files["orgs.csv"]!.rows[1]!;
+  expect(school.identifier).toBeUndefined();
+  expect(school).toMatchObject({ parentSourcedId: "001", "metadata.zone": "A" });
+  const output = partial.write(result.data);
+  if (!output.valid) throw Error("Expected canonical output");
+  expect(output.data[1]?.content).toContain(header + ",metadata.zone");
+  expect(output.data[1]?.content).toContain("002,,,School,school,,001,A");
+  expect(api.parse(output.data)).toMatchObject({ valid: true, diagnostics: [] });
+});
+
+it("defaults omitted lists and warns once per missing header in a delta", () => {
+  const result = partial.parse([
+    { name: "manifest.csv", content: manifest.replace("orgs,bulk", "orgs,absent").replace("resources,absent", "resources,delta") },
+    { name: "resources.csv", content: "sourcedId,status,dateLastModified,vendorResourceId\nR,active,2025-01-01T00:00:00.000Z,V" }
+  ]);
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  expect(result.data.files["resources.csv"]?.rows[0]?.roles).toEqual([]);
+  expect(result.diagnostics).toMatchObject(["title", "roles", "importance", "vendorId", "applicationId"].map(field => ({
+    code: "missing_optional_header", field, severity: "warning"
+  })));
+});
+
+it.each([
+  "type,name", "name,name,type", "name,type,extra", "name,metadata.site,type"
+])("checks the remaining header structure for %s", fields => {
+  const content = shortOrgs.replace("name,type", fields);
+  expect(partial.validate(upload(content))).toMatchObject({ valid: false, diagnostics: [{ code: "invalid_header" }] });
+});
+
+it.each(["sourcedId", "name", "type", "status", "dateLastModified"])("still requires %s in bulk headers", field => {
+  const result = partial.validate(upload(shortOrgs.replace(field + ",", "")));
+  expect(result).toMatchObject({ valid: false, diagnostics: [{ code: "invalid_header" }] });
+});
+
+it("requires both manifest headers and checks row width against the supplied header", () => {
+  expect(partial.validate(upload(orgs, manifest.replace(",value", ""))).diagnostics).toContainEqual(
+    expect.objectContaining({ code: "invalid_header", file: "manifest.csv" })
+  );
+  expect(partial.validate(upload(orgs.replace("identifier,", ""))).diagnostics).toContainEqual(
+    expect.objectContaining({ code: "invalid_width", record: 2 })
+  );
+});
+
 it("counts logical records once, accumulates cell issues, and redacts values", () => {
   const result = api.parse(
     upload(`${header}

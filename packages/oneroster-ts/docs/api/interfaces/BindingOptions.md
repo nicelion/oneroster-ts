@@ -26,6 +26,17 @@ console.log(api.validate({ files: {} }).valid); // false
 
 ## Properties
 
+### allowMissingOptionalHeaders?
+
+> `optional` **allowMissingOptionalHeaders?**: `boolean`
+
+Accept omitted optional data columns as blank cells. Defaults to `false`.
+Each omission produces a `missing_optional_header` warning on record 1.
+Both manifest headers, required fields, `status`, and `dateLastModified` must
+still be present. Previews preserve the input and exports restore all columns.
+
+***
+
 ### allowUnorderedHeaders?
 
 > `optional` **allowUnorderedHeaders?**: `boolean`
@@ -44,8 +55,8 @@ Previews retain input order. The writer always emits standard order.
 Ignore extra named CSV columns in data files and the manifest. Defaults to `false`.
 Each ignored column produces an `unknown_header_ignored` warning on record 1.
 Its cells remain visible in the CSV preview but are omitted from typed records
-and re-exports. Standard headers must still be complete, unique, and correctly
-ordered unless `allowUnorderedHeaders` relaxes their order. Valid metadata is preserved.
+and re-exports. This option alone leaves header order and completeness checks
+in place. Valid metadata is preserved.
 
 ***
 
