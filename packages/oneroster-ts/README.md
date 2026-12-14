@@ -35,6 +35,23 @@ Extra columns are rejected by default. Set `ignoreUnknownHeaders: true` independ
 
 Missing columns are rejected by default, even for optional values. Set `allowMissingOptionalHeaders: true` to treat omitted optional columns as blank and report a `missing_optional_header` warning for each one. Both manifest headers, required fields, `status`, and `dateLastModified` remain mandatory. See [examples and interactions with other header options](./docs/validation.md#allow-missing-optional-headers).
 
+Use [per-file header rules](./docs/validation.md#configure-individual-headers) to control which optional columns must exist and which values to keep. Both checks default to `true`. This reader allows an absent phone column and discards passwords while still requiring the password header.
+
+```ts
+const reader = createOneRoster({
+  version: "1.2",
+  requiredFiles: ["users.csv"],
+  validationRules: {
+    "users.csv": {
+      requiredHeaders: { phone: false },
+      parseHeaders: { password: false }
+    }
+  }
+});
+```
+
+Skipped columns produce a `header_skipped` warning and are omitted from typed rows. CSV previews still contain the original values.
+
 `validate` accepts uploads and authored records. It returns `valid`, `diagnostics` and `referenceCheck`. Only successful `parse` and `write` results include `data`. Diagnostics count the header as record 1. The messages omit raw cell values.
 
 ## Author and publish records

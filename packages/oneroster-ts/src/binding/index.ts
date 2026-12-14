@@ -1,4 +1,5 @@
-import type { z } from "zod";
+import { compileRules, optionalHeader, type ValidationRules } from "./header-rules.js";
+export type { ValidationRules } from "./header-rules.js";
 import { unzipSync, zipSync, strToU8 } from "fflate";
 import { decodeRow, encodeRow } from "./codec.js";
 import { Records, indexSnapshot, type ReceiverSnapshot } from "./records.js";
@@ -149,6 +150,13 @@ export interface BindingOptions {
    * The manifest is always required on input and generated on output.
    */
   requiredFiles?: readonly DataFilename[];
+  /**
+   * Override header presence and parsing per data file on CSV and ZIP imports.
+   * Both default to true. Explicit presence rules override `allowMissingOptionalHeaders`.
+   * Skipped cells remain in previews but are excluded from typed records.
+   * See [header rules](/library/validation#configure-individual-headers).
+   */
+  validationRules?: ValidationRules;
 }
 
 /** @inline */
@@ -172,6 +180,7 @@ type WrittenCsv = {
  * and `write` to publish records. All three validate their inputs. Check `valid`
  * before accessing `data` and inspect warnings even on success.
  *
+ * @typeParam Rules - Per-file rules inferred from the configuration. Skipped fields are omitted from parsed rows.
  * @typeParam Path - Node accepts string paths. The browser uses `never` to disable paths.
  * @example
  * ```ts
@@ -189,7 +198,7 @@ type WrittenCsv = {
  * }
  * ```
  */
-export interface CsvBinding<Path extends string = never> {
+export interface CsvBinding<Path extends string = never, Rules extends ValidationRules = {}> {
   /**
    * Read and validate a complete exchange synchronously.
    *
@@ -198,7 +207,7 @@ export interface CsvBinding<Path extends string = never> {
    * @returns The parsed file set and warnings on success. Failures such as an unreadable
    * path (`read_error`) or corrupt archive (`invalid_zip`) return diagnostics without data.
    */
-  parse(input: CsvInput | Path, options?: ParseOptions): CsvResult<ParsedFileSet>;
+  parse(input: CsvInput | Path, options?: ParseOptions): CsvResult<ParsedFileSet<Rules>>;
   /**
    * Read a ZIP upload asynchronously and apply the same checks as for ZIP bytes.
    *
@@ -207,7 +216,7 @@ export interface CsvBinding<Path extends string = never> {
    * @returns A promise for the parsed result. A rejected byte read resolves to an invalid
    * result with an `invalid_zip` diagnostic.
    */
-  parse(input: ZipUpload, options?: ParseOptions): Promise<CsvResult<ParsedFileSet>>;
+  parse(input: ZipUpload, options?: ParseOptions): Promise<CsvResult<ParsedFileSet<Rules>>>;
   /**
    * Check a file set synchronously without returning records.
    *
@@ -264,12 +273,15 @@ function supported(name: string): name is SupportedFile {
 }
 
 /** Configure OneRoster 1.2 operations and optional required filenames. Unsupported versions throw a RangeError. */
-export function configure(config: BindingOptions): CsvBinding;
-export function configure(config: BindingOptions, readPath: (path: string) => CsvInput): CsvBinding<string>;
+export function configure<const Rules extends ValidationRules = {}, Path extends string = never>(
+  config: BindingOptions & { validationRules?: Rules },
+  readPath?: (path: Path) => CsvInput
+): CsvBinding<Path, Rules>;
 export function configure(config: BindingOptions, readPath?: (path: string) => CsvInput): CsvBinding<string> {
   if (config.version !== "1.2") throw new RangeError("Expected OneRoster version 1.2.");
   const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
+  const policies = compileRules(config.validationRules);
   const allowUnorderedHeaders = config.allowUnorderedHeaders === true;
   const allowMissingOptionalHeaders = config.allowMissingOptionalHeaders === true;
   const ignoreUnknownHeaders = config.ignoreUnknownHeaders === true;
@@ -316,11 +328,13 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
         continue;
       }
       names.add(name);
+      const policy = policies.get(name);
       function read(expected: string[], canOmit?: (key: string) => boolean) {
         const filePreview = preview && { name, headers: [], rows: [] };
         const rows = readCsv(content, expected, issue, {
           metadata: name !== "manifest.csv",
           canOmit,
+          skipped: policy?.skipped,
           allowUnorderedHeaders,
           ignoreUnknownHeaders,
           preview: filePreview
@@ -337,19 +351,18 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
       } else if (!supported(name)) {
         issue("unsupported_file", "No schema registered for this file.");
       } else {
-        const shape: Record<string, z.ZodType> = schemas[name].shape;
-        const csv = read(Object.keys(shape), key =>
-          allowMissingOptionalHeaders &&
-          key !== "status" &&
-          key !== "dateLastModified" &&
-          shape[key]!.safeParse(undefined).success
-        );
+        const shape = schemas[name].shape;
+        const csv = read(Object.keys(shape), key => {
+          const required = policy?.required.get(key);
+          return required === undefined ? allowMissingOptionalHeaders && optionalHeader(shape, key) : !required;
+        });
         const parsed = records.read(
           name,
           csv.map(({ record, values }) => ({
             record,
             values: decodeRow(name, values)
-          }))
+          })),
+          policy?.skipped
         );
         Object.assign(files, { [name]: parsed });
       }

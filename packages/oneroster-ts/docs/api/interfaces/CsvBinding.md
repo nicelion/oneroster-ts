@@ -4,7 +4,7 @@ slug: /library/api/interfaces/CsvBinding
 sidebar_label: "CsvBinding"
 ---
 
-# Interface: CsvBinding\<Path\>
+# Interface: CsvBinding\<Path, Rules\>
 
 Operations for reading, checking, and publishing exchanges under one configuration.
 
@@ -34,6 +34,7 @@ if (parsed.valid) {
 | Type Parameter | Default type | Description |
 | ------ | ------ | ------ |
 | <a id="type-parameter-path"></a> `Path` *extends* `string` | `never` | Node accepts string paths. The browser uses `never` to disable paths. |
+| <a id="type-parameter-rules"></a> `Rules` *extends* [`ValidationRules`](../type-aliases/ValidationRules.md) | `object` | Per-file rules inferred from the configuration. Skipped fields are omitted from parsed rows. |
 
 ## Methods
 
@@ -41,7 +42,7 @@ if (parsed.valid) {
 
 #### Call Signature
 
-> **parse**(`input`, `options?`): [`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\>
+> **parse**(`input`, `options?`): [`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\<`Rules`\>\>
 
 Read and validate a complete exchange synchronously.
 
@@ -55,14 +56,14 @@ Read and validate a complete exchange synchronously.
 
 ##### Returns
 
-[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\>
+[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\<`Rules`\>\>
 
 The parsed file set and warnings on success. Failures such as an unreadable
 path (`read_error`) or corrupt archive (`invalid_zip`) return diagnostics without data.
 
 #### Call Signature
 
-> **parse**(`input`, `options?`): `Promise`\<[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\>\>
+> **parse**(`input`, `options?`): `Promise`\<[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\<`Rules`\>\>\>
 
 Read a ZIP upload asynchronously and apply the same checks as for ZIP bytes.
 
@@ -76,7 +77,7 @@ Read a ZIP upload asynchronously and apply the same checks as for ZIP bytes.
 
 ##### Returns
 
-`Promise`\<[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\>\>
+`Promise`\<[`CsvResult`](../type-aliases/CsvResult.md)\<[`ParsedFileSet`](../type-aliases/ParsedFileSet.md)\<`Rules`\>\>\>
 
 A promise for the parsed result. A rejected byte read resolves to an invalid
 result with an `invalid_zip` diagnostic.

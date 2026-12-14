@@ -1,11 +1,7 @@
 import { z } from "zod";
 import { date, extension, id, standardFields, stringList } from "./common.js";
 
-function pairedSubjects(row: { subjects: string[]; subjectCodes: string[] }) {
-  return row.subjects.length === row.subjectCodes.length;
-}
-
-export const academic = {
+const files = {
   "academicSessions.csv": z
     .object({
       ...standardFields("academicSessions"),
@@ -30,8 +26,7 @@ export const academic = {
       orgSourcedId: id<"orgs">(),
       subjects: stringList,
       subjectCodes: stringList
-    })
-    .refine(pairedSubjects, { path: ["subjectCodes"] }),
+    }),
   "classes.csv": z
     .object({
       ...standardFields("classes"),
@@ -47,8 +42,22 @@ export const academic = {
       subjectCodes: stringList,
       periods: stringList
     })
-    .refine(pairedSubjects, { path: ["subjectCodes"] })
 };
+
+function pairedSubjects(row: { subjects: string[]; subjectCodes: string[] }) {
+  return row.subjects.length === row.subjectCodes.length;
+}
+
+export const academic = {
+  ...files,
+  "courses.csv": files["courses.csv"].refine(pairedSubjects, { path: ["subjectCodes"] }),
+  "classes.csv": files["classes.csv"].refine(pairedSubjects, { path: ["subjectCodes"] })
+};
+
+// Keep the individual field schemas when one side of the pair is intentionally skipped.
+export function withoutSubjectPairing(name: "classes.csv" | "courses.csv") {
+  return files[name];
+}
 
 export function requiredTargetType(file: string, field: string) {
   if (field === "schoolSourcedId") return "school";

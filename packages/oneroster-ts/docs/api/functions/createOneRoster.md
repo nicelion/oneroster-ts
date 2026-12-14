@@ -6,7 +6,7 @@ sidebar_label: "createOneRoster"
 
 # Function: createOneRoster()
 
-> **createOneRoster**(`config`): [`CsvBinding`](../interfaces/CsvBinding.md)\<`string`\>
+> **createOneRoster**\<`Rules`\>(`config`): [`CsvBinding`](../interfaces/CsvBinding.md)\<`string`, `Rules`\>
 
 Configure OneRoster 1.2 parsing, validation, and writing in Node.js or a browser.
 
@@ -16,21 +16,31 @@ accepts paths to ZIPs and extracted directories. The browser export returns
 Use [the input guide](/library/reading) to choose a synchronous or asynchronous call.
 Configuration errors throw immediately. File errors appear in the operation's diagnostics.
 
+## Type Parameters
+
+| Type Parameter | Default type | Description |
+| ------ | ------ | ------ |
+| <a id="type-parameter-rules"></a> `Rules` *extends* [`ValidationRules`](../type-aliases/ValidationRules.md) | `object` | Header rules inferred from the configuration. |
+
 ## Parameters
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `config` | [`BindingOptions`](../interfaces/BindingOptions.md) | Version, required data files, and optional receiver snapshot. |
+| `config` | [`BindingOptions`](../interfaces/BindingOptions.md) & `object` | Version, required data files, header rules, and optional receiver snapshot. |
 
 ## Returns
 
-[`CsvBinding`](../interfaces/CsvBinding.md)\<`string`\>
+[`CsvBinding`](../interfaces/CsvBinding.md)\<`string`, `Rules`\>
 
 Reusable operations that apply the same rules to every exchange.
 
 ## Throws
 
-RangeError if the requested version is unsupported.
+RangeError for an unsupported version, unknown header rule, or disabled mandatory field.
+
+## Throws
+
+TypeError for malformed header rule maps or non-boolean flags.
 
 ## Example
 

@@ -18,3 +18,25 @@ if (result.valid) {
   // @ts-expect-error The vendor and its application have distinct identifiers.
   const vendor: typeof resource.vendorId = resource.applicationId;
 }
+
+const filtered = createOneRoster({
+  version: "1.2",
+  validationRules: { "users.csv": {
+    requiredHeaders: { email: true, phone: false },
+    parseHeaders: { phone: false, grades: false, userIds: true }
+  } }
+}).parse(new Uint8Array());
+if (filtered.valid) {
+  const user = filtered.data.files["users.csv"]!.rows[0]!;
+  user.userIds.map(id => id.type);
+  // @ts-expect-error Skipped list fields are omitted even when the schema supplies defaults.
+  user.grades;
+  // @ts-expect-error Explicitly skipped scalars are omitted.
+  user.phone;
+}
+// @ts-expect-error Mandatory values cannot be disabled.
+createOneRoster({ version: "1.2", validationRules: { "orgs.csv": { parseHeaders: { name: false } } } });
+// @ts-expect-error Even bulk exchanges need both mode headers.
+createOneRoster({ version: "1.2", validationRules: { "users.csv": { requiredHeaders: { status: false } } } });
+// @ts-expect-error Field names belong to their file.
+createOneRoster({ version: "1.2", validationRules: { "orgs.csv": { parseHeaders: { phone: false } } } });

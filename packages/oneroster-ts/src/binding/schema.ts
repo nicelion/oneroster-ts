@@ -1,3 +1,4 @@
+import type { ValidationRules } from "./header-rules.js";
 import { scales } from "./scales.js";
 import { resources } from "./resources.js";
 import { gradebook } from "./gradebook.js";
@@ -29,11 +30,24 @@ export const schemas = {
 
 export type ParsedRow = z.output<(typeof schemas)[keyof typeof schemas]>;
 
+type ParseFlags<R, F extends PropertyKey> = F extends keyof R
+  ? "parseHeaders" extends keyof NonNullable<R[F]> ? NonNullable<NonNullable<R[F]>["parseHeaders"]> : {}
+  : {};
+
+// Literal false removes a key. A dynamic boolean makes it optional until checked.
+type Selected<Row, Flags> = keyof Flags extends never ? Row :
+  Omit<Row, { [K in keyof Flags]-?: false extends Flags[K] ? K : never }[keyof Flags]> &
+  Partial<Pick<Row, { [K in keyof Flags]-?: boolean extends Flags[K] ? K : never }[keyof Flags] & keyof Row>>;
+
 type Metadata = { [key: `metadata.${string}`]: string | undefined };
 
 /**
  * Validated manifest and filename-keyed records returned by a successful parse.
  *
+ * @typeParam Rules - Header rules inferred from the binding. Fields disabled by
+ * `parseHeaders` are omitted, including list fields.
+ *
+ * @remarks
  * Only supplied files are present. Each file contains an effective mode and typed rows.
  * Use [typed records](/library/records) for joins. A successful result can still have
  * warnings about external delta references or a mismatched manifest hint.
@@ -49,7 +63,7 @@ type Metadata = { [key: `metadata.${string}`]: string | undefined };
  * }
  * ```
  */
-export type ParsedFileSet = {
+export type ParsedFileSet<Rules extends ValidationRules = {}> = {
   /** Original version, source, and file declarations from the upload. */
   manifest: CsvManifest;
   /** Ordered CSV preview, including the manifest. Present only with `includeCsv: true`. */
@@ -71,7 +85,7 @@ export type ParsedFileSet = {
       /** Effective processing mode determined from the rows. */
       mode: Mode;
       /** Decoded records in input order, including any metadata columns. */
-      rows: (z.output<(typeof schemas)[F]> & Metadata)[];
+      rows: (Selected<z.output<(typeof schemas)[F]>, ParseFlags<Rules, F>> & Metadata)[];
     };
   };
 };

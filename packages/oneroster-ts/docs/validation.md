@@ -32,6 +32,71 @@ console.log(check.diagnostics.map(d => [d.code, d.file]));
 
 `requiredFiles` applies to reads and writes. Every supplied file is still checked. Use a separate configuration for partial deltas if the sender can omit unchanged files. An unsupported version throws a `RangeError` when you create the API.
 
+## Configure individual headers
+
+Use `requiredFiles` to require a file and `validationRules` to control individual
+columns inside it. A rule applies only when the file is supplied. Every supplied
+file is still checked.
+
+For example, a district requires `email` in its user file, accepts files without
+`phone`, and discards the `password` column's contents.
+
+```ts
+import { createOneRoster, type NamedCsv } from "@nicelion/oneroster-ts";
+
+const reader = createOneRoster({
+  version: "1.2",
+  requiredFiles: ["users.csv"],
+  validationRules: {
+    "users.csv": {
+      requiredHeaders: { email: true, phone: false },
+      parseHeaders: { password: false }
+    }
+  }
+});
+
+export function readUsers(files: NamedCsv[]) {
+  const result = reader.parse(files);
+  if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+  return result.data.files["users.csv"]!.rows;
+}
+```
+
+Each setting defaults to `true`. The example still requires a `password` header.
+To allow it to be absent too, add `password: false` to `requiredHeaders`.
+Requiring an optional header still allows blank cells. Check business requirements
+such as a nonempty email in your application after parsing.
+
+| `requiredHeaders` | `parseHeaders` | Behavior for an optional column |
+| --- | --- | --- |
+| `true` | `true` | Require the header and validate the values. |
+| `true` | `false` | Require the header and discard the values. |
+| `false` | `true` | Validate values when present. Treat an omitted column as blank. |
+| `false` | `false` | Accept omission and exclude the field from parsed rows. |
+
+With `allowMissingOptionalHeaders: true`, unspecified optional headers may be
+absent. Explicit `requiredHeaders` entries take precedence, so `email: true`
+still requires the email column. Use exact standard names. The factory rejects
+unknown rules and attempts to disable mandatory fields, including `status` and
+`dateLastModified`. Manifest and metadata columns cannot be configured here.
+
+### What happens to discarded values?
+
+- For CSV and ZIP input, `parse` and `validate` report `header_skipped` once for each
+  supplied column disabled by `parseHeaders`. Allowed omissions produce
+  `missing_optional_header`. Both warnings identify the field on record 1.
+- CSV syntax and row widths are still checked. Skipped cells bypass decoding,
+  field validation, and dependent checks such as resolving that field's references
+  or comparing `subjects` with `subjectCodes`. A successful result only covers the
+  checks that ran.
+- Parsed rows omit skipped keys, including lists. Inline rules preserve the
+  inferred row type. For reusable rules, use `as const satisfies ValidationRules`.
+- **Previews retain raw values, including passwords.** Leave `includeCsv` off
+  when you do not need the original cells.
+- Authored records and exports still undergo full validation. Exports restore
+  standard columns with blank cells for discarded values. If only one of two
+  paired lists was retained, restore the other or clear both before writing.
+
 ## Accept reordered headers
 
 By default, `parse` and `validate` reject columns outside the order required by

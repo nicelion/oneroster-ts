@@ -1,5 +1,5 @@
 export * from "./public.js";
-import { configure, type BindingOptions, type CsvBinding } from "./binding/index.js";
+import { configure, type BindingOptions, type ValidationRules, type CsvBinding } from "./binding/index.js";
 
 /**
  * Configure OneRoster 1.2 parsing, validation, and writing in a browser.
@@ -7,9 +7,11 @@ import { configure, type BindingOptions, type CsvBinding } from "./binding/index
  * Use bytes or named CSVs for synchronous calls. Await a File or Blob upload.
  * Filesystem paths are available only in Node.js.
  *
- * @param config - Exchange version, required files, and optional receiver snapshot.
+ * @typeParam Rules - Header rules inferred from the configuration.
+ * @param config - Exchange version, required files, header rules, and optional receiver snapshot.
  * @returns A reusable binding that validates every supplied file, including optional ones.
- * @throws RangeError if the requested version is unsupported.
+ * @throws RangeError for an unsupported version, unknown header rule, or disabled mandatory field.
+ * @throws TypeError for malformed header rule maps or non-boolean flags.
  * @example
  * ```ts
  * import { createOneRoster } from "@nicelion/oneroster-ts";
@@ -20,6 +22,8 @@ import { configure, type BindingOptions, type CsvBinding } from "./binding/index
  * }
  * ```
  */
-export function createOneRoster(config: BindingOptions): CsvBinding {
-  return configure(config);
+export function createOneRoster<const Rules extends ValidationRules = {}>(
+  config: BindingOptions & { validationRules?: Rules }
+): CsvBinding<never, Rules> {
+  return configure<Rules, never>(config);
 }

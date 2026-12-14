@@ -1,7 +1,7 @@
 import { ResultChecks } from "./gradebook.js";
 import { IdentityChecks } from "./identity.js";
 import { EnrollmentChecks } from "./enrollments.js";
-import { requiredTargetType } from "./academic.js";
+import { requiredTargetType, withoutSubjectPairing } from "./academic.js";
 import { metadataKey, invalidText } from "./csv.js";
 import type { Issue, Report } from "./diagnostics.js";
 import { references, schemas, type DataFilename, type Mode, type SupportedFile } from "./schema.js";
@@ -75,8 +75,16 @@ export class Records {
 
   constructor(private report: Report) {}
 
-  read(name: SupportedFile, input: { record: number; values: Record<string, unknown> }[]) {
+  read(
+    name: SupportedFile,
+    input: { record: number; values: Record<string, unknown> }[],
+    skipped?: ReadonlySet<string>
+  ) {
     const issue = this.report.file(name);
+    const schema = (name === "classes.csv" || name === "courses.csv") &&
+      (skipped?.has("subjects") || skipped?.has("subjectCodes"))
+      ? withoutSubjectPairing(name)
+      : schemas[name];
     const ids = new Map<string, string | undefined>();
     this.ids.set(name, ids);
     const rows = [];
@@ -94,7 +102,7 @@ export class Records {
           issue("invalid_character", "Expected Unicode text without carriage returns.", record);
         }
       }
-      const result = schemas[name].safeParse(values);
+      const result = schema.safeParse(values);
       if (!result.success) {
         for (const error of result.error.issues) {
           issue("invalid_field", "Invalid or missing field.", record, error.path[0]?.toString());
@@ -125,7 +133,14 @@ export class Records {
       const { sourcedId } = result.data;
       const metadata = Object.fromEntries(Object.entries(values).filter(([key]) => metadataKey.test(key)));
       const row = { ...result.data, ...metadata };
-      rows.push(row);
+      // Zod supplies empty arrays for omitted list inputs. Drop those defaults only in the output.
+      if (skipped?.size) {
+        const selected = { ...row };
+        for (const key of skipped) Reflect.deleteProperty(selected, key);
+        rows.push(selected);
+      } else {
+        rows.push(row);
+      }
       if ("vendorResourceId" in row && row.vendorId && status !== "tobedeleted") {
         const key = JSON.stringify([row.vendorId, row.vendorResourceId]);
         if (vendorResources.has(key))

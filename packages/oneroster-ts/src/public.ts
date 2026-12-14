@@ -15,5 +15,6 @@ export type {
   ParsedFileSet,
   ReceiverSnapshot,
   RecordId,
+  ValidationRules,
   ZipUpload
 } from "./binding/index.js";

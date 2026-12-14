@@ -16,6 +16,7 @@ interface CsvReadOptions {
   metadata: boolean;
   allowUnorderedHeaders: boolean;
   ignoreUnknownHeaders: boolean;
+  skipped?: ReadonlySet<string>;
   canOmit?: (key: string) => boolean;
   preview?: { headers: string[]; rows: string[][] };
 }
@@ -41,6 +42,7 @@ function selectColumns(header: string[], expected: string[], issue: Issue, optio
     if (standard.has(key)) {
       if (key !== present[standardCount]) reordered = true;
       standardCount++;
+      if (options.skipped?.has(key)) continue;
     } else if (key.startsWith("metadata.")) {
       if (!options.metadata || !metadataKey.test(key) || standardCount !== present.length) return invalid();
     } else {
@@ -56,6 +58,11 @@ function selectColumns(header: string[], expected: string[], issue: Issue, optio
     issue("missing_optional_header", "Missing optional column treated as blank.", 1, key, "warning");
   }
 
+  for (const key of present) {
+    if (options.skipped?.has(key)) {
+      issue("header_skipped", "Column excluded by parseHeaders.", 1, key, "warning");
+    }
+  }
   for (const key of ignored) {
     issue("unknown_header_ignored", "Unrecognized CSV column was ignored.", 1, key, "warning");
   }

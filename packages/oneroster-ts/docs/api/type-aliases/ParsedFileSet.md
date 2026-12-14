@@ -4,11 +4,13 @@ slug: /library/api/type-aliases/ParsedFileSet
 sidebar_label: "ParsedFileSet"
 ---
 
-# Type Alias: ParsedFileSet
+# Type Alias: ParsedFileSet\<Rules\>
 
-> **ParsedFileSet** = `object`
+> **ParsedFileSet**\<`Rules`\> = `object`
 
 Validated manifest and filename-keyed records returned by a successful parse.
+
+## Remarks
 
 Only supplied files are present. Each file contains an effective mode and typed rows.
 Use [typed records](/library/records) for joins. A successful result can still have
@@ -25,6 +27,12 @@ function firstUser(set: ParsedFileSet): User | undefined {
   return set.files["users.csv"]?.rows[0];
 }
 ```
+
+## Type Parameters
+
+| Type Parameter | Default type | Description |
+| ------ | ------ | ------ |
+| <a id="type-parameter-rules"></a> `Rules` *extends* [`ValidationRules`](ValidationRules.md) | `object` | Header rules inferred from the binding. Fields disabled by `parseHeaders` are omitted, including list fields. |
 
 ## Properties
 
@@ -56,7 +64,7 @@ Data rows without the header. Blanks stay empty strings and each list occupies o
 
 ### files
 
-> **files**: `{ [F in keyof typeof schemas]?: { mode: Mode; rows: (z.output<typeof schemas[F]> & Metadata)[] } }`
+> **files**: `{ [F in keyof typeof schemas]?: { mode: Mode; rows: (Selected<z.output<typeof schemas[F]>, ParseFlags<Rules, F>> & Metadata)[] } }`
 
 Each filename determines the row type. IDs carry record-kind brands, blank optional
 scalars become `undefined`, and blank lists become empty arrays. Access vendor fields

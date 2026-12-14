@@ -38,6 +38,7 @@ sidebar_position: 10
 | [ParsedFileSet](type-aliases/ParsedFileSet.md) | Validated manifest and filename-keyed records returned by a successful parse. |
 | [RecordId](type-aliases/RecordId.md) | A sourced ID or reference that TypeScript associates with a record kind. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
+| [ValidationRules](type-aliases/ValidationRules.md) | Per-file CSV import rules. Use exact standard header names. Only optional fields accept `false`. A rule does not require the file itself to be supplied. |
 
 ## Functions
 

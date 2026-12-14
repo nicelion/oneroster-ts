@@ -78,6 +78,17 @@ The manifest is always required on input and generated on output.
 
 ***
 
+### validationRules?
+
+> `optional` **validationRules?**: [`ValidationRules`](../type-aliases/ValidationRules.md)
+
+Override header presence and parsing per data file on CSV and ZIP imports.
+Both default to true. Explicit presence rules override `allowMissingOptionalHeaders`.
+Skipped cells remain in previews but are excluded from typed records.
+See [header rules](/library/validation#configure-individual-headers).
+
+***
+
 ### version
 
 > **version**: `"1.2"`

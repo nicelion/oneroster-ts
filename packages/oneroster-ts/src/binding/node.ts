@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { configure, type BindingOptions, type CsvBinding, type CsvInput, type NamedCsv } from "./index.js";
+import { configure, type BindingOptions, type ValidationRules, type CsvBinding, type CsvInput, type NamedCsv } from "./index.js";
 import { filenames } from "./manifest.js";
 
 function readDirectory(path: string, prefix = ""): NamedCsv[] {
@@ -32,9 +32,11 @@ function readPath(path: string): CsvInput {
  * Use [the input guide](/library/reading) to choose a synchronous or asynchronous call.
  * Configuration errors throw immediately. File errors appear in the operation's diagnostics.
  *
- * @param config - Version, required data files, and optional receiver snapshot.
+ * @typeParam Rules - Header rules inferred from the configuration.
+ * @param config - Version, required data files, header rules, and optional receiver snapshot.
  * @returns Reusable operations that apply the same rules to every exchange.
- * @throws RangeError if the requested version is unsupported.
+ * @throws RangeError for an unsupported version, unknown header rule, or disabled mandatory field.
+ * @throws TypeError for malformed header rule maps or non-boolean flags.
  * @example
  * ```ts
  * import { createOneRoster } from "@nicelion/oneroster-ts";
@@ -48,6 +50,8 @@ function readPath(path: string): CsvInput {
  * }
  * ```
  */
-export function createOneRoster(config: BindingOptions): CsvBinding<string> {
-  return configure(config, readPath);
+export function createOneRoster<const Rules extends ValidationRules = {}>(
+  config: BindingOptions & { validationRules?: Rules }
+): CsvBinding<string, Rules> {
+  return configure<Rules, string>(config, readPath);
 }
