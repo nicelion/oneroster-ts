@@ -83,6 +83,66 @@ files. Row widths, values, and references are still checked. If a supplier moved
 only the labels, two text fields could be swapped without a validation error.
 Confirm that the values moved with their headers before enabling this option.
 
+## Ignore unknown headers
+
+By default an extra column such as `buildingCode` causes an `invalid_header` error.
+Set `ignoreUnknownHeaders: true` when you can discard those values. This applies
+to CSV columns in data files and the manifest. Unknown filenames, manifest properties,
+and extra fields in authored records still fail validation.
+
+For example, a district might supply this `orgs.csv` alongside its manifest.
+
+```csv
+sourcedId,buildingCode,status,dateLastModified,name,type,identifier,parentSourcedId,metadata.zone
+002,B17,,,East School,school,,,North
+```
+
+Pass the full exchange to the reader. Check `field` on each warning to see which
+column was ignored. Both `parse` and `validate` report one warning per ignored
+column on record 1, regardless of the number of rows.
+
+```ts
+import { createOneRoster, type NamedCsv } from "@nicelion/oneroster-ts";
+
+const api = createOneRoster({ version: "1.2", ignoreUnknownHeaders: true });
+
+export function readDistrict(files: NamedCsv[]) {
+  const result = api.parse(files, { includeCsv: true });
+  for (const issue of result.diagnostics) {
+    if (issue.code === "unknown_header_ignored") {
+      console.warn(issue.file, issue.field); // orgs.csv buildingCode
+    }
+  }
+  if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+
+  const preview = result.data.csv?.find(file => file.name === "orgs.csv");
+  console.log(preview?.rows[0]?.[1]); // B17 for the example above
+  const school = result.data.files["orgs.csv"]?.rows[0];
+  console.log(school?.["metadata.zone"]); // North
+  return api.write(result.data); // Keeps metadata.zone and drops buildingCode
+}
+```
+
+**Ignored values are lost on re-export.** They remain in the optional CSV preview
+in their original positions, so treat the preview as sensitive input. To retain a
+custom field through re-export, ask the supplier to use a trailing column such as
+`metadata.buildingCode`.
+
+The two options work independently. For an otherwise valid exchange, the reader
+checks the relative order of the standard columns after setting aside extra ones.
+
+| Supplier's columns | Options to enable |
+| --- | --- |
+| Standard order, no extras | Neither |
+| Standard order with extras at the start, middle, or end | `ignoreUnknownHeaders` |
+| Reordered standard columns only | `allowUnorderedHeaders` |
+| Reordered standard columns and extras | Both |
+
+Neither option permits blank or duplicate headers, missing standard columns,
+incorrectly cased replacements, or misplaced metadata. Each row must still match
+the full header width, including ignored columns. CSV quoting, standard field
+values, and references are still checked.
+
 ## Locate a broken reference
 
 This school names a parent district that the bulk exchange omits.
@@ -123,6 +183,7 @@ Use `code` for program logic and `message` for a readable explanation. Each diag
 | `required_file` | Check the integration's required list, even if the manifest declares the file absent. |
 | `invalid_header`, `invalid_width` | Check column case and order, trailing metadata, quoting, and blank cells. |
 | `unordered_headers` | The reader accepted reordered columns by name. Verify the supplier moved each column's values with its header. |
+| `unknown_header_ignored` | Check `field` for the column name and confirm it is safe to omit from exports. |
 | `empty_file` | Provide at least one row or omit the file and declare it absent. |
 | `missing_role` | Include a role for each bulk user. |
 | `invalid_reference_type` | Check the target's kind. For example, a class must point to a school. |

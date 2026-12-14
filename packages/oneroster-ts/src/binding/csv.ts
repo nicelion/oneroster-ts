@@ -7,23 +7,47 @@ export interface CsvRow {
   values: Record<string, string>;
 }
 
-interface HeaderOptions {
-  metadata: boolean;
-  allowUnorderedHeaders: boolean;
+interface Column {
+  key: string;
+  index: number;
 }
 
-function checkHeader(header: string[], expected: string[], issue: Issue, options: HeaderOptions) {
-  const names = new Set(header);
-  const reordered = expected.some((field, index) => header[index] !== field);
-  const extra = header.slice(expected.length);
-  if (
-    names.size !== header.length ||
-    extra.some(key => !options.metadata || !metadataKey.test(key)) ||
-    (reordered && !options.allowUnorderedHeaders) ||
-    expected.some(field => !names.has(field))
-  ) {
+interface CsvReadOptions {
+  metadata: boolean;
+  allowUnorderedHeaders: boolean;
+  ignoreUnknownHeaders: boolean;
+  preview?: { headers: string[]; rows: string[][] };
+}
+
+function selectColumns(header: string[], expected: string[], issue: Issue, options: CsvReadOptions) {
+  function invalid() {
     issue("invalid_header", "Expected unique, ordered OneRoster columns.", 1);
-    return false;
+    return undefined;
+  }
+  if (new Set(header).size !== header.length) return invalid();
+
+  const standard = new Set(expected);
+  const columns: Column[] = [];
+  const ignored: string[] = [];
+  let standardCount = 0;
+  let reordered = false;
+  for (const [index, key] of header.entries()) {
+    if (standard.has(key)) {
+      if (key !== expected[standardCount]) reordered = true;
+      standardCount++;
+    } else if (key.startsWith("metadata.")) {
+      if (!options.metadata || !metadataKey.test(key) || standardCount !== expected.length) return invalid();
+    } else {
+      if (!options.ignoreUnknownHeaders || !key.trim()) return invalid();
+      ignored.push(key);
+      continue;
+    }
+    columns.push({ key, index });
+  }
+  if (standardCount !== expected.length || (reordered && !options.allowUnorderedHeaders)) return invalid();
+
+  for (const key of ignored) {
+    issue("unknown_header_ignored", "Unrecognized CSV column was ignored.", 1, key, "warning");
   }
   if (reordered) {
     issue(
@@ -34,10 +58,10 @@ function checkHeader(header: string[], expected: string[], issue: Issue, options
       "warning"
     );
   }
-  return true;
+  return columns;
 }
 
-export function readCsv(content: string | Uint8Array, expected: string[], issue: Issue, options: HeaderOptions) {
+export function readCsv(content: string | Uint8Array, expected: string[], issue: Issue, options: CsvReadOptions) {
   let text: string;
   try {
     text =
@@ -53,7 +77,8 @@ export function readCsv(content: string | Uint8Array, expected: string[], issue:
     return [];
   }
   const rows: CsvRow[] = [];
-  let header: string[] = [];
+  let width = 0;
+  let columns: Column[] = [];
   let cells: string[] = [];
   let cell = "";
   let record = 1;
@@ -84,12 +109,16 @@ export function readCsv(content: string | Uint8Array, expected: string[], issue:
       if (char === ",") continue;
       if (char === "\r" && text[i + 1] === "\n") i++;
       if (record === 1) {
-        header = cells;
-        if (!checkHeader(header, expected, issue, options)) return [];
-      } else if (cells.length !== header.length) {
+        const selected = selectColumns(cells, expected, issue, options);
+        if (!selected) return [];
+        columns = selected;
+        width = cells.length;
+        if (options.preview) options.preview.headers = cells;
+      } else if (cells.length !== width) {
         issue("invalid_width", "Record width differs from header.", record);
       } else {
-        rows.push({ record, values: Object.fromEntries(header.map((key, index) => [key, cells[index]!])) });
+        options.preview?.rows.push(cells);
+        rows.push({ record, values: Object.fromEntries(columns.map(({ key, index }) => [key, cells[index]!])) });
       }
       record++;
       cells = [];

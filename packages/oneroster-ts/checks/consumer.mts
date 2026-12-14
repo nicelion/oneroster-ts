@@ -1,6 +1,7 @@
 import { createOneRoster, type RecordId } from "@nicelion/oneroster-ts";
 
 createOneRoster({ version: "1.2", allowUnorderedHeaders: true });
+createOneRoster({ version: "1.2", ignoreUnknownHeaders: true });
 
 const result = createOneRoster({ version: "1.2" }).parse(new Uint8Array());
 if (result.valid) {

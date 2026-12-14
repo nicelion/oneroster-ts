@@ -8,6 +8,7 @@ sidebar_position: 2
 Pass the entire exchange to `parse`, including `manifest.csv`. The library checks the file inventory, decodes the rows, and resolves references across files before returning data.
 
 Standard columns must appear in the order defined by the binding. To accept a supplier's reordered columns with a warning, see [Accept reordered headers](./validation.md#accept-reordered-headers).
+If the supplier adds custom columns, see [Ignore unknown headers](./validation.md#ignore-unknown-headers).
 
 | Input | Node.js | Browser | How to call |
 | --- | --- | --- | --- |

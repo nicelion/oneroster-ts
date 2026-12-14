@@ -124,6 +124,14 @@ export interface BindingOptions {
    */
   allowUnorderedHeaders?: boolean;
   /**
+   * Ignore extra named CSV columns in data files and the manifest. Defaults to `false`.
+   * Each ignored column produces an `unknown_header_ignored` warning on record 1.
+   * Its cells remain visible in the CSV preview but are omitted from typed records
+   * and re-exports. Standard headers must still be complete, unique, and correctly
+   * ordered unless `allowUnorderedHeaders` relaxes their order. Valid metadata is preserved.
+   */
+  ignoreUnknownHeaders?: boolean;
+  /**
    * Known target IDs for delta references. Omitting this option allows external
    * references with warnings. Passing `{ files: {} }` makes every missing target an error.
    */
@@ -255,6 +263,7 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
   const receiver = config.receiverSnapshot && indexSnapshot(config.receiverSnapshot);
   const required = config.requiredFiles ?? [];
   const allowUnorderedHeaders = config.allowUnorderedHeaders === true;
+  const ignoreUnknownHeaders = config.ignoreUnknownHeaders === true;
 
   const referenceCheck = receiver ? "receiver" : "standalone";
 
@@ -299,14 +308,14 @@ export function configure(config: BindingOptions, readPath?: (path: string) => C
       }
       names.add(name);
       function read(expected: string[], metadata = true) {
-        const rows = readCsv(content, expected, issue, { metadata, allowUnorderedHeaders });
-        if (preview && rows.length) {
-          preview.push({
-            name,
-            headers: Object.keys(rows[0]!.values),
-            rows: rows.map(({ values }) => Object.values(values))
-          });
-        }
+        const filePreview = preview && { name, headers: [], rows: [] };
+        const rows = readCsv(content, expected, issue, {
+          metadata,
+          allowUnorderedHeaders,
+          ignoreUnknownHeaders,
+          preview: filePreview
+        });
+        if (filePreview) preview?.push(filePreview);
         return rows;
       }
       if (/[/\\]/.test(name)) {

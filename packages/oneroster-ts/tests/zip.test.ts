@@ -54,6 +54,30 @@ it("warns once per reordered file on a browser upload and rewrites a strict ZIP"
   expect(node.parse(output.data)).toEqual(node.parse(archive));
 });
 
+it("combines both header options on ZIP uploads and drops ignored cells on export", async () => {
+  const control = written.data[0]!.content.trimEnd().split("\r\n")
+    .map((line, index) => line + (index === 0 ? ",vendor" : ",extra")).join("\r\n");
+  const bytes = zipSync({
+    "manifest.csv": strToU8(control),
+    "orgs.csv": strToU8("name,localCode,sourcedId,status,dateLastModified,type,identifier,parentSourcedId\nÉcole,X,001,,,district,,")
+  });
+  const input = new Blob([new Uint8Array(bytes)]);
+  const config = { ...options, allowUnorderedHeaders: true, ignoreUnknownHeaders: true };
+  const reader = createBrowser(config);
+  const parsed = await reader.parse(input);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  expect(parsed.diagnostics).toHaveLength(3);
+  expect(parsed.diagnostics).toEqual(expect.arrayContaining([
+    expect.objectContaining({ file: "manifest.csv", code: "unknown_header_ignored", field: "vendor" }),
+    expect.objectContaining({ file: "orgs.csv", code: "unknown_header_ignored", field: "localCode" }),
+    expect.objectContaining({ file: "orgs.csv", code: "unordered_headers" })
+  ]));
+  expect(await reader.validate(input)).toEqual(createOneRoster(config).validate(bytes));
+  const output = reader.write(parsed.data, "zip");
+  if (!output.valid) throw Error("Expected ZIP output");
+  expect(node.parse(output.data)).toEqual(node.parse(archive));
+});
+
 it("only emits ZIP bytes for validated records, readable in either runtime", () => {
   for (const writer of [node, browser]) {
     const result = writer.write(district, "zip");

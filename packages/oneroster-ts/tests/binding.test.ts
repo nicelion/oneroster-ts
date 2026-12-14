@@ -186,6 +186,64 @@ it.each([
   expect(result).not.toHaveProperty("data");
 });
 
+const vendor = createOneRoster({ version: "1.2", ignoreUnknownHeaders: true });
+const vendorOrgs = `sourcedId,buildingCode,status,dateLastModified,name,type,identifier,parentSourcedId,metadata.zone,42
+001,"private,code",,,District,district,,,,notes
+002,other,,,"École, Nord",ext:academy,009,001,A,notes
+`;
+
+it("ignores vendor columns only on request and preserves their original preview positions", () => {
+  const input = upload(vendorOrgs);
+  for (const strict of [api, flexible, createOneRoster({ version: "1.2", ignoreUnknownHeaders: false })]) {
+    expect(strict.validate(input)).toMatchObject({ valid: false, diagnostics: [{ code: "invalid_header" }] });
+  }
+  expect(vendor.parse(upload())).toEqual(api.parse(upload()));
+  const result = vendor.parse(input, { includeCsv: true });
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  expect(result.diagnostics).toMatchObject(["buildingCode", "42"].map(field => ({
+    severity: "warning", code: "unknown_header_ignored", file: "orgs.csv", record: 1, field
+  })));
+  expect(JSON.stringify(result.diagnostics)).not.toContain("private");
+  expect(vendor.validate(input)).toEqual({
+    valid: true, diagnostics: result.diagnostics, referenceCheck: "standalone"
+  });
+  expect(result.data.csv?.[1]?.headers).toEqual(vendorOrgs.split("\n")[0]!.split(","));
+  expect(result.data.csv?.[1]?.rows[0]).toEqual([
+    "001", "private,code", "", "", "District", "district", "", "", "", "notes"
+  ]);
+  const original = api.parse(upload());
+  if (!original.valid) throw Error("Expected valid reference file");
+  expect(result.data.files).toEqual(original.data.files);
+  expect(vendor.write(result.data)).toEqual(api.write(original.data));
+});
+
+it.each([
+  vendorOrgs.replace("buildingCode", "42"),
+  vendorOrgs.replace("buildingCode", ""),
+  vendorOrgs.replace("buildingCode", "metadata."),
+  vendorOrgs.replace("buildingCode", "metadata.site"),
+  vendorOrgs.replace("identifier,", ""),
+  vendorOrgs.replace("name,type", "Name,type"),
+  vendorOrgs.replace("type,", "otherType,"),
+  vendorOrgs.replace("name,type", "type,name")
+])("still enforces the standard header contract when ignoring extra columns %#", content => {
+  expect(vendor.parse(upload(content))).toMatchObject({
+    valid: false, diagnostics: [{ code: "invalid_header", severity: "error" }]
+  });
+});
+
+it.each([
+  [vendorOrgs.replace("other,", ""), "invalid_width"],
+  [vendorOrgs.replace("other,", 'oth"er,'), "invalid_quote"],
+  [vendorOrgs.replace("ext:academy", "invalid"), "invalid_field"],
+  [vendorOrgs.replace("001,A", "999,A"), "missing_reference"]
+])("validates structure and recognized cells with extra columns %#", (content, code) => {
+  const result = vendor.parse(upload(content));
+  expect(result.valid).toBe(false);
+  expect(result.diagnostics).toContainEqual(expect.objectContaining({ code, record: 3, severity: "error" }));
+  expect(result).not.toHaveProperty("data");
+});
+
 it("counts logical records once, accumulates cell issues, and redacts values", () => {
   const result = api.parse(
     upload(`${header}

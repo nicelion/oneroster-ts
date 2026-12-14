@@ -37,6 +37,18 @@ Previews retain input order. The writer always emits standard order.
 
 ***
 
+### ignoreUnknownHeaders?
+
+> `optional` **ignoreUnknownHeaders?**: `boolean`
+
+Ignore extra named CSV columns in data files and the manifest. Defaults to `false`.
+Each ignored column produces an `unknown_header_ignored` warning on record 1.
+Its cells remain visible in the CSV preview but are omitted from typed records
+and re-exports. Standard headers must still be complete, unique, and correctly
+ordered unless `allowUnorderedHeaders` relaxes their order. Valid metadata is preserved.
+
+***
+
 ### receiverSnapshot?
 
 > `optional` **receiverSnapshot?**: [`ReceiverSnapshot`](ReceiverSnapshot.md)
