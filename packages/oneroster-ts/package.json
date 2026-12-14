@@ -28,11 +28,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup && node checks/package.mjs && node --conditions=browser checks/package.mjs && node checks/types.mjs",
+    "build": "tsup && node checks/package.mjs && node --conditions=browser checks/package.mjs && node checks/types.mjs && node checks/pack.mjs",
+    "prepack": "node checks/pack.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test && pnpm build",
-    "docs:api": "typedoc"
+    "docs:api": "typedoc",
+    "test:conformance": "pnpm build && vitest run tests/conformance.test.ts --mode conformance"
   },
   "dependencies": {
     "@faker-js/faker": "^9.6.0",

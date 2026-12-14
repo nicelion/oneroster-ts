@@ -1,19 +1,30 @@
 # OneRoster CSV Binding 1.2.1 verification
 
-On 2026-12-13 the package was checked against [1EdTech’s conformance test set](https://www.1edtech.org/standards/oneroster/conformance-testing). These checks cover example files and do not establish product certification.
+On 2026-12-14 the package was checked against the original ZIPs and loose CSVs from [1EdTech’s OneRoster 1.2.1 conformance test set](https://www.1edtech.org/standards/oneroster/conformance-testing). These checks cover example files and do not establish product certification.
 
 ## Reproduce the import comparison
 
-Download and extract the [2023-11-12 archive](https://www.imsglobal.org/sites/default/files/OneRoster/OneRosterv1p2CSV_Conformance_TestSet_20231112v1.zip) outside the checkout. SHA-256 of the ZIP is `700cdef00b053ca1b3753e29c4621c28e44235b410a550c7891eaa7842202450`. The extracted directory has a 2022 date. Use the ZIP inventory because the HTML descriptions omit VRb001 through VRb008.
-
-From the workspace root, substitute the path containing ValidFileSet and InvalidFileSet.
+Run either command from the workspace root.
 
 ```sh
-pnpm --filter @nicelion/oneroster-ts build
-node packages/oneroster-ts/checks/imports.mjs /path/to/OneRosterv1p2CSV_Conformance_TestSet_20220707v1
+# Run the regular regression tests for the official cases only
+pnpm --filter @nicelion/oneroster-ts test tests/conformance.test.ts
+
+# Build and compare directly with the official labels
+pnpm --filter @nicelion/oneroster-ts test:conformance
 ```
 
-The script calls the public Node package, checks each expected verdict and fails on unreviewed differences. The library has no fixture-specific exceptions.
+The [test loader](../packages/oneroster-ts/tests/official-fixtures.ts) reads the original [1EdTech archive](../packages/oneroster-ts/tests/fixtures/1edtech/README.md) from the checkout and checks its SHA-256 before unpacking. A missing or altered archive fails the suite. No download or cache is needed.
+
+The library build and `prepack` hook run [the package check](../packages/oneroster-ts/checks/pack.mjs). It inspects npm’s proposed file list and rejects test directories, fixture files, and ZIP archives even under `dist/`.
+
+The [tests](../packages/oneroster-ts/tests/conformance.test.ts) pair each original nested ZIP with the separate CSV folder of the same name. They pass the ZIP bytes and the folder's original filenames and bytes independently to `parse` and `validate`. The inventory covers 1,347 ZIPs and 15,262 CSVs, including VRb001 through VRb008, which the supplied HTML descriptions omit.
+
+The **strict command** reads the expected verdict from `ValidFileSet` or `InvalidFileSet`. It reports every disagreement as a failure and writes per-case results and diagnostics to `packages/oneroster-ts/tmp/conformance-results.json`. Valid examples run standalone. Invalid examples run both standalone and with an explicitly empty receiver, using the latter verdict for comparison so missing external targets can be detected.
+
+The **regular tests**, included in `pnpm check`, run the same files against the source entry point. They verify that the exact 23 disagreements and 38 receiver-dependent cases documented below remain unchanged. A new disagreement or a newly matching case triggers review. The library itself has no fixture-specific exceptions.
+
+Both input formats gave the same verdict for every case and the same typed records on success. The table counts each case once.
 
 | Area | Valid accepted standalone | Invalid rejected standalone | Invalid rejected with empty receiver |
 | --- | ---: | ---: | ---: |
@@ -22,7 +33,7 @@ The script calls the public Node package, checks each expected verdict and fails
 | Outcomes | 62/68 | 364/386 | 378/386 |
 | All | 266/276 | 1020/1071 | 1058/1071 |
 
-317 of 317 accepted standalone file sets also wrote and reparsed successfully. This checks validity, not record equality. The script parses all InvalidFileSet inputs both ways. No standalone rejection turned into an acceptance with an empty receiver.
+All 317 accepted standalone file sets also wrote and reparsed successfully. This supplementary check establishes that the rewritten files remain valid. No standalone rejection turned into an acceptance with an empty receiver.
 
 ## [CSV binding](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/) decisions
 

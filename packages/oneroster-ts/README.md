@@ -76,4 +76,8 @@ The generator creates seven Rostering files by default. It uses a fixed timestam
 
 This release replaces the previous dataset API and dedicated bulk path. Configure once with `createOneRoster`, then use `parse`, `validate` and `write`. Replace dataset arrays with filename keys under `files`. Read user affiliations from `primaryOrgSourcedId` and separate `roles.csv` records. Recreate old synthetic exports with `generateOneRosterFileSet`. The previous wire format and schema helpers have been retired.
 
-From the repository root, run `pnpm check`. The [independent conformance checks](https://github.com/nicelion/oneroster-ts/blob/main/docs/csv-conformance.md) require the official fixture archive.
+## Test against the official 1EdTech files
+
+From the repository root, `pnpm check` runs the library tests against both the original ZIPs and the loose CSVs in [1EdTech’s OneRoster 1.2.1 reference set](https://www.1edtech.org/standards/oneroster/conformance-testing). The repository includes the original archive under `tests/fixtures/1edtech/`. The tests verify its checksum and run offline. The npm package excludes the test files.
+
+Run `pnpm --filter @nicelion/oneroster-ts test:conformance` for a strict comparison of the built package with the official labels. This command currently fails on 23 [documented disagreements](../../docs/csv-conformance.md). The regular tests fail if the set of disagreements changes.
