@@ -1,0 +1,264 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
+	import EmailTemplates from './EmailTemplates.svelte';
+	import {
+		blankSchool,
+		calendarFields,
+		calendarKeys,
+		countKeys,
+		coursePlanClassCount,
+		isCoursePlanCount,
+		prefixKeys,
+		rosterCounts,
+		schoolGradeLevels,
+		sourcedIdPrefixes,
+		type DistrictProfile
+	} from './district-profile';
+
+	let { initial, error }: { initial: DistrictProfile<string>; error?: string } = $props();
+	let districtAbbreviation = $state(untrack(() => initial.abbreviation ?? ''));
+	let schools = $state(untrack(() => initial.schools.map((school) => ({ ...school }))));
+	let saving = $state(false);
+</script>
+
+<form
+	method="POST"
+	action="?/save"
+	class="mt-7 space-y-5"
+	use:enhance={() => {
+		saving = true;
+		return async ({ update }) => {
+			try {
+				await update();
+			} finally {
+				saving = false;
+			}
+		};
+	}}
+>
+	<!-- Keep implicit form submission on Save district. -->
+	<button type="submit" hidden disabled={saving}>Save district</button>
+	{#if error}
+		<p
+			role="alert"
+			class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900"
+		>
+			{error}
+		</p>
+	{/if}
+
+	<section
+		aria-labelledby="district-details"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<h2 id="district-details" class="text-lg font-semibold tracking-tight">District details</h2>
+		<div class="mt-4 grid max-w-2xl gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+			<label class="block text-sm font-medium">
+				District name
+				<input
+					class="form-input"
+					name="name"
+					value={initial.name}
+					placeholder="Pine Valley School District"
+					required
+				/>
+			</label>
+			<label class="block text-sm font-medium">
+				District abbreviation <span class="font-normal text-slate-600">(optional)</span>
+				<input class="form-input" name="abbreviation" bind:value={districtAbbreviation} />
+			</label>
+		</div>
+	</section>
+
+	<section
+		aria-labelledby="district-calendar"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<h2 id="district-calendar" class="text-lg font-semibold tracking-tight">Academic calendar</h2>
+		<p class="mt-1 text-sm text-slate-600">
+			End dates are the first day outside the school year or term.
+		</p>
+		<div class="mt-4 grid gap-3 sm:grid-cols-3">
+			{#each calendarKeys as key (key)}
+				<label class="block text-sm font-medium">
+					{calendarFields[key].label}
+					<input
+						class="form-input"
+						name="calendar.{key}"
+						type={calendarFields[key].type}
+						value={initial.calendar[key]}
+						required
+					/>
+				</label>
+			{/each}
+		</div>
+	</section>
+
+	<section
+		aria-labelledby="district-schools"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div>
+				<h2 id="district-schools" class="text-lg font-semibold tracking-tight">Schools</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Set grade levels and roster sizes. Opening school details saves the district.
+				</p>
+			</div>
+			<button type="button" class="secondary-button" onclick={() => schools.push(blankSchool())}>
+				<span aria-hidden="true">+</span> Add school
+			</button>
+		</div>
+
+		{#each schools as school, index (school)}
+			<fieldset class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:p-5">
+				<legend class="px-1 text-sm font-semibold">School {index + 1}</legend>
+				<input type="hidden" name="school" value={index} />
+				<input type="hidden" name="school.{index}.id" value={school.id ?? ''} />
+				<div
+					class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]"
+				>
+					<label class="block text-sm font-medium">
+						School name
+						<input
+							class="form-input"
+							name="school.{index}.name"
+							bind:value={school.name}
+							required
+						/>
+					</label>
+					<label class="block text-sm font-medium">
+						School abbreviation <span class="font-normal text-slate-600">(optional)</span>
+						<input
+							class="form-input"
+							name="school.{index}.abbreviation"
+							bind:value={school.abbreviation}
+						/>
+					</label>
+					<label class="block text-sm font-medium">
+						School sourcedId override <span class="font-normal text-slate-600">(optional)</span>
+						<input
+							class="form-input"
+							name="school.{index}.sourcedId"
+							bind:value={school.sourcedId}
+						/>
+					</label>
+					<button
+						type="button"
+						class="min-h-9 justify-self-start rounded px-2 text-sm font-medium text-slate-600 hover:bg-white hover:text-red-800"
+						aria-label="Remove school {index + 1}"
+						onclick={() => schools.splice(index, 1)}
+					>
+						Remove
+					</button>
+				</div>
+				<fieldset class="mt-4">
+					<legend class="text-sm font-semibold">Grade Levels</legend>
+					<p class="mt-1 text-sm text-slate-600">
+						The baseline roster distributes the student total across the selected grades.
+					</p>
+					<div class="mt-2 flex flex-wrap gap-2">
+						{#each schoolGradeLevels as grade (grade)}
+							<label
+								class="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 text-sm has-checked:border-teal-700 has-checked:bg-teal-50"
+							>
+								<input
+									type="checkbox"
+									name="school.{index}.grade"
+									value={grade}
+									bind:group={school.grades}
+									aria-label={grade === 'KG' ? 'Kindergarten' : 'Grade ' + Number(grade)}
+									class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+								/>
+								{grade === 'KG' ? 'K' : Number(grade)}
+							</label>
+						{/each}
+					</div>
+				</fieldset>
+				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+					{#each countKeys as key (key)}
+						{@const readOnly = isCoursePlanCount(key)}
+						<label class="block text-sm font-medium">
+							{rosterCounts[key].label}
+							<input
+								class="form-input tabular-nums read-only:bg-slate-100"
+								type="number"
+								name={readOnly ? undefined : `school.${index}.${key}`}
+								value={key === 'classesPerSchool' && school.courseDetails !== undefined
+									? coursePlanClassCount(school)
+									: school.counts[key]}
+								min="0"
+								step="1"
+								readonly={readOnly}
+								required={!readOnly}
+							/>
+						</label>
+					{/each}
+				</div>
+				<p class="mt-2 text-sm text-slate-600">Edit course and class totals in School details.</p>
+				<button
+					type="submit"
+					name="editSchool"
+					value={index}
+					class="secondary-button mt-4"
+					aria-label={school.name
+						? `School details for ${school.name}`
+						: `Details for school ${index + 1}`}
+					disabled={saving}
+				>
+					School details <span aria-hidden="true">→</span>
+				</button>
+			</fieldset>
+		{:else}
+			<p class="mt-4 text-sm text-slate-600">No schools configured.</p>
+		{/each}
+	</section>
+
+	<details class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6" open={Boolean(error)}>
+		<summary class="cursor-pointer rounded-sm text-lg font-semibold tracking-tight">
+			Advanced settings
+		</summary>
+		<div class="mt-5 space-y-6">
+			<label class="block max-w-48 text-sm font-medium">
+				Seed
+				<input
+					class="form-input tabular-nums"
+					type="number"
+					name="seed"
+					value={initial.seed}
+					step="1"
+					required
+				/>
+			</label>
+
+			<label class="block max-w-lg text-sm font-medium">
+				District sourcedId override <span class="font-normal text-slate-600">(optional)</span>
+				<input class="form-input" name="sourcedId" value={initial.sourcedId} />
+			</label>
+
+			<fieldset class="border-t border-slate-200 pt-1">
+				<legend class="pr-3 font-semibold">sourcedId prefixes</legend>
+				<p class="mt-1 text-sm text-slate-600">
+					Leave a prefix blank to use the generator default.
+				</p>
+				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+					{#each prefixKeys as key (key)}
+						<label class="block text-sm font-medium">
+							{sourcedIdPrefixes[key]} prefix
+							<input class="form-input" name="prefix.{key}" value={initial.idPrefixes[key] ?? ''} />
+						</label>
+					{/each}
+				</div>
+			</fieldset>
+
+			<EmailTemplates initial={initial.emailTemplates} {districtAbbreviation} {schools} />
+		</div>
+	</details>
+
+	<div class="flex flex-wrap items-center gap-3">
+		<button class="primary-button" disabled={saving}>{saving ? 'Saving…' : 'Save district'}</button>
+		<a href={resolve('/')} class="secondary-button">Cancel</a>
+	</div>
+</form>

@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+	defaultCalendar,
+	type DistrictProfile,
+	type SchoolProfile
+} from '#lib/district-profile.js';
+
+type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
+	schools: (SchoolProfile & { courseTitles?: string[]; courses?: { title: string }[] })[];
+};
+
+export function withDatabase<Result>(operation: (database: DatabaseSync) => Result): Result {
+	const filename = resolve(process.env.ONEROSTER_WEB_DB || '.data/districts-v2.sqlite');
+	mkdirSync(dirname(filename), { recursive: true });
+	const database = new DatabaseSync(filename);
+	try {
+		const version = database.prepare('PRAGMA user_version').get()?.user_version;
+		if (version !== 2) {
+			if (version !== 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+				throw new Error('Incompatible district database. Set ONEROSTER_WEB_DB to a fresh path.');
+			}
+			database.exec('PRAGMA user_version = 2');
+		}
+		database.exec(`
+			PRAGMA busy_timeout = 5000;
+			CREATE TABLE IF NOT EXISTS district_profiles (
+				id TEXT PRIMARY KEY NOT NULL,
+				name TEXT NOT NULL,
+				settings TEXT NOT NULL CHECK (json_valid(settings))
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS course_catalog (
+				id TEXT PRIMARY KEY NOT NULL,
+				title TEXT NOT NULL,
+				subjects TEXT NOT NULL CHECK (json_valid(subjects))
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_snapshots (
+				district_id TEXT NOT NULL REFERENCES district_profiles(id),
+				revision INTEGER NOT NULL,
+				dataset TEXT NOT NULL CHECK (json_valid(dataset)),
+				file_counts TEXT NOT NULL CHECK (json_valid(file_counts)),
+				PRIMARY KEY (district_id, revision)
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_scenarios (
+				district_id TEXT NOT NULL,
+				revision INTEGER NOT NULL,
+				source_revision INTEGER NOT NULL CHECK (revision = source_revision + 1),
+				effective_date TEXT NOT NULL,
+				modified_at TEXT NOT NULL,
+				operations TEXT NOT NULL CHECK (json_valid(operations)),
+				PRIMARY KEY (district_id, revision),
+				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision),
+				FOREIGN KEY (district_id, revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS roster_exports (
+				id TEXT PRIMARY KEY NOT NULL,
+				district_id TEXT NOT NULL,
+				source_revision INTEGER NOT NULL,
+				created_at TEXT NOT NULL,
+				filename TEXT NOT NULL,
+				zip BLOB NOT NULL,
+				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
+			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS bulk_omission_tests (
+				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
+				details TEXT NOT NULL CHECK (json_valid(details))
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS export_files (
+				export_id TEXT NOT NULL REFERENCES roster_exports(id),
+				position INTEGER NOT NULL,
+				name TEXT NOT NULL,
+				headers TEXT NOT NULL CHECK (json_valid(headers)),
+				row_count INTEGER NOT NULL,
+				PRIMARY KEY (export_id, name)
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS export_rows (
+				export_id TEXT NOT NULL,
+				file TEXT NOT NULL,
+				row_number INTEGER NOT NULL,
+				cells TEXT NOT NULL CHECK (json_valid(cells)),
+				PRIMARY KEY (export_id, file, row_number),
+				FOREIGN KEY (export_id, file) REFERENCES export_files(export_id, name)
+			) STRICT, WITHOUT ROWID;
+			CREATE TABLE IF NOT EXISTS receiver_observations (
+				id INTEGER PRIMARY KEY,
+				export_id TEXT NOT NULL REFERENCES roster_exports(id),
+				comparison_export_id TEXT REFERENCES roster_exports(id),
+				recorded_at TEXT NOT NULL,
+				attempt TEXT NOT NULL,
+				delivery_status TEXT NOT NULL,
+				import_outcome TEXT NOT NULL,
+				expected TEXT NOT NULL,
+				observed TEXT NOT NULL,
+				duplicate_users TEXT NOT NULL,
+				duplicate_assignments TEXT NOT NULL
+			) STRICT;
+			CREATE INDEX IF NOT EXISTS receiver_observations_by_export ON receiver_observations(export_id);
+		`);
+		return operation(database);
+	} finally {
+		database.close();
+	}
+}
+
+export function listDistrictProfiles() {
+	return withDatabase(
+		(database) =>
+			database
+				.prepare(
+					`
+				SELECT id, name, json_array_length(settings, '$.schools') AS schoolCount
+				FROM district_profiles
+				ORDER BY name COLLATE NOCASE, id
+			`
+				)
+				.all() as { id: string; name: string; schoolCount: number }[]
+	);
+}
+
+export function getDistrictProfile(id: string): DistrictProfile | undefined {
+	return withDatabase((database) => {
+		const row = database
+			.prepare('SELECT name, settings FROM district_profiles WHERE id = ?')
+			.get(id);
+		if (!row) return undefined;
+		const settings = JSON.parse(String(row.settings)) as StoredDistrictSettings;
+		const schools = settings.schools.map(({ courses, courseTitles, ...school }) => {
+			if (school.courseDetails) return school;
+			if (courseTitles)
+				return { ...school, courseDetails: courseTitles.map((title) => ({ title })) };
+			if (!courses?.length) return school;
+			return {
+				...school,
+				counts: { ...school.counts, coursesPerSchool: courses.length },
+				courseDetails: courses.map(({ title }) => ({ title }))
+			};
+		});
+		return {
+			...settings,
+			schools,
+			calendar: settings.calendar ?? defaultCalendar,
+			name: String(row.name)
+		};
+	});
+}
+
+export function createDistrictProfile({ name, ...settings }: DistrictProfile): string {
+	const id = randomUUID();
+	withDatabase((database) => {
+		database
+			.prepare('INSERT INTO district_profiles (id, name, settings) VALUES (?, ?, ?)')
+			.run(id, name, JSON.stringify(settings));
+	});
+	return id;
+}
+
+export function updateDistrictProfile(id: string, { name, ...settings }: DistrictProfile): boolean {
+	return withDatabase((database) => {
+		const result = database
+			.prepare('UPDATE district_profiles SET name = ?, settings = ? WHERE id = ?')
+			.run(name, JSON.stringify(settings), id);
+		return result.changes > 0;
+	});
+}
+
+export function deleteDistrictProfile(id: string): void {
+	withDatabase((db) => {
+		db.exec('BEGIN IMMEDIATE');
+		try {
+			for (const table of [
+				'receiver_observations',
+				'bulk_omission_tests',
+				'export_rows',
+				'export_files'
+			]) {
+				db.prepare(
+					`DELETE FROM ${table}
+					 WHERE export_id IN (SELECT id FROM roster_exports WHERE district_id = ?)`
+				).run(id);
+			}
+			for (const table of ['roster_exports', 'roster_scenarios', 'roster_snapshots']) {
+				db.prepare(`DELETE FROM ${table} WHERE district_id = ?`).run(id);
+			}
+			db.prepare('DELETE FROM district_profiles WHERE id = ?').run(id);
+			db.exec('COMMIT');
+		} catch (cause) {
+			db.exec('ROLLBACK');
+			throw cause;
+		}
+	});
+}

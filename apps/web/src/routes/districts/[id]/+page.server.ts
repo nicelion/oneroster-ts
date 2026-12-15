@@ -1,0 +1,70 @@
+import { randomUUID } from 'node:crypto';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { blankSchool, defaultCalendar } from '#lib/district-profile.js';
+import { readDistrictProfileForm, toFormValues } from '#lib/server/district-profile-form.js';
+import {
+	createDistrictProfile,
+	deleteDistrictProfile,
+	getDistrictProfile,
+	updateDistrictProfile
+} from '#lib/server/district-profiles.js';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = ({ params }) => {
+	if (params.id === 'new') {
+		return {
+			isNew: true,
+			values: {
+				name: '',
+				seed: '42',
+				sourcedId: '',
+				schools: [blankSchool()],
+				calendar: defaultCalendar,
+				idPrefixes: {},
+				emailTemplates: {}
+			}
+		};
+	}
+
+	const profile = getDistrictProfile(params.id);
+	if (!profile) error(404, 'District profile not found.');
+	return { isNew: false, values: toFormValues(profile) };
+};
+
+export const actions: Actions = {
+	save: async ({ params, request }) => {
+		const formData = await request.formData();
+		const isNew = params.id === 'new';
+		const saved = isNew ? undefined : getDistrictProfile(params.id);
+		if (!isNew && !saved) error(404, 'District profile not found.');
+		const result = readDistrictProfileForm(formData, saved?.schools);
+		if (!result.profile) return fail(400, { values: result.values, error: result.error });
+
+		const profile = {
+			...result.profile,
+			schools: result.profile.schools.map((school) => ({
+				...school,
+				id: school.id ?? randomUUID()
+			}))
+		};
+		const id = isNew ? createDistrictProfile(profile) : params.id;
+		if (!isNew && !updateDistrictProfile(id, profile)) {
+			error(404, 'District profile not found.');
+		}
+
+		const school = profile.schools[result.editSchoolIndex];
+		if (school)
+			redirect(303, resolve('/districts/[id]/schools/[schoolId]', { id, schoolId: school.id }));
+		redirect(303, resolve('/'));
+	},
+	delete: async ({ params, request }) => {
+		if (params.id === 'new') error(404, 'District profile not found.');
+		const formData = await request.formData();
+		if (formData.get('confirmDistrict') !== params.id) {
+			error(400, 'Confirm district deletion before continuing.');
+		}
+		deleteDistrictProfile(params.id);
+		redirect(303, resolve('/'));
+	}
+};

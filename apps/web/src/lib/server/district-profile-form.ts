@@ -1,0 +1,155 @@
+import {
+	calendarKeys,
+	countKeys,
+	defaultSchoolGrades,
+	emailRoleKeys,
+	isCoursePlanCount,
+	mapRosterCounts,
+	prefixKeys,
+	rosterCounts,
+	schoolGradeLevels,
+	type DistrictProfile,
+	type AcademicCalendar,
+	type SchoolProfile
+} from '#lib/district-profile.js';
+
+export function toFormValues(profile: DistrictProfile): DistrictProfile<string> {
+	return {
+		...profile,
+		seed: String(profile.seed),
+		schools: profile.schools.map((school) => ({
+			...school,
+			grades: school.grades ?? [...defaultSchoolGrades],
+			counts: mapRosterCounts((key) => String(school.counts[key]))
+		}))
+	};
+}
+
+export function readDistrictProfileForm(formData: FormData, savedSchools: SchoolProfile[] = []) {
+	const read = (field: string) => {
+		const value = formData.get(field);
+		return typeof value === 'string' ? value.trim() : '';
+	};
+	// Each school row submits its own index so there is no separate count to trust.
+	const schoolIndexes = [
+		...new Set(formData.getAll('school').filter((value) => typeof value === 'string'))
+	];
+	const savedSchoolsById = new Map(savedSchools.map((school) => [school.id, school]));
+	const values: DistrictProfile<string> = {
+		name: read('name'),
+		abbreviation: read('abbreviation'),
+		seed: read('seed'),
+		sourcedId: read('sourcedId'),
+		calendar: Object.fromEntries(
+			calendarKeys.map((key) => [key, read(`calendar.${key}`)])
+		) as AcademicCalendar,
+		schools: schoolIndexes.map((index) => {
+			const id = read(`school.${index}.id`) || undefined;
+			const savedSchool = id ? savedSchoolsById.get(id) : undefined;
+			return {
+				id,
+				name: read(`school.${index}.name`),
+				abbreviation: read(`school.${index}.abbreviation`),
+				sourcedId: read(`school.${index}.sourcedId`),
+				grades: formData
+					.getAll(`school.${index}.grade`)
+					.filter((value) => typeof value === 'string'),
+				counts: mapRosterCounts((key) => {
+					if (isCoursePlanCount(key)) {
+						return String(savedSchool?.counts[key] ?? rosterCounts[key].defaultValue);
+					}
+					return read(`school.${index}.${key}`);
+				}),
+				courseDetails: savedSchool?.courseDetails
+			};
+		}),
+		idPrefixes: readOptional('prefix', prefixKeys, read),
+		emailTemplates: readOptional('email', emailRoleKeys, read)
+	};
+
+	if (!values.name) return { values, error: 'Enter a district name.' };
+	if (!isInteger(values.seed)) return { values, error: 'Enter a whole number for the seed.' };
+	const { title, startDate, endDate, termTitle, termStartDate, termEndDate } = values.calendar;
+	if (!title || !termTitle || ![startDate, endDate, termStartDate, termEndDate].every(isDate)) {
+		return { values, error: 'Enter a name and valid dates for the school year and term.' };
+	}
+	if (
+		startDate >= endDate ||
+		termStartDate >= termEndDate ||
+		termStartDate < startDate ||
+		termEndDate > endDate
+	) {
+		return {
+			values,
+			error: 'Dates must run from start to end, with the term inside the school year.'
+		};
+	}
+
+	const schools: SchoolProfile[] = [];
+	const names = new Set<string>();
+	const schoolIds = new Set<string>();
+	const sourcedIds = new Set(values.sourcedId ? [values.sourcedId] : []);
+	for (const [index, school] of values.schools.entries()) {
+		if (school.id) {
+			if (!savedSchoolsById.has(school.id) || schoolIds.has(school.id)) {
+				return {
+					values,
+					error: 'The school list has changed. Reopen district settings and try again.'
+				};
+			}
+			schoolIds.add(school.id);
+		}
+		if (!school.name) return { values, error: `Enter a name for school ${index + 1}.` };
+		if (names.has(school.name)) return { values, error: `Enter a unique name for ${school.name}.` };
+		if (school.sourcedId && sourcedIds.has(school.sourcedId)) {
+			return { values, error: `Enter a unique sourcedId override for ${school.name}.` };
+		}
+		if (countKeys.some((key) => !isInteger(school.counts[key]) || Number(school.counts[key]) < 0)) {
+			return {
+				values,
+				error: `Enter nonnegative whole numbers for the roster sizes at ${school.name}.`
+			};
+		}
+
+		const grades = school.grades ?? [];
+		if (!grades.length || grades.some((grade) => !schoolGradeLevels.includes(grade))) {
+			return { values, error: `Select at least one valid grade level for ${school.name}.` };
+		}
+
+		names.add(school.name);
+		if (school.sourcedId) sourcedIds.add(school.sourcedId);
+		schools.push({
+			...school,
+			grades: schoolGradeLevels.filter((grade) => grades.includes(grade)),
+			counts: mapRosterCounts((key) => Number(school.counts[key]))
+		});
+	}
+
+	return {
+		profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile,
+		editSchoolIndex: schoolIndexes.indexOf(read('editSchool'))
+	};
+}
+
+function isInteger(value: string): boolean {
+	return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function isDate(value: string): boolean {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const date = new Date(value);
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function readOptional<Key extends string>(
+	group: string,
+	keys: Key[],
+	read: (field: string) => string
+): Partial<Record<Key, string>> {
+	const result: Partial<Record<Key, string>> = {};
+	for (const key of keys) {
+		const value = read(`${group}.${key}`);
+		if (value) result[key] = value;
+	}
+	return result;
+}

@@ -1,0 +1,166 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { defaultSectionCount, parseCourseSubjects } from '#lib/district-profile.js';
+	import SubjectPicker from '#lib/SubjectPicker.svelte';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+	let districtUrl = $derived(resolve('/districts/[id]', { id: data.districtId }));
+	let courses = $derived(
+		(form?.values?.courseDetails ?? data.courseDetails).map((course) => ({
+			...course,
+			key: Symbol(),
+			existingSubjects: parseCourseSubjects(course.subjects)
+		}))
+	);
+	let courseGroups = $derived([
+		{ label: 'Predefined courses', courses: data.predefinedCourses },
+		{ label: 'Saved courses', courses: data.catalogCourses }
+	]);
+	let courseToAdd = $state('');
+
+	function addCourse() {
+		const selectedCourse = courseGroups
+			.flatMap((group) => group.courses)
+			.find((course) => course.id === courseToAdd);
+		courses = [
+			...courses,
+			{
+				key: Symbol(),
+				title: selectedCourse?.title ?? '',
+				subjects: selectedCourse?.subjects.join(', ') ?? '',
+				existingSubjects: selectedCourse?.subjects ?? [],
+				sections: ''
+			}
+		];
+		courseToAdd = '';
+	}
+</script>
+
+<svelte:head>
+	<title>{data.schoolName} | OneRoster</title>
+</svelte:head>
+
+<a
+	href={districtUrl}
+	class="inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:underline"
+>
+	<span aria-hidden="true">←</span> District settings
+</a>
+<h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{data.schoolName}</h1>
+<p class="mt-1 text-slate-600">{data.districtName}</p>
+
+<form method="POST" action="?/save" use:enhance class="mt-7 max-w-4xl">
+	{#if form?.error}
+		<p
+			role="alert"
+			class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900"
+		>
+			{form.error}
+		</p>
+	{/if}
+	<section
+		aria-labelledby="course-plan"
+		class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+	>
+		<h2 id="course-plan" class="text-lg font-semibold tracking-tight">Course plan</h2>
+		{#if data.hasBaseline}
+			<p class="mt-1 text-sm text-slate-600">
+				Course setup is read-only after baseline generation.
+			</p>
+		{/if}
+		{#if courses.length > 0}
+			<p class="mt-3 text-sm text-slate-600">
+				Blank titles are generated. Blank class counts use the values shown.
+			</p>
+			<p class="mt-1 text-sm text-slate-600">Courses with no selected subjects use their title.</p>
+		{:else}
+			<p class="mt-3 text-sm text-slate-600">No courses in this plan.</p>
+		{/if}
+		{#each courses as course, index (course.key)}
+			<div class="mt-3 flex flex-wrap items-start gap-3">
+				<label class="block min-w-40 flex-1 basis-full text-sm font-medium sm:basis-0">
+					Course title {index + 1}
+					<input
+						class="form-input"
+						name="title"
+						value={course.title}
+						oninput={(event) => (course.title = event.currentTarget.value)}
+						readonly={data.hasBaseline}
+					/>
+				</label>
+				<div class="min-w-32 flex-1 basis-full sm:basis-0">
+					<SubjectPicker
+						label="Subjects for course {index + 1}"
+						value={course.subjects}
+						existingSubjects={course.existingSubjects}
+						readOnly={data.hasBaseline}
+						onChange={(subjects: string) => {
+							courses = courses.map((row) => (row.key === course.key ? { ...row, subjects } : row));
+						}}
+					/>
+				</div>
+				<label class="block w-32 text-sm font-medium">
+					<span aria-hidden="true">Classes</span>
+					<input
+						aria-label="Classes for course {index + 1}"
+						class="form-input tabular-nums"
+						type="number"
+						name="sections"
+						value={course.sections}
+						min="0"
+						max={Number.MAX_SAFE_INTEGER}
+						step="1"
+						placeholder={String(defaultSectionCount(data.defaultClassCount, courses.length, index))}
+						oninput={(event) => (course.sections = event.currentTarget.value)}
+						readonly={data.hasBaseline}
+					/>
+				</label>
+				{#if !data.hasBaseline}
+					<button
+						type="button"
+						aria-label="Remove course {index + 1}"
+						class="mt-6 min-h-9 rounded px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-red-800"
+						onclick={() => (courses = courses.filter((item) => item !== course))}
+					>
+						Remove
+					</button>
+				{/if}
+			</div>
+		{/each}
+		{#if !data.hasBaseline}
+			<div class="mt-4 flex flex-wrap items-end gap-3">
+				<label class="block w-full text-sm font-medium sm:max-w-sm">
+					Course to add
+					<select class="form-input" bind:value={courseToAdd}>
+						<option value="">Custom course</option>
+						{#each courseGroups as group (group.label)}
+							{#if group.courses.length}
+								<optgroup label={group.label}>
+									{#each group.courses as course (course.id)}
+										<option value={course.id}>
+											{course.title}{course.subjects.length
+												? ` · ${course.subjects.join(', ')}`
+												: ''}
+										</option>
+									{/each}
+								</optgroup>
+							{/if}
+						{/each}
+					</select>
+				</label>
+				<button type="button" class="secondary-button" onclick={addCourse}>
+					<span aria-hidden="true">+</span> Add course
+				</button>
+			</div>
+		{/if}
+	</section>
+
+	{#if !data.hasBaseline}
+		<div class="mt-5 flex flex-wrap items-center gap-3">
+			<button class="primary-button">Save course plan</button>
+			<a href={districtUrl} class="secondary-button">Cancel</a>
+		</div>
+	{/if}
+</form>
