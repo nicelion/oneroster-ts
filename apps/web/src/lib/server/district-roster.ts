@@ -12,11 +12,6 @@ export class RosterInputError extends Error {}
 
 export const binding = createOneRoster({ version: '1.2' });
 
-export function validateRoster(dataset: Roster) {
-	const result = binding.validate(bulkFiles(dataset));
-	if (!result.valid) throw new RosterInputError(validationMessage(result.diagnostics));
-}
-
 export function validationMessage(errors: Diagnostic[]): string {
 	const first = errors.find((d) => d.severity === 'error')!;
 	return [first.file, first.record && `row ${first.record}`, first.field, first.message]
@@ -27,6 +22,8 @@ export function validationMessage(errors: Diagnostic[]): string {
 export function districtConfig(profile: DistrictProfile): DistrictConfig {
 	return {
 		seed: profile.seed,
+		systemName: profile.name,
+		systemCode: profile.sourcedId || undefined,
 		defaults: { emails: profile.emailTemplates, terms: profile.classTerms },
 		district: {
 			name: profile.name,
@@ -75,6 +72,14 @@ export function requireResult<T>(result: Result<T>): T {
 	return result.data;
 }
 
+export function districtBulk(dataset: Roster) {
+	const district = dataset.orgs.find((org) => org.type === 'district');
+	return {
+		...bulkFiles(dataset),
+		manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
+	};
+}
+
 export function savedBaseline(profile: DistrictProfile, dataset: Roster) {
 	const config = districtConfig(profile);
 	const district = dataset.orgs.find((org) => org.type === 'district');
@@ -86,5 +91,5 @@ export function savedBaseline(profile: DistrictProfile, dataset: Roster) {
 			config.schools?.find((school) => !school.sourcedId && school.name === org.name);
 		return { ...plan, name: org.name, sourcedId: org.sourcedId };
 	});
-	return requireResult(restoreRevision({ manifest: {}, ...bulkFiles(dataset) }, config));
+	return requireResult(restoreRevision(districtBulk(dataset), config));
 }

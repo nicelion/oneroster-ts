@@ -24,16 +24,13 @@ sidebar_position: 10
 | [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
 | [DistrictDeparture](interfaces/DistrictDeparture.md) | End all active assignments and disable access for selected people. |
-| [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
 | [EmailChange](interfaces/EmailChange.md) | Edit just the email address, leaving the login intact. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
-| [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
 | [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
 | [GradeAdvancement](interfaces/GradeAdvancement.md) | Advance selected active students by one grade. |
 | [Graduation](interfaces/Graduation.md) | Explicitly graduate students in the terminal district grade. |
 | [GroupAccessChange](interfaces/GroupAccessChange.md) | Change access for a group with active memberships. |
 | [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
-| [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
 | [ParentInput](interfaces/ParentInput.md) | Link each new parent to existing students. |
 | [PersonOverride](interfaces/PersonOverride.md) | Values for one position within a batch. |
 | [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
@@ -43,7 +40,6 @@ sidebar_position: 10
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
 | [SavedTransition](interfaces/SavedTransition.md) | Provenance of a complete saved revision in a trusted linear archive. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
-| [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [SchoolTransfer](interfaces/SchoolTransfer.md) | Move a student between schools without replacing the user. |
 | [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
 | [Simulation](interfaces/Simulation.md) | JSON format for a portable simulation. |
@@ -86,7 +82,6 @@ sidebar_position: 10
 | [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
 | [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
 | [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
-| [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
 | [SchoolCreation](type-aliases/SchoolCreation.md) | Add an empty school under the current district with inherited generation settings. |
 | [StaffArrival](type-aliases/StaffArrival.md) | Serializable staff request. |
 | [StudentArrival](type-aliases/StudentArrival.md) | Serializable student request. |
@@ -96,13 +91,18 @@ sidebar_position: 10
 
 | Variable | Description |
 | ------ | ------ |
+| [enrollmentRoles](variables/enrollmentRoles.md) | Enrollment role for each staff role. Counselors have no class assignment. |
 | [simulationVersions](variables/simulationVersions.md) | Copy these versions into new simulation documents. |
 
 ## Functions
 
 | Function | Description |
 | ------ | ------ |
+| [activeEnrollment](functions/activeEnrollment.md) | Check both assignment dates and the class schedule for an enrollment. |
+| [activeOn](functions/activeOn.md) | Check inclusive start and exclusive end dates on a role or enrollment. |
 | [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
+| [classTermEndOn](functions/classTermEndOn.md) | Latest end date among the class terms active on the specified date. |
+| [classTerms](functions/classTerms.md) | Index the academic term ranges for each class in a roster. |
 | [compareRosters](functions/compareRosters.md) | Compare bulk records by file and sourced ID, ignoring object property order. |
 | [createClass](functions/createClass.md) | Build a class for a course and terms. |
 | [createCourse](functions/createCourse.md) | Build a course at an existing organization. |
@@ -119,11 +119,11 @@ sidebar_position: 10
 | [generateBulkOmission](functions/generateBulkOmission.md) | Omit one user from a detached bulk export. The caller verifies prior publication. |
 | [generateDelta](functions/generateDelta.md) | Build a detached exchange of net changes since the receiver's saved revision. |
 | [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
-| [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
 | [generateParents](functions/generateParents.md) | Build a request to link each new parent to the listed students. |
 | [generateStaff](functions/generateStaff.md) | Build an arrival with a specific staff role. |
 | [generateStudents](functions/generateStudents.md) | Build a student arrival. Overrides use zero-based positions in this request. |
 | [importBaseline](functions/importBaseline.md) | Start a district from complete bulk records and explicit conventions for future generation. |
+| [nextGrades](functions/nextGrades.md) | Preview advancement in the supplied grade order. Missing, unknown or final grades cannot advance. |
 | [openDistrict](functions/openDistrict.md) | Resume saved records or branch from a snapshot without regenerating the district. |
 | [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
 | [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |

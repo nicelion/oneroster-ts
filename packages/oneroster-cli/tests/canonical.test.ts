@@ -77,3 +77,12 @@ it("publishes the previewed sections against the same course IDs as the API", as
     classes.filter(row => row.courseSourcedId === course.sourcedId).length
   )).toEqual([3, 4]);
 });
+
+it("rejects superseded configuration shapes before writing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "oneroster-cli-"));
+  const path = join(dir, "legacy.json");
+  const zip = join(dir, "out.zip");
+  await writeFile(path, JSON.stringify({ counts: { studentsPerSchool: 1 } }));
+  expect(await runCli(["generate", "--config", path, "--out", zip])).toBe(1);
+  await expect(readFile(zip)).rejects.toMatchObject({ code: "ENOENT" });
+});

@@ -140,7 +140,7 @@ function execute(context: OperationContext, operation: Operation) {
           return context.fail("operation_conflict", "Cannot enable access on departure.", path);
         if (enabled) context.conflicts.add("enable:" + id);
         const key = "access:" + id;
-        if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose access only once per user.", path);
+        if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose only one Access-only change per person.", path);
         context.conflicts.add(key);
         const user = users.get(id);
         if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");

@@ -42,9 +42,11 @@ To assign a book, reference its OneRoster `sourcedId` on the assignment. Keep th
 
 ```ts
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const roster = generateOneRosterFileSet({ seed: 42 });
+const result = generateFileSet({ seed: 42 });
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+const roster = result.data;
 const section = roster.files["classes.csv"]?.rows[0];
 if (!section) throw new Error("Expected a class");
 

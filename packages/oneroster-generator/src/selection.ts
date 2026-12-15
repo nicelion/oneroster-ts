@@ -1,3 +1,4 @@
+import { activeOn } from "./assignments.js";
 import type { OperationContext } from "./scenario.js";
 import { z } from "zod";
 import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
@@ -103,8 +104,7 @@ function resolve(
     return error("unknown_org", "Choose an organization in this roster.", "orgId");
   const members = new Set<string>();
   for (const role of roster.files["roles.csv"]?.rows ?? []) {
-    if (role.beginDate && effectiveDate < role.beginDate) continue;
-    if (role.endDate && effectiveDate >= role.endDate) continue;
+    if (!activeOn(role, effectiveDate)) continue;
     if (selection.orgId && role.orgSourcedId !== selection.orgId) continue;
     if (selection.schoolId && role.orgSourcedId !== selection.schoolId) continue;
     if (selection.role && role.role !== selection.role) continue;

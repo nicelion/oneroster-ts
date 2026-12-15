@@ -2,7 +2,7 @@ import type { TemporaryReference } from "./references.js";
 import type { EntityFields } from "./entities.js";
 import { enrollmentRoles } from "./creation.js";
 import { z } from "zod";
-import { activeOn, activeEnrollment, classTerms, endAssignment, addRole, assignmentId } from "./assignments.js";
+import { activeOn, activeEnrollment, classTermEndOn, classTerms, endAssignment, addRole, assignmentId } from "./assignments.js";
 import { createEnrollment } from "./engine.js";
 import type { OperationContext } from "./scenario.js";
 
@@ -35,7 +35,7 @@ function place(context: OperationContext, schoolId: string, userId: string, clas
     if (classIds.indexOf(classId) !== index) return fail("duplicate_class", "Choose each destination class only once.", path);
     const section = files["classes.csv"]?.rows.find(row => row.sourcedId === classId && row.schoolSourcedId === schoolId);
     if (!section) return fail("invalid_class", "Choose a destination class at the selected school.", path);
-    const endDate = terms.get(classId)?.filter(term => activeOn(term, date)).map(term => term.endDate).sort().at(-1);
+    const endDate = classTermEndOn(classId, date, terms);
     if (!endDate) return fail("outside_term", "The destination class has no term on the Effective date.", path);
 
     if (rows.some(row => row.userSourcedId === userId && row.classSourcedId === classId && row.role === role &&
@@ -57,6 +57,10 @@ export function transferStudent(context: OperationContext, operation: SchoolTran
   const { userId, sourceSchoolId, destinationSchoolId, destinationClassIds = [] } = operation;
   if (context.conflicts.has("transfer:" + userId) || context.conflicts.has("departure:" + userId))
     return fail("operation_conflict", "Choose only one School transfer per student and no departure.", "userId");
+  const origin = JSON.stringify([userId, sourceSchoolId]);
+  if (context.conflicts.has("changed-school:" + origin))
+    return fail("operation_conflict", "Choose either Class enrollment change or School transfer from that school.", "sourceSchoolId");
+  context.conflicts.add("left-school:" + origin);
   context.conflicts.add("transfer:" + userId);
   const { files } = roster;
   const user = files["users.csv"]?.rows.find(row => row.sourcedId === userId);
@@ -141,6 +145,12 @@ export function changeEnrollment(context: OperationContext, operation: ClassEnro
   context.conflicts.add("change-source:" + sourceEnrollmentId);
   const source = roster.files["enrollments.csv"]?.rows.find(row => row.sourcedId === sourceEnrollmentId &&
     row.userSourcedId === userId && row.role === "student");
+  if (source) {
+    const origin = JSON.stringify([userId, source.schoolSourcedId]);
+    if (context.conflicts.has("left-school:" + origin))
+      return fail("operation_conflict", "Choose either Class enrollment change or School transfer from that school.", "sourceEnrollmentId");
+    context.conflicts.add("changed-school:" + origin);
+  }
   if (!source || !activeEnrollment(source, date, terms))
     return fail("inactive_enrollment", "Choose an active Class enrollment for this student on the Effective date.", "sourceEnrollmentId");
   if (!roster.files["roles.csv"]?.rows.some(row => row.userSourcedId === userId && row.role === "student" &&

@@ -4,20 +4,33 @@ import type { OperationContext } from "./scenario.js";
 
 type Dates = { beginDate?: string; endDate?: string };
 
+/** Check inclusive start and exclusive end dates on a role or enrollment. */
 export function activeOn(row: Dates, date: string) {
   return (!row.beginDate || row.beginDate <= date) && (!row.endDate || date < row.endDate);
 }
 
+/** Index the academic term ranges for each class in a roster. */
 export function classTerms({ files }: AuthoredFileSet) {
   const sessions = new Map(files["academicSessions.csv"]?.rows.map(row => [row.sourcedId, row]));
   return new Map(files["classes.csv"]?.rows.map(section => [
     section.sourcedId, section.termSourcedIds.flatMap(id => {
       const term = sessions.get(id);
-      return term ? [{ beginDate: term.startDate, endDate: term.endDate }] : [];
+      return term ? [{
+        /** Inclusive term start. */
+        beginDate: term.startDate,
+        /** Exclusive term end. */
+        endDate: term.endDate
+      }] : [];
     })
   ]));
 }
 
+/** Latest end date among the class terms active on the specified date. */
+export function classTermEndOn(classId: string, date: string, terms: ReturnType<typeof classTerms>) {
+  return terms.get(classId)?.filter(term => activeOn(term, date)).map(term => term.endDate).sort().at(-1);
+}
+
+/** Check both assignment dates and the class schedule for an enrollment. */
 export function activeEnrollment(row: Dates & { classSourcedId: string }, date: string, terms: ReturnType<typeof classTerms>) {
   return activeOn(row, date) && !!terms.get(row.classSourcedId)?.some(term => activeOn(term, date));
 }

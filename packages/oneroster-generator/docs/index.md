@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # Generate a synthetic roster
 
-Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateOneRosterFileSet`](./api/functions/generateOneRosterFileSet.md) returns an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
+Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateFileSet`](./api/functions/generateFileSet.md) returns a result whose successful `data` is an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
 
 ## Save and resume a district
 
@@ -106,11 +106,11 @@ console.log(roster.data.files["users.csv"]?.rows.length); // 5
 
 [resolveConfig](./api/functions/resolveConfig.md) checks unknown JSON and previews effective school settings without creating records. Start with seed 42, two unnamed schools and per-school defaults of 100 students, 10 teachers, two administrators, two parents per student, six courses and 12 classes. District `defaults` apply before individual school settings. Counts merge by key, zero is preserved, and lists such as `grades` and `courses` replace inherited lists. A supplied organization `sourcedId` takes precedence over generated IDs. Each generation call has its own seeded random stream.
 
-Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. Use `idPrefixes` for the prefix fields described below.
+Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. Use `idPrefixes.student` to change the default `student-1` prefix, or `idFormats.student` for sequences, UUIDs or templates.
 
 [generateFileSet](./api/functions/generateFileSet.md) also accepts `{ districts: [config, { schoolCount: 1 }] }` for one exchange. All supplied publisher fields (`systemName` and `systemCode`) must agree. Pass `{ mode: "delta", files: ["users"] }` as the second argument for a partial synthetic delta. Check the returned diagnostics even on success for standalone reference warnings.
 
-Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
+Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics.
 
 ## Change conventions for future records
 
@@ -213,65 +213,58 @@ pnpm add -D @nicelion/oneroster-generator
 ```
 
 ```ts
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const roster = generateOneRosterFileSet({ seed: 42 });
+const result = generateFileSet({ seed: 42 });
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+const roster = result.data;
 console.log(roster.files["orgs.csv"]?.rows.map(org => org.name));
 ```
 
 Browse the [generator API reference](./api/index.md) for all configuration types. To generate a ZIP from the terminal, use the [command-line tool](../../oneroster-cli/docs/index.md).
 
-## Create a small two-school district
+## Migrate the generator and harness
 
-Install the [CSV library](../../oneroster-ts/docs/index.md) alongside the generator to validate the roster and write a ZIP.
+Upgrade the generator, CLI and web harness together. The CSV binding keeps its existing API. TypeScript callers should replace `generateOneRosterFileSet` with `generateFileSet(config, options)`. Read `diagnostics` on both outcomes and access `data` only after checking `valid`. The CLI rejects retired JSON keys.
+
+| Previous input | New input |
+| --- | --- |
+| `OneRosterGeneratorConfig` | `DistrictConfig` for one district or `FileSetConfig` for an exchange |
+| `districtNames`, `districtDefaults` | One `district` object with `name` and optional `sourcedId` per recipe. Group recipes in `districts` for one exchange. |
+| `schoolNames`, `schoolDefaults` | Exact `schools` list under its district. Include an empty object for each unnamed school, or use only `schoolCount`. |
+| `counts.studentsPerSchool` and similar targets | `defaults.counts.students`, `teachers`, `admins`, `courses`, `classes` and `parentsPerStudent`. Use `schools[i].counts` for overrides. |
+| `gradeBands`, parallel course arrays | `grades` and `courses` under defaults or a school. Each course groups `title`, `subjects`, `sections` and `terms`. |
+| `schoolYear` and flat term fields | `calendar` with an array of named `terms` |
+| `mode`, `files` | Second argument in TypeScript or CLI flags `--mode` and `--files` |
+
+Keep the original database path in `ONEROSTER_WEB_DB`. On first open the harness backs up a version 2 database to a sibling file ending in `.v2-backup` and migrates its saved records transactionally. Preserve the backup. To inspect an original database with the previous release, point that release at a copy of the backup. Historical settings may be unknown. The saved rows, reservations reconstructed from available revisions, ZIPs and receiver observations remain the evidence for earlier runs. Never rebuild old identities from a recipe.
+
+## Replay a transfer and arrival
+
+Download **Simulation JSON** from a saved revision under **Roster changes** or use the packaged `examples/transfer.json`. The example moves `student-1` from school `002` to `003` on October 1, then adds one student at `003` on October 2. From a project with the generator and CLI installed, run the following commands.
 
 ```sh
-pnpm add -D @nicelion/oneroster-ts @nicelion/oneroster-generator
+cp node_modules/@nicelion/oneroster-generator/examples/transfer.json simulation.json
+pnpm exec oneroster replay simulation.json --out final.zip
+pnpm exec oneroster validate final.zip
 ```
-
-Use a fixed seed and explicit IDs for the organizations your test will look up. This example creates four students at East and two at West. Both schools share the same teacher and course counts.
 
 ```ts
-import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-generator";
+import { readFileSync } from "node:fs";
+import { runSimulation } from "@nicelion/oneroster-generator";
 
-const settings: OneRosterGeneratorConfig = {
-  seed: 42,
-  districtDefaults: [{ name: "Lake District", sourcedId: "001" }],
-  schoolDefaults: [
-    { name: "East School", sourcedId: "002", domain: "east.example" },
-    { name: "West School", sourcedId: "003", counts: { studentsPerSchool: 2 } }
-  ],
-  counts: {
-    schoolsPerDistrict: 2,
-    studentsPerSchool: 4,
-    teachersPerSchool: 1,
-    adminsPerSchool: 0,
-    parentsPerStudent: 0,
-    coursesPerSchool: 1,
-    classesPerSchool: 1
-  },
-  courseNames: ["Science"],
-  gradeBands: ["09"]
-};
-
-const district = generateOneRosterFileSet(settings);
-const api = createOneRoster({ version: "1.2" });
-const zip = api.write(district, "zip");
-if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
-console.log(district.files["users.csv"]?.rows.length); // 8 users, including 2 teachers
+const result = runSimulation(JSON.parse(readFileSync("simulation.json", "utf8")));
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+for (const step of result.data.steps) console.log(step.resolvedOperations, step.summary);
+console.log(result.data.final.revisionId);
 ```
 
-Counts are targets. Named schools and districts establish minimums. For example, to generate just one school, set `schoolsPerDistrict: 1` and supply one school name. The default is two schools per district.
+The [simulation document](./api/interfaces/Simulation.md) has `schemaVersion: 1`, `versions`, `start` and ordered `steps`. Copy [simulationVersions](./api/variables/simulationVersions.md) when authoring a new document. Keep the exact generator, CSV binding and Faker versions when sharing it. Version mismatches fail before execution.
 
-| Setting | When to use it |
-| --- | --- |
-| `seed` | Repeat a test with the same settings and package version. Defaults to 42. |
-| `districtNames`, `schoolNames` | Supply display names and let the generator allocate IDs. |
-| `districtDefaults`, `schoolDefaults` | Override IDs and assign a school to a district by `districtName`. School settings can override global counts, grades, courses, and email domain. |
-| `idPrefixes` | Change generated ID prefixes, for example `{ student: "pupil" }`. |
-| `schoolYear` | Set the year, school year dates, and term dates together. Use date strings such as `"2026-09-01"`. |
-| `systemName`, `systemCode` | Identify your synthetic publisher in the generated manifest. |
+Start with `{ kind: "generate", config }` or `{ kind: "snapshot", snapshot }`. A harness download starts at the saved baseline or the most recent revision lacking complete replay metadata. Each [step](./api/interfaces/SimulationStep.md) includes `effectiveDate`, UTC `modifiedAt` and ordered `operations`. Save `users.resolvedIds` with group criteria to verify selections. Optional `expect` counts are keyed by filename, for example `{"users.csv":{"added":1}}`. Only supplied fields are checked. Use `expectRevisionId` to check the full digest.
+
+Invalid input returns diagnostics. A valid execution reports unmet expectations separately in `mismatches`. Either failure exits the CLI with status 1. Compare parsed rows for replay equivalence and keep the original ZIP for exact retries. Receiver observations remain separate.
 
 ## Export changes between snapshots
 
@@ -299,23 +292,24 @@ Generate a baseline and a second file set using identical district settings. Sup
 
 ```ts
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const settings = { seed: 17, counts: { studentsPerSchool: 5 } };
-const baseline = generateOneRosterFileSet(settings);
-const changes = generateOneRosterFileSet({
-  ...settings,
+const settings = { seed: 17, defaults: { counts: { students: 5 } } };
+const baseline = generateFileSet(settings);
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+const changes = generateFileSet(settings, {
   mode: "delta",
   files: ["users", "enrollments"]
 });
 
-const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline });
-const result = api.write(changes, "zip");
+if (!changes.valid) throw Error(JSON.stringify(changes.diagnostics));
+const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline.data });
+const result = api.write(changes.data, "zip");
 if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
 console.log(result.referenceCheck); // receiver
 ```
 
-Selection happens after ID allocation. You can use `"users"` or `"users.csv"`. The generator omits empty files and throws for unsupported selectors. A partial bulk selection can fail validation if you leave out referenced files.
+Selection happens after ID allocation. You can use `"users"` or `"users.csv"`. The generator omits empty files and returns diagnostics for unsupported selectors. A partial bulk selection can fail validation if you leave out referenced files.
 
 Generated deltas include **every generated row in the selected files**, marked `active` with the fixed timestamp `2026-01-01T00:00:00.000Z`. To model a real change, save the baseline and [author only the changed rows](../../oneroster-ts/docs/deltas.md) with their original IDs and actual modification times. Changing counts and regenerating can shift ordinal IDs.
 

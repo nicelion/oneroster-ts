@@ -1,3 +1,4 @@
+import { createOneRoster } from '@nicelion/oneroster-ts';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { runSimulation, type Simulation } from '@nicelion/oneroster-generator';
@@ -961,4 +962,109 @@ test('validates and reopens a multi-term calendar', async ({ page, request }) =>
 			row.courseSourcedId === courses[0].sourcedId ? fall.sourcedId : spring.sourcedId
 		]);
 	}
+});
+
+test('replays a two-school transfer and arrival through TypeScript and the CLI', async ({
+	page
+}, testInfo) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Replay District');
+	await page.getByLabel('District abbreviation').fill('rd');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	for (const [i, id] of ['east', 'west'].entries()) {
+		await page.getByLabel('School name').nth(i).fill(id);
+		await page.getByLabel('School abbreviation').nth(i).fill(id);
+		await page.getByLabel('School sourcedId override').nth(i).fill(id);
+		await page.getByLabel('Students', { exact: true }).nth(i).fill('1');
+	}
+	await page.getByText('Advanced settings', { exact: true }).click();
+	await page.getByLabel('Student email template').fill('{sourcedId}@{schoolAbbreviation}.test');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: 'Replay District 2 schools' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+
+	const save = async (revision: number) => {
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		await page.getByRole('button', { name: 'Save roster scenario' }).click();
+		await expect(page.getByRole('heading', { name: 'Roster revision ' + revision })).toBeVisible();
+	};
+	await page.getByLabel('Effective date').fill('2026-10-01');
+	await page.getByRole('checkbox', { name: 'School transfer' }).check();
+	await page.getByLabel('Student transferring').selectOption('student-1');
+	await page.getByLabel('School to leave').selectOption('east');
+	await page
+		.getByRole('combobox', { name: 'Destination school', exact: true })
+		.selectOption('west');
+	await page
+		.getByRole('group', { name: 'Destination classes (optional)' })
+		.getByRole('checkbox')
+		.first()
+		.check();
+	await save(2);
+	await page.getByLabel('Effective date').fill('2026-10-02');
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption('west');
+	await page.getByLabel('Arrival grade').selectOption('09');
+	await page.getByLabel('Student arrival count').fill('1');
+	await page.getByLabel('Parents per arriving student').fill('0');
+	await save(3);
+
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download simulation JSON' }).click();
+	const path = testInfo.outputPath('transfer.json');
+	await (await download).saveAs(path);
+	const simulation = JSON.parse(await readFile(path, 'utf8')) as Simulation;
+	const replay = runSimulation(simulation);
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.diagnostics).toEqual([]);
+	const { steps, final, mismatches } = replay.data;
+	expect(mismatches).toEqual([]);
+	expect(steps.map((step) => step.summary)).toEqual(simulation.steps.map((step) => step.expect));
+	expect(steps.map((step) => step.summary['users.csv'])).toMatchObject([
+		{ updated: 1 },
+		{ added: 1 }
+	]);
+	const zip = testInfo.outputPath('transfer.zip');
+	const cli = spawnSync(
+		process.execPath,
+		[resolve('../../packages/oneroster-cli/dist/cli.js'), 'replay', path, '--out', zip],
+		{ encoding: 'utf8' }
+	);
+	expect(cli.status, cli.stderr || cli.stdout).toBe(0);
+	expect(JSON.parse(cli.stdout)).toEqual({
+		valid: true,
+		passed: true,
+		diagnostics: replay.diagnostics,
+		mismatches,
+		revisionId: final.revisionId,
+		steps: steps.map(({ summary, resolvedOperations }) => ({ summary, resolvedOperations }))
+	});
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const bulk = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	const binding = createOneRoster({ version: '1.2' });
+	const written = binding.write(final.roster, 'zip');
+	if (!written.valid) throw Error(JSON.stringify(written.diagnostics));
+	const web = await readFile(await (await bulk).path());
+	const parsed = binding.parse(web);
+	expect(parsed).toMatchObject({ valid: true, diagnostics: [] });
+	expect(binding.parse(written.data)).toEqual(parsed);
+	expect(binding.parse(await readFile(zip))).toEqual(parsed);
+	const roster = parseRoster(web);
+	expect(roster.users.filter((user) => user.sourcedId === 'student-1')).toMatchObject([
+		{ email: 'student-1@east.test', primaryOrgSourcedId: 'west' }
+	]);
+	expect(roster.users.find((user) => user.sourcedId === 'student-3')).toMatchObject({
+		email: 'student-3@west.test',
+		primaryOrgSourcedId: 'west'
+	});
+	expect(roster.enrollments.filter((row) => row.userSourcedId === 'student-1')).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ schoolSourcedId: 'east', endDate: '2026-10-01' }),
+			expect.objectContaining({ schoolSourcedId: 'west', beginDate: '2026-10-01' })
+		])
+	);
 });

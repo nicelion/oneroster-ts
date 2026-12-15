@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { applyScenario, generateBaseline, type Operation, type Result, type Snapshot } from "../src/index.js";
+import { activeEnrollment, classTerms, classTermEndOn, enrollmentRoles, nextGrades, applyScenario, generateBaseline, type Operation, type Result, type Snapshot } from "../src/index.js";
 
 function unwrap<T>(result: Result<T>) {
   if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
@@ -80,4 +80,26 @@ it("rejects duplicate, conflicting and out-of-term assignments without changing 
   expect(run(source, "2025-10-01", transfer, back)).toMatchObject({ valid: false,
     diagnostics: [{ code: "operation_conflict", operationIndex: 1 }] });
   expect(run(moved, "2025-10-01", placement).valid).toBe(true);
+});
+
+it("offers the same assignment choices to browser forms and dated scenarios", () => {
+  const terms = classTerms(source.roster);
+  const row = source.roster.files["enrollments.csv"]!.rows[0]!;
+  expect(classTermEndOn(row.classSourcedId, "2025-10-01", terms)).toBe("2025-12-20");
+  expect(activeEnrollment(row, "2025-12-20", terms)).toBe(false);
+  expect(enrollmentRoles.aide).toBe("ext:aide");
+  expect(nextGrades(["09"], ["09", "10"])).toEqual(["10"]);
+  expect(nextGrades(["10"], ["09", "10"])).toBeUndefined();
+});
+
+it("reports a source section change and transfer as competing operations in both orders", () => {
+  const moved = unwrap(run(source, "2025-07-31", transfer)).snapshot;
+  const placed = unwrap(run(moved, "2025-08-01", placement));
+  const sourceEnrollmentId = placed.createdIds[0]!["enrollments.csv"]![0]!;
+  const change = { kind: "class-enrollment-change", userId, sourceEnrollmentId, destinationClassId: "class-2-2" } as const;
+  for (const operations of [[change, back], [back, change]]) {
+    expect(run(placed.snapshot, "2025-09-01", ...operations)).toMatchObject({
+      valid: false, diagnostics: [{ code: "operation_conflict", operationIndex: 1 }]
+    });
+  }
 });
