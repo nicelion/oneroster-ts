@@ -170,11 +170,16 @@ export const actions: Actions = {
 			}
 			const operations: RosterOperation[] = [...schedule];
 			if (values.generationSettings) {
+				let settings: unknown;
 				try {
-					operations.push({ kind: 'settings', settings: JSON.parse(values.generationSettings) });
+					settings = JSON.parse(values.generationSettings);
 				} catch {
 					throw new RosterInputError('Enter valid JSON for generation settings.');
 				}
+				if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+					throw new RosterInputError('Enter generation settings as a JSON object.');
+				}
+				operations.push({ kind: 'settings', settings });
 			}
 			if (values.access) {
 				const { accessUserIds, enabledUser } = values;
