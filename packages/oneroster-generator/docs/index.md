@@ -212,6 +212,55 @@ For deltas, pass `{ receiverSnapshot }` as the third argument to check reference
 
 A successful result means fixture setup succeeded. Store `data.artifact` separately with its source revision and `data.violations` for repeat delivery. An invalid source yields `invalid_fixture_source`. Missing, conflicting or ineffective targets yield `fixture_setup_failed` without an artifact. If rechecking missed a requested diagnostic, compare `expected` and `observed` on the failed result.
 
+## Fix one student among 500
+
+School overrides use zero-based positions within the requested count. Parents are numbered in student order across the school. The following example fixes the 250th student and their parent. The generator fills in missing values and updates links to the chosen IDs.
+
+```ts
+import {
+  createRecords, generateBaseline, generateStudents, generateParents, generateStaff, createCourse
+} from "@nicelion/oneroster-generator";
+
+const baseline = generateBaseline({
+  schools: [{
+    sourcedId: "east",
+    counts: { students: 500, parentsPerStudent: 1 },
+    overrides: {
+      students: [{ index: 249, sourcedId: "0017", grade: "12",
+        givenName: "Alex", familyName: "Lee", email: "A.Lee@example.org" }],
+      parents: [{ index: 249, givenName: "Ada" }]
+    }
+  }]
+});
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+
+const student = generateStudents({
+  school: "east", count: 1, grade: "10", parentsPerStudent: 0,
+  classIds: ["class-1-1"], overrides: [{ index: 0, givenName: "Sam" }]
+});
+const arrival = createRecords(baseline.data, student, "2025-10-01");
+if (!arrival.valid) throw Error(JSON.stringify(arrival.diagnostics));
+
+const parent = generateParents({ school: "east", count: 1, studentIds: ["0017"] });
+const staff = generateStaff({ school: "east", count: 1, role: "aide" });
+const course = createCourse({ orgSourcedId: "east", title: "Studio Art" });
+for (const operation of [parent, staff, course]) {
+  // Each example starts from the same roster.
+  const result = createRecords(arrival.data, operation, "2025-10-02");
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+}
+```
+
+Use `students`, `parents`, `teachers`, and `admins` override lists for baseline generation. Each entry can fix the sourced ID, given and family names, email and username. Students also accept a grade offered by their school. Duplicate or out-of-range positions, conflicting IDs and rejected address collisions return diagnostics. Explicit addresses never receive an automatic suffix. Supplying a name still consumes its random draw, keeping the following names stable.
+
+## Create individual records
+
+`createRecords` accepts a snapshot or a complete bulk roster with effective settings and optional historical reservations. The settings identify schools by sourced ID. It returns a detached roster, settings and updated reservations. Pass that result to the next call to build on the same records. This low-level function does not commit a revision.
+
+Student arrivals use the school parent count unless overridden. Only requested classes receive enrollments. An effective date starts each new role and enrollment, and the latest active class term supplies the enrollment end date. A parent arrival links each new parent and each listed student in both directions. Student, parent and staff requests accept indexed overrides within their own count.
+
+For other entities use `createOrganization` for a district, `createSchool`, `createSchoolYear`, `createTerm`, `createCourse`, `createClass`, `createRole` or `createEnrollment`. Supply authored bulk fields, including existing references and any assignment dates. The builder determines the organization or session type. Omit `sourcedId` to allocate an ID. Each builder returns a JSON-serializable request. Applying it checks the complete file set before returning records.
+
 ## Review and commit an access change
 
 ```ts

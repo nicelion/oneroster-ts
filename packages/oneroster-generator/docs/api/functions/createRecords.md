@@ -15,7 +15,7 @@ Add records to a detached copy, validating all references against the complete r
 | Parameter | Type |
 | ------ | ------ |
 | `context` | [`CreationContext`](../interfaces/CreationContext.md) |
-| `operation` | [`CreationOperation`](../type-aliases/CreationOperation.md) |
+| `operation` | [`EntityOperation`](../type-aliases/EntityOperation.md) \| [`CreationOperation`](../type-aliases/CreationOperation.md) |
 | `effectiveDate?` | `string` |
 
 ## Returns

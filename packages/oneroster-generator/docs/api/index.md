@@ -41,6 +41,9 @@ sidebar_position: 10
 | ------ | ------ |
 | [CreationOperation](type-aliases/CreationOperation.md) | Serializable request for new people and their assignments. |
 | [DistrictConfig](type-aliases/DistrictConfig.md) | Seed, district identity, defaults, and either a school list or count. |
+| [EntityFields](type-aliases/EntityFields.md) | Authored fields for one bulk row. Supply references from the current roster. Omit sourcedId for allocation. |
+| [EntityKind](type-aliases/EntityKind.md) | Entity kinds created from individual CSV fields. Use arrivals for users and linked roles. |
+| [EntityOperation](type-aliases/EntityOperation.md) | Serializable request to add one record. |
 | [ExportViolation](type-aliases/ExportViolation.md) | Target the original row by exact filename and ID. A duplicate appends a copy of the row. |
 | [FileSetConfig](type-aliases/FileSetConfig.md) | A single district recipe or ordered recipes sharing an exchange. |
 | [GeneratedDataFile](type-aliases/GeneratedDataFile.md) | Selector for one of the seven files produced by the synthetic roster generator. |
@@ -63,9 +66,17 @@ sidebar_position: 10
 | Function | Description |
 | ------ | ------ |
 | [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
+| [createClass](functions/createClass.md) | Build a class for a course and terms. |
+| [createCourse](functions/createCourse.md) | Build a course at an existing organization. |
 | [createDistrict](functions/createDistrict.md) | Start a new session from generated records. |
+| [createEnrollment](functions/createEnrollment.md) | Build an enrollment for an existing user and class. |
 | [createInvalidExport](functions/createInvalidExport.md) | Test only. Check serialized CSVs or ZIP bytes, change the parsed CSV cell preview, then check the new artifact with the same reference policy. Save the returned artifact separately for retries. A failed setup exposes no artifact. |
+| [createOrganization](functions/createOrganization.md) | Build a district organization. |
 | [createRecords](functions/createRecords.md) | Add records to a detached copy, validating all references against the complete resulting roster. |
+| [createRole](functions/createRole.md) | Build an additional role for an existing user. |
+| [createSchool](functions/createSchool.md) | Build a school organization. |
+| [createSchoolYear](functions/createSchoolYear.md) | Build a school year. |
+| [createTerm](functions/createTerm.md) | Build a term under an existing school year. |
 | [generateBaseline](functions/generateBaseline.md) | Generate and retain one complete district, ready for storage or independent sessions. |
 | [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
 | [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
