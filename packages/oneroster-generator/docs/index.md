@@ -8,6 +8,25 @@ sidebar_position: 1
 
 Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateOneRosterFileSet`](./api/functions/generateOneRosterFileSet.md) returns an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
 
+## Save and resume a district
+
+Use [generateBaseline](./api/functions/generateBaseline.md) for a single immutable snapshot or [createDistrict](./api/functions/createDistrict.md) to start a session. Persist the entire snapshot. Each call to [openDistrict](./api/functions/openDistrict.md) validates the saved bulk roster, settings, reservations and revision history, then opens a separate branch without generating records.
+
+```ts
+import { createDistrict, openDistrict } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+const district = createDistrict({ schools: [{ name: "East", sourcedId: "001" }] });
+if (!district.valid) throw Error(JSON.stringify(district.diagnostics));
+const saved = JSON.stringify(district.data.current);
+const reopened = openDistrict(JSON.parse(saved));
+if (!reopened.valid) throw Error(JSON.stringify(reopened.diagnostics));
+const next = reopened.data.previewUserId("student", "001");
+const zip = createOneRoster({ version: "1.2" }).write(reopened.data.current.roster, "zip");
+```
+
+The snapshot keeps explicit overrides in `config`, effective values in `settings` and issued IDs in `reservations`. Previewing an ID consumes no reservation. Revision zero has no parent. Use `revisionId` to identify a revision across branches. This SHA-256 checksum covers the saved state, including the parent and ordered ancestor IDs. It detects accidental changes and provides no authentication. Nested values are frozen. Use `structuredClone` for a mutable export copy.
+
 ## Share a district configuration
 
 Use the same JSON with the CLI and TypeScript. The web harness maps the district editor into this shape before generating the baseline. From the repository root, run `pnpm --dir packages/oneroster-cli exec node dist/cli.js generate --config ../oneroster-generator/examples/two-schools.json --out /tmp/cedar.zip` after building the workspace.
