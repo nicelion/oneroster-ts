@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { defaultSectionCount, parseCourseSubjects } from '#lib/district-profile.js';
+	import { previewClasses, parseCourseSubjects } from '#lib/district-profile.js';
 	import SubjectPicker from '#lib/SubjectPicker.svelte';
 	import type { PageProps } from './$types';
 
@@ -13,6 +13,15 @@
 			key: Symbol(),
 			existingSubjects: parseCourseSubjects(course.subjects)
 		}))
+	);
+	let target = $derived(form?.values?.target ?? String(data.defaultClassCount));
+	let preview = $derived(
+		previewClasses(
+			Number(target),
+			courses.map((course) => ({
+				sections: course.sections === '' ? undefined : Number(course.sections)
+			}))
+		)
 	);
 	let courseGroups = $derived([
 		{ label: 'Predefined courses', courses: data.predefinedCourses },
@@ -31,7 +40,8 @@
 				title: selectedCourse?.title ?? '',
 				subjects: selectedCourse?.subjects.join(', ') ?? '',
 				existingSubjects: selectedCourse?.subjects ?? [],
-				sections: ''
+				sections: '',
+				terms: []
 			}
 		];
 		courseToAdd = '';
@@ -68,6 +78,32 @@
 		{#if data.hasBaseline}
 			<p class="mt-1 text-sm text-slate-600">
 				Course setup is read-only after baseline generation.
+			</p>
+		{/if}
+		<div class="mt-4 flex flex-wrap items-end gap-4">
+			<label class="block w-40 text-sm font-medium">
+				Class target
+				<input
+					class="form-input"
+					name="target"
+					type="number"
+					min="0"
+					step="1"
+					required
+					value={target}
+					oninput={(event) => (target = event.currentTarget.value)}
+					readonly={data.hasBaseline}
+				/>
+			</label>
+			<output class="mb-2 text-sm font-semibold">
+				{preview
+					? preview.counts.classes + ' classes planned'
+					: 'Check the class target and courses.'}
+			</output>
+		</div>
+		{#if data.terms.length > 1}
+			<p class="mt-3 text-sm text-slate-600">
+				Leave terms unchecked to use the district selection.
 			</p>
 		{/if}
 		{#if courses.length > 0}
@@ -112,11 +148,37 @@
 						min="0"
 						max={Number.MAX_SAFE_INTEGER}
 						step="1"
-						placeholder={String(defaultSectionCount(data.defaultClassCount, courses.length, index))}
-						oninput={(event) => (course.sections = event.currentTarget.value)}
+						placeholder={String(preview?.courses[index]?.sections ?? '')}
+						oninput={(event) => {
+							const sections = event.currentTarget.value;
+							courses = courses.map((row) => (row === course ? { ...row, sections } : row));
+						}}
 						readonly={data.hasBaseline}
 					/>
 				</label>
+				{#if data.terms.length > 1}
+					<fieldset class="text-sm">
+						<legend class="font-medium">Terms</legend>
+						{#each data.terms as term (term)}
+							<label class="mt-1 block">
+								<input
+									type="checkbox"
+									name={'terms.' + index}
+									value={term}
+									aria-label={term + ' for course ' + (index + 1)}
+									checked={course.terms.includes(term)}
+									disabled={data.hasBaseline}
+									onchange={(event) => {
+										course.terms = event.currentTarget.checked
+											? [...course.terms, term]
+											: course.terms.filter((t) => t !== term);
+									}}
+								/>
+								{term}
+							</label>
+						{/each}
+					</fieldset>
+				{/if}
 				{#if !data.hasBaseline}
 					<button
 						type="button"

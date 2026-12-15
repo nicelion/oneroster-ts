@@ -23,6 +23,7 @@ sidebar_position: 10
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
 | [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
 | [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
+| [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
