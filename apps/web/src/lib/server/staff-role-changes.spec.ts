@@ -99,6 +99,7 @@ test('previews and exports a teacher becoming a site administrator with selected
 			after: { ...ending, endDate: '2026-10-15' }
 		}
 	]);
+	expect(preview.generatorScenario).toEqual({ effectiveDate, modifiedAt, operations: [operation] });
 	expect(preview.operations).toEqual([operation]);
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
 

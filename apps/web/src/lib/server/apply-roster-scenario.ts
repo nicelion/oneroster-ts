@@ -11,7 +11,6 @@ import { exportFiles } from '#lib/export-selection.js';
 import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenario.js';
 import { applyDistrictDeparture } from './apply-district-departure';
 import { advanceGrades } from './apply-grade-progression';
-import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
@@ -66,9 +65,6 @@ export function applyRosterScenario(
 		switch (operation.kind) {
 			case 'departure':
 			case 'graduation':
-				break;
-			case 'staff-role-change':
-				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);
 				break;
 			case 'advance-grade':
 				advanceGrades(source, dataset, operation, input.effectiveDate);
