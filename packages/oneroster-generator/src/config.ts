@@ -1,4 +1,5 @@
 import { idFormats, type IdKind } from "./identity.js";
+import { calendar, checkCalendar, resolveCalendar } from "./calendar.js";
 import { defaultPrefixes } from "./engine.js";
 import { z } from "zod";
 
@@ -39,14 +40,13 @@ const counts = z.strictObject({
 const identity = z.strictObject({
   name: text.optional(), sourcedId: text.optional(), abbreviation: text.optional()
 });
+const terms = z.array(text).min(1).optional();
 const course = z.strictObject({
+  terms,
   title: z.string().optional(), subjects: z.array(text).optional(), sections: count.optional()
 });
-const calendar = z.strictObject({
-  title: text, year: text, startDate: text, endDate: text,
-  termTitle: text, termStartDate: text, termEndDate: text
-}).partial();
 const settings = z.strictObject({
+  terms,
   counts: counts.partial().optional(),
   grades: z.array(text).min(1).optional(),
   courses: z.array(course).optional(),
@@ -70,9 +70,11 @@ const district = z.strictObject({
 export type DistrictConfig = z.infer<typeof district>;
 /** Organization identity and settings specific to a single school. */
 export type SchoolConfig = z.infer<typeof school>;
-type ResolvedSettings = { courses?: z.infer<typeof course>[]; counts: z.infer<typeof counts>; grades: string[]; domain: string };
+type ResolvedSettings = { terms?: string[]; courses?: z.infer<typeof course>[]; counts: z.infer<typeof counts>; grades: string[]; domain: string };
 /** The effective settings for every school in generation order. */
-export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schools" | "defaults"> & {
+export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schools" | "defaults" | "calendar"> & {
+  /** Effective school year and named terms. */
+  calendar: Required<NonNullable<DistrictConfig["calendar"]>>;
   /** Seed used for this district. */
   seed: number;
   /** Effective district defaults. */
@@ -95,7 +97,7 @@ function inherit(parent: ResolvedSettings, input: z.infer<typeof settings> = {})
   }
   if (courses) counts.courses = courses.length;
   return {
-    counts, courses,
+    counts, courses, terms: input.terms ?? parent.terms,
     grades: [...(input.grades ?? parent.grades)],
     domain: input.domain ?? parent.domain
   };
@@ -113,7 +115,22 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
     }] };
   }
   const diagnostics: GeneratorDiagnostic[] = [];
+  const year = resolveCalendar(config.calendar);
+  checkCalendar(year, diagnostics);
+  const termNames = new Set(year.terms.map(term => term.title));
+  function checkChoices(choices: string[] | undefined, path: string) {
+    choices?.forEach((choice, index) => {
+      if (!termNames.has(choice) || choices.indexOf(choice) !== index) {
+        diagnostics.push({
+          severity: "error", code: "invalid_term", path: path + "[" + index + "]",
+          message: "Choose each listed calendar term at most once."
+        });
+      }
+    });
+  }
   function checkCourses(plan: z.infer<typeof settings>, path: string) {
+    checkChoices(plan.terms, path + ".terms");
+    plan.courses?.forEach((course, i) => checkChoices(course.terms, path + ".courses[" + i + "].terms"));
     if (plan.courses && plan.counts?.courses !== undefined && plan.counts.courses !== plan.courses.length) {
       diagnostics.push({
         severity: "error", code: "conflicting_input", path: path + ".counts.courses",
@@ -146,17 +163,35 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
     }
     fixedIds.add(plan.sourcedId);
   });
-  if (diagnostics.length) return { valid: false, diagnostics };
-  const resolved = inherit(base, defaults);
+  const resolved = inherit({ ...base, terms: year.terms.length === 1 ? [...termNames] : undefined }, defaults);
   const plans: SchoolConfig[] = schools ?? Array.from({ length: schoolCount ?? 2 }, () => ({}));
+  const effectiveSchools = plans.map((plan, index) => {
+    const effective = inherit(resolved, plan);
+    const { counts, courses, terms } = effective;
+    if (!terms) {
+      const missing = courses?.findIndex((course, i) =>
+        !course.terms && (course.sections === undefined ? i < counts.classes : course.sections > 0)
+      );
+      if (missing === undefined ? counts.classes > 0 : missing >= 0) {
+        diagnostics.push({
+          severity: "error", code: "ambiguous_term",
+          path: "schools[" + index + "]" + (missing === undefined ? "" : ".courses[" + missing + "]") + ".terms",
+          message: "Select terms for scheduled classes when the calendar contains multiple terms."
+        });
+      }
+    }
+    return { ...plan, ...effective, idFormats: { ...config.idFormats, ...plan.idFormats } };
+  });
+  if (diagnostics.length) return { valid: false, diagnostics };
   return {
     valid: true,
     diagnostics: [],
     data: {
       ...config,
+      calendar: year,
       seed: config.seed ?? 42,
       defaults: resolved,
-      schools: plans.map(plan => ({ ...plan, ...inherit(resolved, plan), idFormats: { ...config.idFormats, ...plan.idFormats } }))
+      schools: effectiveSchools
     }
   };
 }

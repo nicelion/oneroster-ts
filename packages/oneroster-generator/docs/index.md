@@ -36,11 +36,35 @@ console.log(roster.data.files["users.csv"]?.rows.length); // 5
 
 [resolveConfig](./api/functions/resolveConfig.md) checks unknown JSON and previews effective school settings without creating records. Start with seed 42, two unnamed schools and per-school defaults of 100 students, 10 teachers, two administrators, two parents per student, six courses and 12 classes. District `defaults` apply before individual school settings. Counts merge by key, zero is preserved, and lists such as `grades` and `courses` replace inherited lists. A supplied organization `sourcedId` takes precedence over generated IDs. Each generation call has its own seeded random stream.
 
-Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. District `calendar` and `idPrefixes` accept the legacy school year and prefix fields described below.
+Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. Use `idPrefixes` for the prefix fields described below.
 
 [generateFileSet](./api/functions/generateFileSet.md) also accepts `{ districts: [config, { schoolCount: 1 }] }` for one exchange. All supplied publisher fields (`systemName` and `systemCode`) must agree. Pass `{ mode: "delta", files: ["users"] }` as the second argument for a partial synthetic delta. Check the returned diagnostics even on success for standalone reference warnings.
 
-Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. The codes are `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
+Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
+
+## Plan an academic calendar
+
+Pass this JSON to `resolveConfig` or save it as `calendar.json` and run `oneroster generate --config calendar.json --out year.zip`.
+
+```json
+{
+  "calendar": {
+    "title": "2027–28",
+    "startDate": "2027-08-01",
+    "endDate": "2028-07-01",
+    "terms": [
+      { "title": "Fall", "startDate": "2027-08-01", "endDate": "2027-12-21" },
+      { "title": "Spring", "startDate": "2028-01-08", "endDate": "2028-06-20" }
+    ]
+  },
+  "defaults": { "terms": ["Spring"] },
+  "schools": [{ "courses": [{ "title": "Art" }, { "title": "Math", "terms": ["Fall", "Spring"] }] }]
+}
+```
+
+The preview shows the calendar, the inherited Spring assignment for Art and the two terms selected for every Math section. A school can replace `defaults.terms` with its own `terms` list. A single term applies automatically. With multiple terms, classes need an explicit selection at one of these levels (`ambiguous_term`). Match unique titles exactly and list each once (`invalid_term`).
+
+Dates use YYYY-MM-DD, with inclusive starts and exclusive ends. The year and each term must start before they end. Terms must fit within the year (`invalid_calendar`). The four-digit `calendar.year` defaults to the year of the end date, here `"2028"`. Omitting the calendar retains August 1, 2025 through June 30, 2026 with Fall Term ending December 20, 2025, both end dates exclusive. Supply term dates when moving the year outside that range.
 
 ## Generate records in memory
 

@@ -5,10 +5,15 @@ import { DatabaseSync } from 'node:sqlite';
 import {
 	defaultCalendar,
 	type DistrictProfile,
+	type AcademicCalendar,
+	type SessionDates,
 	type SchoolProfile
 } from '#lib/district-profile.js';
 
-type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
+type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools' | 'calendar'> & {
+	calendar?:
+		| AcademicCalendar
+		| (SessionDates & { termTitle: string; termStartDate: string; termEndDate: string });
 	schools: (SchoolProfile & { courseTitles?: string[]; courses?: { title: string }[] })[];
 };
 
@@ -141,7 +146,7 @@ export function getDistrictProfile(id: string): DistrictProfile | undefined {
 		return {
 			...settings,
 			schools,
-			calendar: settings.calendar ?? defaultCalendar,
+			calendar: readCalendar(settings.calendar),
 			name: String(row.name)
 		};
 	});
@@ -191,4 +196,11 @@ export function deleteDistrictProfile(id: string): void {
 			throw cause;
 		}
 	});
+}
+
+function readCalendar(calendar: StoredDistrictSettings['calendar']): AcademicCalendar {
+	if (!calendar) return defaultCalendar;
+	if ('terms' in calendar) return calendar;
+	const { termTitle, termStartDate, termEndDate, ...year } = calendar;
+	return { ...year, terms: [{ title: termTitle, startDate: termStartDate, endDate: termEndDate }] };
 }

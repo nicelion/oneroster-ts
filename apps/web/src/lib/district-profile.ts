@@ -31,24 +31,13 @@ export const emailRoles = {
 	parent: 'Parent'
 } as const;
 
-export const calendarFields = {
-	title: { label: 'School year name', type: 'text' },
-	startDate: { label: 'School year start', type: 'date' },
-	endDate: { label: 'School year end', type: 'date' },
-	termTitle: { label: 'Term name', type: 'text' },
-	termStartDate: { label: 'Term start', type: 'date' },
-	termEndDate: { label: 'Term end', type: 'date' }
-} as const;
-
-export type AcademicCalendar = Record<keyof typeof calendarFields, string>;
-export const calendarKeys = Object.keys(calendarFields) as (keyof AcademicCalendar)[];
+export type SessionDates = { title: string; startDate: string; endDate: string };
+export type AcademicCalendar = SessionDates & { terms: SessionDates[] };
 export const defaultCalendar: AcademicCalendar = {
 	title: '2026–2027',
 	startDate: '2026-08-01',
 	endDate: '2027-07-01',
-	termTitle: 'Fall Term',
-	termStartDate: '2026-08-01',
-	termEndDate: '2026-12-21'
+	terms: [{ title: 'Fall Term', startDate: '2026-08-01', endDate: '2026-12-21' }]
 };
 
 export type CountKey = keyof typeof rosterCounts;
@@ -111,6 +100,7 @@ export type DistrictProfile<Value extends number | string = number> = {
 	schools: SchoolProfile<Value>[];
 	calendar: AcademicCalendar;
 	idFormats?: IdFormats;
+	classTerms?: string[];
 	idPrefixes: Partial<Record<PrefixKey, string>>;
 	emailTemplates: Partial<Record<EmailRole, string>>;
 };

@@ -6,8 +6,6 @@
 	import EmailTemplates from './EmailTemplates.svelte';
 	import {
 		blankSchool,
-		calendarFields,
-		calendarKeys,
 		countKeys,
 		coursePlanClassCount,
 		isCoursePlanCount,
@@ -20,6 +18,14 @@
 	let { initial, error }: { initial: DistrictProfile<string>; error?: string } = $props();
 	let districtAbbreviation = $state(untrack(() => initial.abbreviation ?? ''));
 	let schools = $state(untrack(() => initial.schools.map((school) => ({ ...school }))));
+	let terms = $state(
+		untrack(() =>
+			initial.calendar.terms.map((term) => ({
+				...term,
+				selected: initial.classTerms?.includes(term.title) ?? false
+			}))
+		)
+	);
 	let saving = $state(false);
 </script>
 
@@ -81,19 +87,80 @@
 			End dates are the first day outside the school year or term.
 		</p>
 		<div class="mt-4 grid gap-3 sm:grid-cols-3">
-			{#each calendarKeys as key (key)}
-				<label class="block text-sm font-medium">
-					{calendarFields[key].label}
-					<input
-						class="form-input"
-						name="calendar.{key}"
-						type={calendarFields[key].type}
-						value={initial.calendar[key]}
+			<label>
+				School year name<input
+					required
+					class="form-input"
+					name="calendar.title"
+					value={initial.calendar.title}
+				/>
+			</label>
+			<label>
+				School year start<input
+					required
+					class="form-input"
+					type="date"
+					name="calendar.startDate"
+					value={initial.calendar.startDate}
+				/>
+			</label>
+			<label>
+				School year end<input
+					required
+					class="form-input"
+					type="date"
+					name="calendar.endDate"
+					value={initial.calendar.endDate}
+				/>
+			</label>
+		</div>
+		{#each terms as term, i (term)}
+			<fieldset class="mt-4 grid gap-3 sm:grid-cols-3">
+				<legend class="font-semibold">Term {i + 1}</legend>
+				<label>
+					Term name<input
 						required
+						class="form-input"
+						name="calendar.termTitle"
+						bind:value={term.title}
 					/>
 				</label>
-			{/each}
-		</div>
+				<label>
+					Term start<input
+						required
+						class="form-input"
+						type="date"
+						name="calendar.termStartDate"
+						bind:value={term.startDate}
+					/>
+				</label>
+				<label>
+					Term end<input
+						required
+						class="form-input"
+						type="date"
+						name="calendar.termEndDate"
+						bind:value={term.endDate}
+					/>
+				</label>
+				{#if terms.length > 1}
+					<label class="sm:col-span-2">
+						<input type="checkbox" name="classTerm" value={i} bind:checked={term.selected} /> Assign
+						classes to {term.title || 'this term'} by default
+					</label>
+					<button type="button" class="secondary-button" onclick={() => terms.splice(i, 1)}>
+						Remove term
+					</button>
+				{/if}
+			</fieldset>
+		{/each}
+		<button
+			type="button"
+			class="secondary-button mt-4"
+			onclick={() => terms.push({ title: '', startDate: '', endDate: '', selected: false })}
+		>
+			Add term
+		</button>
 	</section>
 
 	<section
