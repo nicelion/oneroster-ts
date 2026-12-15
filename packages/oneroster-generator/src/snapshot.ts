@@ -1,4 +1,5 @@
-import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
+import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
+import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex } from "@noble/hashes/utils";
 import { resolveConfig, type DistrictConfig, type ResolvedDistrictConfig, type Result } from "./config.js";
@@ -10,7 +11,7 @@ export interface Snapshot {
   /** All bulk records, suitable for the CSV writer. */
   readonly roster: AuthoredFileSet;
   /** Explicit overrides with organization IDs bound to the saved rows. */
-  readonly config: DistrictConfig;
+  readonly config: Readonly<DistrictConfig>;
   /** Effective generation settings at this revision. */
   readonly settings: ResolvedDistrictConfig;
   /** IDs issued along this branch, including retired records. */
@@ -76,6 +77,56 @@ export function generateBaseline(input: DistrictConfig = {}): Result<Snapshot> {
   return { valid: true, data, diagnostics: generated.diagnostics };
 }
 
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const envelope = z.strictObject({
+  revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
+  ancestors: z.array(digest),
+  reservations: z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1))),
+  roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
+  settings: z.object({}), config: z.object({})
+});
+
+function invalid(path: string): Result<never> {
+  return { valid: false, diagnostics: [{
+    severity: "error", code: "invalid_snapshot", path, message: "Missing or inconsistent district snapshot data."
+  }] };
+}
+
 export function validateSnapshot(input: unknown): Result<Snapshot> {
-  return { valid: true, data: sealSnapshot(input as Snapshot), diagnostics: [] };
+  // Work only on the detached JSON representation. Never rerun roster generation.
+  let saved: Snapshot;
+  try {
+    saved = JSON.parse(JSON.stringify(input));
+  } catch {
+    return invalid("$");
+  }
+  const parsed = envelope.safeParse(saved);
+  if (!parsed.success) return invalid(String(parsed.error.issues[0]?.path[0] ?? "$"));
+  const { ancestors, revision, revisionId, parentId, roster, config, settings, reservations } = saved;
+  if (ancestors.length !== revision || new Set(ancestors).size !== revision || ancestors.includes(revisionId)) {
+    return invalid("ancestors");
+  }
+  if ((ancestors.at(-1) ?? null) !== parentId) return invalid("parentId");
+
+  const orgs = roster.files["orgs.csv"]?.rows;
+  if (!orgs || orgs.filter(org => org.type === "district").length !== 1) return invalid("roster");
+  const validated = createOneRoster({ version: "1.2" }).validate(roster);
+  if (!validated.valid) return { valid: false, diagnostics: validated.diagnostics };
+  const resolved = resolveConfig(config);
+  if (!resolved.valid) return invalid("config");
+  if (canonicalJson(resolved.data) !== canonicalJson(settings)) return invalid("settings");
+  const schools = new Set(orgs.filter(org => org.type === "school").map(org => org.sourcedId));
+  if (orgs.find(org => org.type === "district")?.sourcedId !== settings.district?.sourcedId ||
+    settings.schools.length !== schools.size ||
+    settings.schools.some(plan => !plan.sourcedId || !schools.has(plan.sourcedId))) return invalid("settings");
+
+  const live = observedIds(roster);
+  for (const file of identitySpaces) {
+    const history = reservations[file] ?? [];
+    const ids = new Set(history);
+    if (history.length !== ids.size || live[file]?.some(id => !ids.has(id))) return invalid("reservations." + file);
+  }
+  const snapshot = sealSnapshot(saved);
+  if (snapshot.revisionId !== revisionId) return invalid("revisionId");
+  return { valid: true, data: snapshot, diagnostics: validated.diagnostics };
 }

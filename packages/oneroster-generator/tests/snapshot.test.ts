@@ -60,7 +60,7 @@ it("rejects inconsistent saved data with diagnostics and no usable session", () 
     [null, "$"],
     [{ ...source, revision: 1 }, "ancestors"],
     [{ ...source, parentId: source.revisionId }, "parentId"],
-    [{ ...source, reservations: {} }, "reservations.users.csv"],
+    [{ ...source, reservations: { ...source.reservations, "users.csv": [] } }, "reservations.users.csv"],
     [{ ...source, settings: {} }, "settings"],
     [{ ...source, roster: { files: { "users.csv": { ...users, mode: "delta" } } } }, "roster"],
     [{ ...source, roster: { files: { "users.csv": users } } }, "roster"],
@@ -70,4 +70,8 @@ it("rejects inconsistent saved data with diagnostics and no usable session", () 
     expect(result).toMatchObject({ valid: false, diagnostics: [{ severity: "error", code: "invalid_snapshot", path }] });
     expect(result).not.toHaveProperty("data");
   }
+});
+
+it("refuses multi-district generation input at the lifecycle boundary", () => {
+  expect(generateBaseline(JSON.parse('{"districts":[{},{}]}'))).toMatchObject({ valid: false });
 });
