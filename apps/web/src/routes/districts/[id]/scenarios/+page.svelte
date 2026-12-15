@@ -12,6 +12,7 @@
 	import StaffRoleChangeFields from '#lib/StaffRoleChangeFields.svelte';
 	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import TeachingAssignmentChoices from '#lib/TeachingAssignmentChoices.svelte';
+	import type { RosterOperation } from '#lib/roster-scenario.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -46,6 +47,19 @@
 		showCopiedOptions = Boolean(form?.copiedOptions);
 	});
 </script>
+
+{#snippet settingsChanges(operations: readonly RosterOperation[])}
+	{#each operations as operation, i (i)}
+		{#if operation.kind === 'settings'}
+			<h3 class="mt-3 text-sm font-semibold">Generation settings changes</h3>
+			<pre class="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-3 text-sm">{JSON.stringify(
+					operation.settings,
+					null,
+					2
+				)}</pre>
+		{/if}
+	{/each}
+{/snippet}
 
 <svelte:head><title>Roster changes | OneRoster</title></svelte:head>
 
@@ -98,6 +112,7 @@
 			</form>
 		</div>
 		{#if data.selected.scenario}
+			{@render settingsChanges(data.selected.scenario.operations)}
 			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
 			{#if data.assignmentRoster}
 				<TeachingAssignmentChoices
@@ -176,7 +191,26 @@
 						{effectiveDate}
 						values={form?.values?.studentMovements}
 					/>
+					<details class="mt-4" open={Boolean(form?.values?.generationSettings)}>
+						<summary class="cursor-pointer text-sm font-semibold">
+							Change generation settings
+						</summary>
+						<p class="mt-2 text-sm text-slate-600">
+							Enter only the changes. They apply to arrivals in this scenario and future revisions.
+							Existing records stay the same.
+						</p>
+						<label class="mt-2 block text-sm font-semibold">
+							Generation settings JSON
+							<textarea
+								class="form-input font-mono font-normal"
+								name="generationSettings"
+								rows="4"
+								placeholder={'{"defaults":{"emails":{"student":"{sourcedId}@school.test"}}}'}
+								value={form?.values?.generationSettings ?? ''}></textarea>
+						</label>
+					</details>
 					<RosterArrivalFields
+						schoolsConfig={data.schoolsConfig}
 						group="student"
 						roster={placementRoster}
 						{effectiveDate}
@@ -234,6 +268,7 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
+				{@render settingsChanges(form.preview.operations)}
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				{#if data.assignmentRoster}
 					<TeachingAssignmentChoices

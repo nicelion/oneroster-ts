@@ -18,16 +18,23 @@ export function readArrivalFields(fields: FormData, group: ArrivalGroup): Arriva
 		schoolId: read('schoolId'),
 		qualification: read('qualification'),
 		count: read('count'),
+		parentsPerStudent: read('parentsPerStudent'),
 		classIds: fields.getAll(`${prefix}.classIds`).filter((value) => typeof value === 'string')
 	};
 }
 
 export function arrivalOperation(
 	group: ArrivalGroup,
-	{ schoolId, qualification, count, classIds }: ArrivalFields
+	{ schoolId, qualification, count, parentsPerStudent, classIds }: ArrivalFields
 ): RosterArrival {
 	const operation = { kind: 'arrival', schoolId, count: Number(count), classIds } as const;
-	if (group === 'student') return { ...operation, group, grade: qualification };
+	if (group === 'student')
+		return {
+			...operation,
+			group,
+			grade: qualification,
+			parentsPerStudent: parentsPerStudent ? Number(parentsPerStudent) : undefined
+		};
 	if (!isStaffRole(qualification)) throw new RosterInputError('Choose a staff role.');
 	return { ...operation, group, role: qualification };
 }

@@ -138,7 +138,20 @@ console.log(edit.data.settings.schools.map(s => s.domain)); // ["new.test", "wes
 const original = openDistrict(before);
 ```
 
-The new revision keeps every roster row, modification fact and ID reservation. Pass that snapshot to `createRecords` for future arrivals. Opening the earlier snapshot restores its previous conventions. Omitted settings keep their values, keyed counts, templates and ID rules merge by key, and lists replace previous lists. Explicit school preferences continue to override district defaults. Unknown schools and invalid settings fail the whole scenario.
+The new revision keeps every roster row, modification fact and ID reservation. Use `generateStudents`, `generateParents` or `generateStaff` directly in a scenario to preview and save arrivals under the revised conventions. Continue the example by previewing one student and a linked parent at school `001` without assigning any classes.
+
+```ts
+import { generateStudents } from "@nicelion/oneroster-generator";
+
+const proposed = session.data.preview({
+  effectiveDate: "2025-11-12",
+  modifiedAt: "2025-11-12T12:00:00.000Z",
+  operations: [generateStudents({ school: "001", count: 1, grade: "10", parentsPerStudent: 1 })]
+});
+if (proposed.valid) console.log(proposed.data.createdIds, proposed.data.changes);
+```
+
+Duplicate names use the saved collision policy across existing users and earlier arrivals. Ineligible grades, roles, schools or classes reject the batch without consuming IDs. Opening the earlier snapshot restores its previous conventions. Omitted settings keep their values, keyed counts, templates and ID rules merge by key, and lists replace previous lists. Explicit school preferences continue to override district defaults. Unknown schools and invalid settings fail the whole scenario.
 
 ## Plan an academic calendar
 

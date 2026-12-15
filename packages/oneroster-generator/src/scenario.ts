@@ -1,4 +1,5 @@
 import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
+import { appendArrivals, type CreationOperation } from "./creation.js";
 import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
@@ -30,7 +31,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
+export type Operation = CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -90,6 +91,15 @@ function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
     case "copy-class-schedule": return copySchedule(context, operation);
     case "create-school-year": return addSchoolYear(context, operation);
+    case "arrival": {
+      const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
+      for (const diagnostic of result.diagnostics) {
+        const path = "operations[" + context.index + "]" + (diagnostic.path ? "." + diagnostic.path : "");
+        context.diagnostics.push({ ...diagnostic, operationIndex: context.index, path });
+      }
+      if (result.valid) context.draft.roster = result.data.roster;
+      return;
+    }
     case "delete": return deleteRecord(context, operation);
     case "settings": return updateSettings(context, operation);
     case "access": {
