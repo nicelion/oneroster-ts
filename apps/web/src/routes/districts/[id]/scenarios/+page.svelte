@@ -16,6 +16,7 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	let placementCount = $state(0);
 	let access = $state(false);
 	let dirty = $state(false);
 	let effectiveDate = $state('');
@@ -41,6 +42,7 @@
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
+		placementCount = form?.values?.placements.length ?? 0;
 		access = form?.values?.access ?? false;
 		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
@@ -179,12 +181,58 @@
 					</p>
 				{/if}
 				{#if placementRoster}
-					<ClassPlacementFields
-						roster={placementRoster}
-						users={data.users}
-						{effectiveDate}
-						values={form?.values?.classPlacement}
-					/>
+					<label
+						class="mt-4 flex items-center gap-2 border-t border-slate-200 pt-4 text-sm font-semibold"
+					>
+						<input
+							type="checkbox"
+							checked={placementCount > 0}
+							onchange={(event) => (placementCount = event.currentTarget.checked ? 1 : 0)}
+							class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+						/>
+						Class placement
+					</label>
+					{#if placementCount}
+						<p class="mt-2 text-sm text-slate-600">
+							Add enrollments for returning students or staff while keeping their previous
+							assignments.
+						</p>
+						{#each Array(placementCount) as _, i (i)}
+							<fieldset class="mt-3 border-l-2 border-slate-200 pl-3">
+								<legend class="text-sm font-semibold">Placement {i + 1}</legend>
+								<input type="hidden" name="placement" value={i} />
+								<ClassPlacementFields
+									prefix={'classPlacement.' + i}
+									roster={placementRoster}
+									users={data.users}
+									{effectiveDate}
+									values={form?.values?.placements[i]}
+								/>
+							</fieldset>
+						{/each}
+						<button
+							type="button"
+							class="secondary-button mt-3"
+							onclick={() => {
+								placementCount++;
+								dirty = true;
+							}}
+						>
+							Add another placement
+						</button>
+						{#if placementCount > 1}
+							<button
+								type="button"
+								class="secondary-button mt-3"
+								onclick={() => {
+									placementCount--;
+									dirty = true;
+								}}
+							>
+								Remove last placement
+							</button>
+						{/if}
+					{/if}
 					<StudentMovementFields
 						roster={placementRoster}
 						users={data.users}
@@ -268,6 +316,15 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
+				<ul aria-label="Change summary" class="mt-3 text-sm">
+					{#each Object.entries(form.preview.summary) as [file, counts] (file)}
+						{#if counts.added || counts.updated || counts.removed}
+							<li>
+								{file} · {counts.added} added · {counts.updated} updated · {counts.removed} removed
+							</li>
+						{/if}
+					{/each}
+				</ul>
 				{@render settingsChanges(form.preview.operations)}
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				{#if data.assignmentRoster}

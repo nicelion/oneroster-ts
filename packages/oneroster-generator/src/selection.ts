@@ -28,6 +28,11 @@ export type UserSelection = UserCriteria & ({
   count: number;
   /** Integer seed for ranking eligible IDs. */
   seed: number;
+} | {
+  /** Number of distinct eligible people. */
+  count: number;
+  /** Take the first eligible IDs in ascending UTF-16 order. */
+  order: "sourcedId";
 });
 
 /** Reviewable criteria and exact ordered user IDs. */
@@ -50,6 +55,7 @@ const criteria = {
   grade: id.optional(), resolvedIds: z.array(id).optional()
 };
 const explicit = z.strictObject({ ...criteria, ids: z.array(id).min(1) });
+const ordered = z.strictObject({ ...criteria, count: z.int().positive(), order: z.literal("sourcedId") });
 const sampled = z.strictObject({ ...criteria, count: z.int().positive(), seed: z.int() });
 
 function error(code: string, message: string, path: string): Result<never> {
@@ -82,12 +88,13 @@ function resolve(
 ): Result<ResolvedSelection> {
   if (!z.iso.date().safeParse(effectiveDate).success)
     return error("invalid_selection", "Supply a valid effective date.", "effectiveDate");
-  const schema = selection && typeof selection === "object" && "ids" in selection ? explicit : sampled;
+  const schema = selection && typeof selection === "object" && "ids" in selection ? explicit
+    : selection && typeof selection === "object" && "order" in selection ? ordered : sampled;
   const parsed = schema.safeParse(selection);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
     const path = issue.code === "unrecognized_keys" ? issue.keys[0]! : issue.path.join(".");
-    return error("invalid_selection", "Supply nonempty IDs or a positive count and integer seed.", path);
+    return error("invalid_selection", "Supply nonempty IDs or a positive count with an integer seed or sourcedId order.", path);
   }
   const orgs = roster.files["orgs.csv"]?.rows ?? [];
   if (selection.schoolId && !orgs.some(org => org.sourcedId === selection.schoolId && org.type === "school"))
@@ -119,9 +126,11 @@ function resolve(
     }
     resolvedIds = [...selection.ids];
   } else {
-    if (selection.count > ids.length) return error("insufficient_candidates",
-      "Only " + ids.length + " eligible users. Reduce the count or widen the criteria.", "count");
-    resolvedIds = sample(ids, selection.count, selection.seed);
+    if (selection.count > ids.length) return { valid: false, diagnostics: [{
+      code: "insufficient_candidates", severity: "error", path: "count", eligibleCount: ids.length,
+      message: "Only " + ids.length + " eligible users. Reduce the count or widen the criteria."
+    }] };
+    resolvedIds = "order" in selection ? ids.sort().slice(0, selection.count) : sample(ids, selection.count, selection.seed);
   }
   const saved = selection.resolvedIds;
   if (saved && (saved.length !== resolvedIds.length || saved.some((value, index) => value !== resolvedIds[index])))

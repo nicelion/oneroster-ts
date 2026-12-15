@@ -1,3 +1,4 @@
+import { applyScenario, type Scenario } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -402,4 +403,127 @@ test('rejects adding a class for a person selected for District departure regard
 		).toThrow(/student-1.*District departure.*Class placement/i);
 	}
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
+});
+
+test('reviews and retries a whole rollover against one source, then exports both school years', () => {
+	const { id, baseline } = createBaseline();
+	const source = getRosterSnapshot(id)!.snapshot;
+	const effectiveDate = '2027-08-01';
+	const calendar = {
+		kind: 'create-school-year',
+		title: '2027–2028',
+		startDate: effectiveDate,
+		endDate: '2028-07-01',
+		terms: [{ title: 'Fall', startDate: effectiveDate, endDate: '2027-12-20' }]
+	} as const;
+	const copy = {
+		kind: 'copy-class-schedule',
+		sourceYearId: baseline.academicSessions.find((row) => row.type === 'schoolYear')!.sourcedId,
+		destination: {
+			kind: 'created',
+			termMappings: [
+				{
+					sourceTermId: baseline.academicSessions.find((row) => row.type === 'term')!.sourcedId,
+					destinationTerms: [0]
+				}
+			]
+		}
+	} as const;
+	const schedule = previewRosterScenario(
+		id,
+		{ effectiveDate, operations: [copy, calendar] },
+		modifiedAt
+	);
+	const [north, south] = schedule.changes
+		.filter((row) => row.file === 'classes')
+		.map((row) => row.sourcedId);
+	const transfer = {
+		kind: 'school-transfer',
+		userId: 'student-1',
+		sourceSchoolId,
+		destinationSchoolId,
+		destinationClassIds: [south]
+	} as const;
+	const student = {
+		kind: 'class-placement',
+		userId: 'student-2',
+		schoolId: sourceSchoolId,
+		role: 'student',
+		classIds: [north]
+	} as const;
+	const teacher = { ...student, userId: 'teacher-1', role: 'teacher' } as const;
+	const gradeOrder = ['09', '10', '11', '12'];
+	const userIds = ['student-1', 'student-2'];
+	const input = {
+		effectiveDate,
+		operations: [
+			copy,
+			calendar,
+			transfer,
+			{ kind: 'advance-grade', userIds },
+			student,
+			teacher,
+			{ kind: 'graduation', userIds: ['student-4'] }
+		]
+	} as const;
+	const scenario: Scenario = {
+		effectiveDate,
+		modifiedAt,
+		operations: [
+			calendar,
+			copy,
+			transfer,
+			{ kind: 'advance-grade', users: { ids: userIds }, gradeOrder },
+			student,
+			teacher,
+			{ kind: 'graduation', users: { ids: ['student-4'] }, gradeOrder }
+		]
+	};
+	const result = applyScenario(source, scenario);
+	if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+	const preview = previewRosterScenario(id, input, modifiedAt);
+	expect(preview.snapshot).toEqual(result.data.snapshot);
+	expect(preview.summary).toEqual(result.data.summary);
+	expect(preview.summary).toMatchObject({
+		'users.csv': { updated: 3, added: 0 },
+		'roles.csv': { updated: 2, added: 1 },
+		'enrollments.csv': { added: 3, updated: 0 },
+		'classes.csv': { added: 2 }
+	});
+
+	const invalid = { ...teacher, classIds: [south] };
+	expect(
+		applyScenario(source, { ...scenario, operations: [...scenario.operations, invalid] })
+	).toMatchObject({
+		valid: false,
+		diagnostics: [{ code: 'invalid_class', operationIndex: 7 }]
+	});
+	expect(() =>
+		previewRosterScenario(
+			id,
+			{ effectiveDate, operations: [...input.operations, invalid] },
+			modifiedAt
+		)
+	).toThrow('destination class');
+	expect(getRosterSnapshot(id)!.snapshot).toEqual(source);
+	const retry = previewRosterScenario(id, input, modifiedAt);
+	expect(retry).toEqual(preview);
+	const parsed = saveAndExport(id, retry);
+	expect(getRosterSnapshot(id)).toMatchObject({
+		generatorScenario: scenario,
+		resolvedOperations: result.data.resolvedOperations,
+		snapshot: result.data.snapshot
+	});
+	expect(parsed.users.map((row) => row.sourcedId)).toEqual(
+		baseline.users.map((row) => row.sourcedId)
+	);
+	expect(parsed.users).toContainEqual(
+		expect.objectContaining({ sourcedId: 'student-4', enabledUser: false })
+	);
+	expect(parsed.enrollments.slice(0, baseline.enrollments.length)).toEqual(baseline.enrollments);
+	expect(parsed.enrollments.slice(baseline.enrollments.length)).toMatchObject([
+		{ userSourcedId: 'student-1', classSourcedId: south },
+		{ userSourcedId: 'student-2', classSourcedId: north },
+		{ userSourcedId: 'teacher-1', classSourcedId: north }
+	]);
 });

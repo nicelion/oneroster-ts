@@ -1,9 +1,8 @@
 import {
 	applyScenario,
 	compareRosters,
-	restoreRevision,
-	type Snapshot,
-	type Operation
+	type Preview,
+	type Snapshot
 } from '@nicelion/oneroster-generator';
 import { dependencyOrder, generatorOperation } from './generator-operations';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
@@ -24,50 +23,29 @@ export function applyRosterScenario(
 
 	const operations = planRosterDepartures(source, input);
 	validateRosterOperationConflicts(source, operations);
-	const ordered = dependencyOrder(operations);
-	const translated = ordered.map(generatorOperation);
-	if (translated.every((op): op is Operation => !!op)) {
-		const preview = requireResult(applyScenario(previous, { ...dates, operations: translated }));
-		return {
-			dataset: rosterRows(preview.snapshot.roster),
-			snapshot: preview.snapshot,
-			operations,
-			generatorScenario: preview.scenario,
-			resolvedOperations: preview.resolvedOperations
-		};
-	}
-	// Until every form has a generator operation, stage legacy changes locally.
-	// Only the final revision, linked directly to the saved source, may be persisted.
-	let dataset = structuredClone(source);
-	let config = previous.config;
-	const collect = () =>
-		requireResult(
-			restoreRevision({ ...previous.roster, ...bulkFiles(dataset) }, config, { previous, ...dates })
-		);
-	const calendar = translated.filter(
-		(step) => step?.kind === 'create-school-year' || step?.kind === 'copy-class-schedule'
+	const preview = requireResult(
+		applyScenario(previous, {
+			...dates,
+			operations: dependencyOrder(operations).map(generatorOperation)
+		})
 	);
-	if (calendar.length) {
-		const proposal = requireResult(applyScenario(previous, { ...dates, operations: calendar }));
-		dataset = structuredClone(rosterRows(proposal.snapshot.roster));
-	}
-	for (const [index, operation] of ordered.entries()) {
-		if (index < calendar.length) continue;
-		const step = translated[index];
-		if (step) {
-			const proposal = requireResult(applyScenario(collect(), { ...dates, operations: [step] }));
-			dataset = structuredClone(rosterRows(proposal.snapshot.roster));
-			config = proposal.snapshot.config;
-			continue;
-		}
-		throw new RosterInputError(`Unsupported operation ${operation.kind}.`);
-	}
-
-	return { dataset, snapshot: collect(), operations };
+	return {
+		dataset: rosterRows(preview.snapshot.roster),
+		snapshot: preview.snapshot,
+		operations,
+		generatorScenario: preview.scenario,
+		resolvedOperations: preview.resolvedOperations,
+		summary: preview.summary,
+		changes: displayChanges(preview.changes)
+	};
 }
 
 export function rosterRecordChanges(source: Roster, next: Roster) {
 	const { changes } = compareRosters(bulkFiles(source), bulkFiles(next));
+	return displayChanges(changes);
+}
+
+function displayChanges(changes: Preview['changes']) {
 	return exportFiles.flatMap((file) =>
 		changes
 			.filter((change) => change.file === file + '.csv')

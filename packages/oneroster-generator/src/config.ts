@@ -17,6 +17,8 @@ export interface GeneratorDiagnostic {
   path?: string;
   /** Zero-based index of the failing scenario operation. */
   operationIndex?: number;
+  /** Available candidates when a group selection exceeds eligibility. */
+  eligibleCount?: number;
 }
 
 /** A successful value or failure diagnostics without a partial value. */

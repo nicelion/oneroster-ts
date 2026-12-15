@@ -134,7 +134,7 @@ export const actions: Actions = {
 			effectiveDate: read('effectiveDate'),
 			generationSettings: read('generationSettings').trim(),
 			studentMovements: readStudentMovementFields(fields),
-			classPlacement: readClassPlacementFields(fields, read),
+			placements: readClassPlacementFields(fields, read),
 			access: fields.get('access') === 'on',
 			schoolYear: readSchoolYearFields(fields),
 			accessUserIds: readUserIds('access').filter(Boolean),
@@ -193,8 +193,7 @@ export const actions: Actions = {
 					operations.push({ kind: 'access', userId, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
-			if (values.classPlacement.selected)
-				operations.push(classPlacementOperation(values.classPlacement));
+			operations.push(...values.placements.map(classPlacementOperation));
 			if (values.studentArrival.selected) {
 				operations.push(arrivalOperation('student', values.studentArrival));
 			}
