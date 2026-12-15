@@ -10,3 +10,7 @@ export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./g
 export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";
 export type { IdKind, IdFormats, IdReservations } from "./identity.js";
+export {
+  createRecords, generateStudents, generateParents, generateStaff, type CreationContext,
+  type PersonOverride, type StudentOverride, type ArrivalInput, type StudentInput, type ParentInput, type StaffInput, type CreationOperation, type StudentArrival, type ParentArrival, type StaffArrival
+} from "./creation.js";

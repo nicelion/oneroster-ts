@@ -3,7 +3,7 @@ import { IdAllocator, IdError } from "./identity.js";
 import { createOneRoster, type AuthoredFileSet, type Mode } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { invalidConfig, resolveConfig, type GeneratorDiagnostic, type DistrictConfig, type Result, type ResolvedDistrictConfig } from "./config.js";
-import { buildRoster, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
+import { buildRoster, type UserAddress, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
 
 /** A single district recipe or ordered recipes sharing an exchange. */
 export type FileSetConfig = DistrictConfig | {
@@ -23,6 +23,26 @@ const output = z.strictObject({
   files: z.array(z.string().regex(/^(academicSessions|orgs|users|roles|courses|classes|enrollments)(\.csv)?$/)).optional()
 });
 const multiple = z.strictObject({ districts: z.array(z.unknown()).min(1) });
+
+export function userAddress(plan: ResolvedDistrictConfig, path: string,
+  addresses: { email: AddressRegistry; username: AddressRegistry; diagnostics: GeneratorDiagnostic[] }): UserAddress {
+  return (index, role, firstName, lastName, sourcedId, override) => {
+    const school = plan.schools[index]!;
+    const key = addressRole(role) as keyof typeof school.emails;
+    const input = { role, firstName, lastName, sourcedId, collisionPolicy: school.collisionPolicy,
+      domain: school.domain, schoolAbbreviation: school.abbreviation, districtAbbreviation: plan.district?.abbreviation };
+    const allocate = (kind: "email" | "username", template: string) => {
+      const result = addresses[kind].allocate({ ...input, template, override: override?.[kind] });
+      if (result.valid) return result.data;
+      addresses.diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: path + `schools[${index}].${kind}s.${key}` })));
+      return "";
+    };
+    return {
+      username: allocate("username", school.usernames[key] ?? "{firstName}.{lastName}.{sourcedId}"),
+      email: allocate("email", school.emails[key] ?? "{firstName}.{lastName}.{sourcedId}@{domain}")
+    };
+  };
+}
 
 function buildDistrict(plan: ResolvedDistrictConfig, ids: IdAllocator, path: string, options: GenerationOptions,
   addresses: { email: AddressRegistry; username: AddressRegistry; diagnostics: GeneratorDiagnostic[] }) {
@@ -48,22 +68,7 @@ function buildDistrict(plan: ResolvedDistrictConfig, ids: IdAllocator, path: str
   };
   return buildRoster(config, plan.district?.sourcedId, {
     ids, plan, path,
-    address(index, role, firstName, lastName, sourcedId) {
-      const school = plan.schools[index]!;
-      const key = addressRole(role) as keyof typeof school.emails;
-      const input = { role, firstName, lastName, sourcedId, collisionPolicy: school.collisionPolicy,
-        domain: school.domain, schoolAbbreviation: school.abbreviation, districtAbbreviation: plan.district?.abbreviation };
-      const allocate = (kind: "email" | "username", template: string) => {
-        const result = addresses[kind].allocate({ ...input, template });
-        if (result.valid) return result.data;
-        addresses.diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: path + `schools[${index}].${kind}s.${key}` })));
-        return "";
-      };
-      return {
-        username: allocate("username", school.usernames[key] ?? "{firstName}.{lastName}.{sourcedId}"),
-        email: allocate("email", school.emails[key] ?? "{firstName}.{lastName}.{sourcedId}@{domain}")
-      };
-    }
+    address: userAddress(plan, path, addresses)
   });
 }
 
@@ -108,6 +113,11 @@ export function generateFileSet(input: FileSetConfig = {}, options: GenerationOp
     for (const [index, plan] of plans.entries()) {
       if (plan.district?.sourcedId) ids.reserve("district", plan.district.sourcedId, location(index) + "district.sourcedId");
       plan.schools.forEach((school, i) => {
+        for (const [group, overrides] of Object.entries(school.overrides ?? {})) {
+          overrides?.forEach(({ sourcedId }, j) => {
+            if (sourcedId) ids.reserve("student", sourcedId, location(index) + `schools[${i}].overrides.${group}[${j}].sourcedId`);
+          });
+        }
         if (school.sourcedId) ids.reserve("school", school.sourcedId, location(index) + `schools[${i}].sourcedId`);
       });
     }

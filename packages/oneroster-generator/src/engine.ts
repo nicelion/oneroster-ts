@@ -1,5 +1,5 @@
 import type { IdAllocator, IdKind } from "./identity.js";
-import type { ResolvedDistrictConfig } from "./config.js";
+import type { ResolvedDistrictConfig, SchoolConfig } from "./config.js";
 import { Faker, en } from "@faker-js/faker";
 import type { AuthoredFileSet, Mode } from "@nicelion/oneroster-ts";
 
@@ -352,7 +352,8 @@ export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}):
   return buildRoster(config);
 }
 
-export type UserAddress = (schoolIndex: number, role: string, firstName: string, lastName: string, sourcedId: string) => Pick<UserRow, "username" | "email">;
+type Override = NonNullable<NonNullable<SchoolConfig["overrides"]>["students"]>[number];
+export type UserAddress = (schoolIndex: number, role: string, firstName: string, lastName: string, sourcedId: string, override?: Override) => Pick<UserRow, "username" | "email">;
 
 export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: string, generation?: { address: UserAddress; ids: IdAllocator; plan: ResolvedDistrictConfig; path: string }): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };
@@ -506,80 +507,47 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
     const schoolOrdinal = schoolIndex + 1;
     const roleId = (userId: string) => allocate("role", `${prefixes.role}-${userId}`, schoolIndex);
 
-    for (let studentIndex = 0; studentIndex < school.counts.studentsPerSchool; studentIndex += 1) {
-      studentOrdinal += 1;
-      const studentId = allocate("student", `${prefixes.student}-${studentOrdinal}`, schoolIndex);
-      const parentIds: string[] = [];
-
-      for (let parentIndex = 0; parentIndex < school.counts.parentsPerStudent; parentIndex += 1) {
-        parentOrdinal += 1;
-        const parentId = allocate("parent", `${prefixes.parent}-${parentOrdinal}`, schoolIndex);
-        parentIds.push(parentId);
-        const parent = createUser(faker, {
-          id: parentId,
-          schoolIndex, role: "parent", address: generation?.address,
-          orgId: school.sourcedId,
-          domain: school.domain,
-          status,
-          dateLastModified,
-          grade: "",
-          agentSourcedIds: [studentId]
-        });
-        users.push(parent);
-        roles.push(createRole(parentId, "parent", school.sourcedId, status, dateLastModified, roleId));
+    const overrides = generation?.plan.schools[schoolIndex]?.overrides;
+    const indexed = (items?: Override[]) => new Map(items?.map(item => [item.index, item]));
+    const students = indexed(overrides?.students);
+    const parents = indexed(overrides?.parents);
+    const teachers = indexed(overrides?.teachers);
+    const admins = indexed(overrides?.admins);
+    function add(id: string, role: RoleRow["role"], override?: Override, agentSourcedIds: string[] = [], grade = "") {
+      const user = createUser(faker, {
+        id, schoolIndex, role, address: generation?.address, orgId: school.sourcedId, domain: school.domain,
+        status, dateLastModified, grade: override?.grade ?? grade, agentSourcedIds, override
+      });
+      users.push(user);
+      roles.push(createRole(id, role, school.sourcedId, status, dateLastModified, roleId));
+      return user;
+    }
+    let parentIndex = 0;
+    for (let i = 0; i < school.counts.studentsPerSchool; i++) {
+      studentOrdinal++;
+      const override = students.get(i);
+      const id = override?.sourcedId ?? allocate("student", `${prefixes.student}-${studentOrdinal}`, schoolIndex);
+      const links: string[] = [];
+      for (let j = 0; j < school.counts.parentsPerStudent; j++) {
+        parentOrdinal++;
+        const parent = parents.get(parentIndex++);
+        const parentId = parent?.sourcedId ?? allocate("parent", `${prefixes.parent}-${parentOrdinal}`, schoolIndex);
+        links.push(parentId);
+        add(parentId, "parent", parent, [id]);
       }
-
-      const grade = school.gradeBands[studentIndex % school.gradeBands.length] ?? "09";
-      const student = createUser(faker, {
-        id: studentId,
-        schoolIndex, role: "student", address: generation?.address,
-        orgId: school.sourcedId,
-        domain: school.domain,
-        status,
-        dateLastModified,
-        grade,
-        agentSourcedIds: parentIds
-      });
-      school.students.push(student);
-      users.push(student);
-      roles.push(createRole(studentId, "student", school.sourcedId, status, dateLastModified, roleId));
+      school.students.push(add(id, "student", override, links, school.gradeBands[i % school.gradeBands.length] ?? "09"));
     }
-
-    for (let teacherIndex = 0; teacherIndex < school.counts.teachersPerSchool; teacherIndex += 1) {
-      teacherOrdinal += 1;
-      const teacherId = allocate("teacher", `${prefixes.teacher}-${teacherOrdinal}`, schoolIndex);
-      const teacher = createUser(faker, {
-        id: teacherId,
-        schoolIndex, role: "teacher", address: generation?.address,
-        orgId: school.sourcedId,
-        domain: school.domain,
-        status,
-        dateLastModified,
-        grade: "",
-        agentSourcedIds: []
-      });
-      school.teachers.push(teacher);
-      users.push(teacher);
-      roles.push(createRole(teacherId, "teacher", school.sourcedId, status, dateLastModified, roleId));
+    for (let i = 0; i < school.counts.teachersPerSchool; i++) {
+      teacherOrdinal++;
+      const teacher = teachers.get(i);
+      const id = teacher?.sourcedId ?? allocate("teacher", `${prefixes.teacher}-${teacherOrdinal}`, schoolIndex);
+      school.teachers.push(add(id, "teacher", teacher));
     }
-
-    for (let adminIndex = 0; adminIndex < school.counts.adminsPerSchool; adminIndex += 1) {
-      adminOrdinal += 1;
-      const adminId = allocate("admin", `${prefixes.admin}-${adminOrdinal}`, schoolIndex);
-      const admin = createUser(faker, {
-        id: adminId,
-        schoolIndex, role: "siteAdministrator", address: generation?.address,
-        orgId: school.sourcedId,
-        domain: school.domain,
-        status,
-        dateLastModified,
-        grade: "",
-        agentSourcedIds: []
-      });
-      users.push(admin);
-      roles.push(
-        createRole(adminId, "siteAdministrator", school.sourcedId, status, dateLastModified, roleId)
-      );
+    for (let i = 0; i < school.counts.adminsPerSchool; i++) {
+      adminOrdinal++;
+      const admin = admins.get(i);
+      const id = admin?.sourcedId ?? allocate("admin", `${prefixes.admin}-${adminOrdinal}`, schoolIndex);
+      add(id, "siteAdministrator", admin);
     }
 
     const plan = generation?.plan.schools[schoolOrdinal - 1];
@@ -719,8 +687,9 @@ function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
   }
 }
 
-function createUser(faker: Faker, input: {
+export function createUser(faker: Faker, input: {
   schoolIndex: number;
+  override?: Override;
   role: string;
   address?: UserAddress;
   id: string;
@@ -731,9 +700,12 @@ function createUser(faker: Faker, input: {
   grade: string;
   agentSourcedIds: string[];
 }): UserRow {
-  const givenName = faker.person.firstName();
-  const familyName = faker.person.lastName();
-  const address = input.address?.(input.schoolIndex, input.role, givenName, familyName, input.id);
+  // Always consume both draws so overrides leave neighboring names unchanged.
+  const first = faker.person.firstName();
+  const last = faker.person.lastName();
+  const givenName = input.override?.givenName ?? first;
+  const familyName = input.override?.familyName ?? last;
+  const address = input.address?.(input.schoolIndex, input.role, givenName, familyName, input.id, input.override);
   return {
     sourcedId: input.id,
     status: input.status,
@@ -751,7 +723,7 @@ function createUser(faker: Faker, input: {
   };
 }
 
-function createRole(
+export function createRole(
   userSourcedId: string,
   role: RoleRow["role"],
   orgSourcedId: string,
@@ -770,7 +742,7 @@ function createRole(
   };
 }
 
-function createEnrollment(
+export function createEnrollment(
   sourcedId: string,
   classSourcedId: string,
   schoolSourcedId: string,
