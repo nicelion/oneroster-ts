@@ -4,9 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { restoreRevision, type Snapshot } from '@nicelion/oneroster-generator';
 import type { DistrictProfile } from '#lib/district-profile.js';
 import { exportFiles, type FileCounts } from '#lib/export-selection.js';
-import { bulkFiles, type Roster } from '#lib/roster.js';
+import type { Roster } from '#lib/roster.js';
 import type { RosterScenario } from '#lib/roster-scenario.js';
-import { requireResult, savedBaseline } from './district-roster';
+import { districtBulk, requireResult, savedBaseline } from './district-roster';
 import { dependencyOrder, generatorOperation } from './generator-operations';
 
 function backupDatabase(filename: string) {
@@ -83,7 +83,7 @@ export function migrateDistricts(
 					: undefined;
 				saveOperations.run(JSON.stringify(ordered), JSON.stringify(scenario) ?? null, id, revision);
 				previous = requireResult(
-					restoreRevision({ manifest: {}, ...bulkFiles(roster) }, previous.config, {
+					restoreRevision(districtBulk(roster), previous.config, {
 						previous,
 						...dates
 					})

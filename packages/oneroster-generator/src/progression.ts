@@ -52,6 +52,17 @@ const orderedGrades = z.array(z.string().regex(/^\S(?:.*\S)?$/)).min(1).refine(g
 });
 const step = z.strictObject({ kind: z.string(), users: z.looseObject({}), gradeOrder: z.unknown().optional() });
 
+/** Preview advancement in the supplied grade order. Missing, unknown or final grades cannot advance. */
+export function nextGrades(current: readonly string[], order: readonly string[]): string[] | undefined {
+  const next: string[] = [];
+  for (const grade of current) {
+    const index = order.indexOf(grade);
+    if (index < 0 || index + 1 === order.length) return undefined;
+    next.push(order[index + 1]!);
+  }
+  return next.length ? next : undefined;
+}
+
 export function progress(context: OperationContext, operation: GradeAdvancement | Graduation | DistrictDeparture) {
   const { draft, fail } = context;
   if (!step.safeParse(operation).success) return fail("invalid_operation", "Supply a user selection.");
@@ -85,7 +96,7 @@ export function progress(context: OperationContext, operation: GradeAdvancement 
     if (user.grades.includes(terminal))
       return fail("graduation_required", "Terminal grade requires an explicit Graduation choice.", path);
     context.conflicts.add("advance:" + id);
-    user.grades = user.grades.map(grade => grades[grades.indexOf(grade) + 1]!);
+    user.grades = nextGrades(user.grades, grades)!;
   }
   if (operation.kind === "graduation") depart(context, ids);
 }

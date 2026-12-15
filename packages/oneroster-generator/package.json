@@ -21,18 +21,19 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "examples"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --target node20.10 --dts --sourcemap --clean && node checks/package.mjs",
+    "build": "tsup src/index.ts --format esm,cjs --target node20 --dts --sourcemap --clean && node checks/package.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "docs:api": "typedoc"
   },
   "dependencies": {
-    "@faker-js/faker": "^9.6.0",
-    "@nicelion/oneroster-ts": "workspace:^",
+    "@faker-js/faker": "9.9.0",
+    "@nicelion/oneroster-ts": "workspace:*",
     "@noble/hashes": "1.8.0",
     "fflate": "^0.8.3",
     "zod": "^4.0.0"

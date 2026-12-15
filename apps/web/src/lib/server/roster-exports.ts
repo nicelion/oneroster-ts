@@ -1,7 +1,7 @@
 import { generateDelta, type Snapshot } from '@nicelion/oneroster-generator';
 import { createOneRoster, type AuthoredFileSet } from '@nicelion/oneroster-ts';
 import { randomUUID } from 'node:crypto';
-import { bulkFiles, type Roster } from '#lib/roster.js';
+import type { Roster } from '#lib/roster.js';
 import {
 	exportFiles,
 	resolveExportFiles,
@@ -10,7 +10,13 @@ import {
 } from '#lib/export-selection.js';
 import { omissionUser, omitUser, type BulkOmission } from './bulk-omission';
 import { readDistrictProfile, withDatabase } from './district-profiles';
-import { savedBaseline, binding, RosterInputError, validationMessage } from './district-roster';
+import {
+	districtBulk,
+	savedBaseline,
+	binding,
+	RosterInputError,
+	validationMessage
+} from './district-roster';
 import { getRosterSnapshot } from './roster-snapshots';
 
 export function saveBaseline(districtId: string, dataset: Roster) {
@@ -170,10 +176,7 @@ function saveExportArchive(
 		? createOneRoster({ version: '1.2', receiverSnapshot: delta.receiver.roster })
 		: binding;
 	const written = writer.write(
-		delta?.exchange ?? {
-			...(test && 'omission' in test ? test.roster : bulkFiles(dataset)),
-			manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
-		},
+		delta?.exchange ?? (test && 'omission' in test ? test.roster : districtBulk(dataset)),
 		'zip'
 	);
 	if (!written.valid) throw new RosterInputError(validationMessage(written.diagnostics));

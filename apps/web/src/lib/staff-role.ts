@@ -1,4 +1,4 @@
-import type { EnrollmentRole, RoleRow } from '#lib/roster.js';
+import type { RoleRow } from '#lib/roster.js';
 
 export const staffRoleNames = {
 	aide: 'Aide',
@@ -17,13 +17,4 @@ export function isStaffRole(role: string): role is StaffRole {
 	return Object.hasOwn(staffRoleNames, role);
 }
 
-export const staffEnrollmentRoles: Record<StaffRole, EnrollmentRole | undefined> = {
-	aide: 'ext:aide',
-	counselor: undefined,
-	districtAdministrator: 'administrator',
-	principal: 'administrator',
-	proctor: 'proctor',
-	siteAdministrator: 'administrator',
-	systemAdministrator: 'administrator',
-	teacher: 'teacher'
-};
+export { enrollmentRoles as staffEnrollmentRoles } from '@nicelion/oneroster-generator';

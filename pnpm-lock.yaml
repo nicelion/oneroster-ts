@@ -168,10 +168,10 @@ importers:
   packages/oneroster-generator:
     dependencies:
       '@faker-js/faker':
-        specifier: ^9.6.0
+        specifier: 9.9.0
         version: 9.9.0
       '@nicelion/oneroster-ts':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../oneroster-ts
       '@noble/hashes':
         specifier: 1.8.0

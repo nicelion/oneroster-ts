@@ -1,3 +1,4 @@
+import { classTerms, classTermEndOn } from "./assignments.js";
 import type { TemporaryReference } from "./references.js";
 import { appendEntity, type EntityOperation } from "./entities.js";
 import { Faker, en } from "@faker-js/faker";
@@ -35,11 +36,25 @@ const staff = batch.extend({
   role: z.enum(["teacher", "aide", "proctor", "counselor", "districtAdministrator",
     "principal", "siteAdministrator", "systemAdministrator"])
 });
-export const enrollmentRoles = {
-  teacher: "teacher", aide: "ext:aide", proctor: "proctor", counselor: undefined,
-  siteAdministrator: "administrator", systemAdministrator: "administrator",
-  principal: "administrator", districtAdministrator: "administrator"
-} as const;
+/** Enrollment role for each staff role. Counselors have no class assignment. */
+export const enrollmentRoles = Object.freeze({
+  /** Teaching assignment. */
+  teacher: "teacher",
+  /** Aide extension role. */
+  aide: "ext:aide",
+  /** Proctor assignment. */
+  proctor: "proctor",
+  /** No enrollment for this staff role. */
+  counselor: undefined,
+  /** School administrative assignment. */
+  siteAdministrator: "administrator",
+  /** System administrative assignment. */
+  systemAdministrator: "administrator",
+  /** School leadership assignment. */
+  principal: "administrator",
+  /** District administrative assignment. */
+  districtAdministrator: "administrator"
+} as const);
 export const arrival = z.discriminatedUnion("group", [students, parents, staff]);
 
 /** Values for one position within a batch. */
@@ -181,16 +196,14 @@ export function appendArrivals(context: CreationContext, operation: CreationOper
   const classes = op.group === "parent" ? [] : op.classIds ?? [];
   const enrollmentRole = op.group === "staff" ? enrollmentRoles[op.role] : "student";
   if (classes.length && !enrollmentRole) return failure("role", "invalid_role");
+  const terms = classes.length && effectiveDate ? classTerms(roster) : undefined;
   const endDates = new Map<string, string>();
   for (const [i, classId] of classes.entries()) {
     const section = files["classes.csv"]?.rows.find(row => row.sourcedId === classId && row.schoolSourcedId === op.school);
     if (classes.indexOf(classId) !== i) return failure(`classIds[${i}]`, "duplicate_class", "Choose each initial class only once.");
     if (!section) return failure(`classIds[${i}]`, "invalid_reference", "Choose initial classes at the selected school.");
-    if (effectiveDate) {
-      const ends = files["academicSessions.csv"]?.rows.filter(term =>
-        section.termSourcedIds.includes(term.sourcedId) && term.startDate <= effectiveDate && effectiveDate < term.endDate
-      ).map(term => term.endDate);
-      const end = ends?.sort().at(-1);
+    if (effectiveDate && terms) {
+      const end = classTermEndOn(classId, effectiveDate, terms);
       if (!end) return failure(`classIds[${i}]`, "outside_term", "The initial class has no term on the Effective date.");
       endDates.set(classId, end);
     }

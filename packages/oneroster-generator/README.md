@@ -7,21 +7,59 @@ pnpm add @nicelion/oneroster-generator @nicelion/oneroster-ts
 ```
 
 ```ts
-import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-generator";
+import { generateFileSet, type DistrictConfig } from "@nicelion/oneroster-generator";
 import { createOneRoster } from "@nicelion/oneroster-ts";
 
-const settings: OneRosterGeneratorConfig = {
+const settings: DistrictConfig = {
   seed: 42,
-  schoolNames: ["East High", "West High"],
-  counts: { studentsPerSchool: 20 }
+  schools: [{ name: "East High" }, { name: "West High" }],
+  defaults: { counts: { students: 20 } }
 };
-const roster = generateOneRosterFileSet(settings);
+const roster = generateFileSet(settings);
+if (!roster.valid) throw Error(JSON.stringify(roster.diagnostics));
 const api = createOneRoster({ version: "1.2" });
-const zip = api.write(roster, "zip");
+const zip = api.write(roster.data, "zip");
 if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
 ```
 
-The returned `AuthoredFileSet` includes organizations, academic sessions, users, roles, courses, classes, and enrollments by default. Select files with `files`, for example `["users", "enrollments"]`. Delta mode marks all selected records active with a fixed timestamp. To simulate changes over time, save the baseline and apply changes to those records so IDs stay stable.
+The returned `AuthoredFileSet` includes organizations, academic sessions, users, roles, courses, classes, and enrollments by default. Pass `{ mode: "delta", files: ["users", "enrollments"] }` as the second argument for a partial fixture. Delta mode marks all selected records active with a fixed timestamp. To simulate changes over time, save the baseline and apply changes to those records so IDs stay stable.
+
+## Migrate the generator and harness
+
+Upgrade the generator, CLI and web harness together. The CSV binding keeps its existing API. TypeScript callers should replace `generateOneRosterFileSet` with `generateFileSet(config, options)`. Read `diagnostics` on both outcomes and access `data` only after checking `valid`. The CLI rejects retired JSON keys.
+
+| Previous input | New input |
+| --- | --- |
+| `OneRosterGeneratorConfig` | `DistrictConfig` for one district or `FileSetConfig` for an exchange |
+| `districtNames`, `districtDefaults` | One `district` object with `name` and optional `sourcedId` per recipe. Group recipes in `districts` for one exchange. |
+| `schoolNames`, `schoolDefaults` | Exact `schools` list under its district. Include an empty object for each unnamed school, or use only `schoolCount`. |
+| `counts.studentsPerSchool` and similar targets | `defaults.counts.students`, `teachers`, `admins`, `courses`, `classes` and `parentsPerStudent`. Use `schools[i].counts` for overrides. |
+| `gradeBands`, parallel course arrays | `grades` and `courses` under defaults or a school. Each course groups `title`, `subjects`, `sections` and `terms`. |
+| `schoolYear` and flat term fields | `calendar` with an array of named `terms` |
+| `mode`, `files` | Second argument in TypeScript or CLI flags `--mode` and `--files` |
+
+Keep the original database path in `ONEROSTER_WEB_DB`. On first open the harness backs up a version 2 database to a sibling file ending in `.v2-backup` and migrates its saved records transactionally. Preserve the backup. To inspect an original database with the previous release, point that release at a copy of the backup. Historical settings may be unknown. The saved rows, reservations reconstructed from available revisions, ZIPs and receiver observations remain the evidence for earlier runs. Never rebuild old identities from a recipe.
+
+## Replay a transfer and arrival
+
+Download **Simulation JSON** from a saved revision under **Roster changes** or use the packaged `examples/transfer.json`. The example moves `student-1` from school `002` to `003` on October 1, then adds one student at `003` on October 2. From a project with the generator and CLI installed, run the following commands.
+
+```sh
+cp node_modules/@nicelion/oneroster-generator/examples/transfer.json simulation.json
+pnpm exec oneroster replay simulation.json --out final.zip
+pnpm exec oneroster validate final.zip
+```
+
+```ts
+import { readFileSync } from "node:fs";
+import { runSimulation } from "@nicelion/oneroster-generator";
+
+const result = runSimulation(JSON.parse(readFileSync("simulation.json", "utf8")));
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+for (const step of result.data.steps) console.log(step.resolvedOperations, step.summary);
+console.log(result.data.final.revisionId);
+```
 
 ## Usernames and email addresses
 
@@ -156,7 +194,7 @@ if (result.valid) console.log(result.data.changes);
 
 Replacement preserves the username, email and external identifiers. It updates family links, roles and enrollments, including ended assignments. The previous user row is retained for deletion in a delta and its ID stays reserved. A conflicting ID or an unsupported reference from an imported file such as demographics rejects the whole scenario. Receiver expectations remain part of the scenario for comparison with actual importer observations.
 
-### Portable roster simulations
+## Portable roster simulations
 
 Use `simulationVersions` once when authoring the JSON. Keep the saved pins when replaying it. The generator checks the schema and the installed generator, CSV binding and Faker versions before creating records.
 

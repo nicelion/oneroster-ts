@@ -84,23 +84,24 @@ Install the separate generator with `pnpm add @nicelion/oneroster-generator`. Th
 
 ```ts
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const baseline = generateOneRosterFileSet({ seed: 42 });
-const delta = generateOneRosterFileSet({
-  seed: 42,
+const baseline = generateFileSet({ seed: 42 });
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+const delta = generateFileSet({ seed: 42 }, {
   mode: "delta",
   files: ["users", "enrollments"]
 });
-const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline });
-const result = api.write(delta, "zip");
+if (!delta.valid) throw Error(JSON.stringify(delta.diagnostics));
+const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline.data });
+const result = api.write(delta.data, "zip");
 ```
 
 The generator creates seven Rostering files by default. It uses a fixed timestamp in Delta mode. File selection happens after ID allocation. The example produces a partial synthetic export without computing a diff.
 
 ## Migrating
 
-This release replaces the previous dataset API and dedicated bulk path. Configure once with `createOneRoster`, then use `parse`, `validate` and `write`. Replace dataset arrays with filename keys under `files`. Read user affiliations from `primaryOrgSourcedId` and separate `roles.csv` records. Recreate old synthetic exports with `generateOneRosterFileSet`. The previous wire format and schema helpers have been retired.
+This release replaces the previous dataset API and dedicated bulk path. Configure once with `createOneRoster`, then use `parse`, `validate` and `write`. Replace dataset arrays with filename keys under `files`. Read user affiliations from `primaryOrgSourcedId` and separate `roles.csv` records. Create new synthetic exports with `generateFileSet`. The previous wire format and schema helpers have been retired.
 
 ## Test against the official 1EdTech files
 

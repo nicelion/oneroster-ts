@@ -1,9 +1,6 @@
 export { restoreRevision, type SavedTransition } from "./restore.js";
 export { compareRosters } from "./changes.js";
-export {
-  generateOneRosterFileSet, type OneRosterGeneratorConfig, type GeneratedDataFile, type GeneratorCounts,
-  type SchoolCounts, type DistrictGeneratorDefaults, type SchoolGeneratorDefaults
-} from "./engine.js";
+export type { GeneratedDataFile } from "./engine.js";
 export {
   resolveConfig, type DistrictConfig, type SchoolConfig, type ResolvedDistrictConfig,
   type GenerationSettings, type Result, type GeneratorDiagnostic
@@ -14,7 +11,7 @@ export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";
 export type { IdKind, IdFormats, IdReservations } from "./identity.js";
 export {
-  createRecords, generateStudents, generateParents, generateStaff, type CreationContext,
+  enrollmentRoles, createRecords, generateStudents, generateParents, generateStaff, type CreationContext,
   type PersonOverride, type StudentOverride, type ArrivalInput, type StudentInput, type ParentInput, type StaffInput, type CreationOperation, type StudentArrival, type ParentArrival, type StaffArrival
 } from "./creation.js";
 export type { ResolvedCourse } from "./courses.js";
@@ -39,3 +36,5 @@ export type { StaffRoleChange } from "./staff-role.js";
 export type { EmailChange, UsernameChange, UserIdReplacement } from "./user-identity.js";
 export * from "./simulation.js";
 export { generateBulkOmission, type BulkOmissionExport } from "./omission.js";
+export { activeOn, activeEnrollment, classTerms, classTermEndOn } from "./assignments.js";
+export { nextGrades } from "./progression.js";

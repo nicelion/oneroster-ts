@@ -11,16 +11,6 @@ export type GradeStudent = Pick<UserRow, 'sourcedId' | 'givenName' | 'familyName
 	memberships: Pick<RoleRow, 'orgSourcedId' | 'beginDate' | 'endDate'>[];
 };
 
-export function nextDistrictGrades(grades: readonly string[]) {
-	const next: string[] = [];
-	for (const grade of grades) {
-		const index = districtGradeSequence.indexOf(grade);
-		if (index === -1 || grade === terminalGrade) return undefined;
-		next.push(districtGradeSequence[index + 1]);
-	}
-	return next.length ? next : undefined;
-}
-
 export function isStudentActiveOn({ memberships }: GradeStudent, date: string) {
 	return memberships.some((membership) => isActiveOn(membership, date));
 }

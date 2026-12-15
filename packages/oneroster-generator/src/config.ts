@@ -218,7 +218,7 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   for (const kind of Object.keys(config.idFormats ?? {}) as IdKind[]) {
     if (config.idPrefixes?.[kind]) diagnostics.push({
       severity: "error", code: "conflicting_input", path: "idFormats." + kind,
-      message: "Choose either an ID format or a legacy prefix for this entity."
+      message: "Choose either an ID format or a prefix for this entity."
     });
   }
   if (defaults) checkCourses(defaults, "defaults");

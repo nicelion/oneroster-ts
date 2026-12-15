@@ -6,12 +6,10 @@ import { pathToFileURL } from "node:url";
 import { createOneRoster, type Diagnostic, type Mode } from "@nicelion/oneroster-ts";
 import {
   runSimulation,
-  generateOneRosterFileSet,
   generateFileSet,
   type FileSetConfig,
   type DistrictConfig,
-  type GeneratedDataFile,
-  type OneRosterGeneratorConfig
+  type GeneratedDataFile
 } from "@nicelion/oneroster-generator";
 
 const oneRoster = createOneRoster({ version: "1.2" });
@@ -101,24 +99,15 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
 
   const configPath = stringFlag(parsed, "config");
   const config = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
-  const legacyKeys = ["mode", "files", "counts", "districtDefaults", "districtNames", "schoolNames",
-    "schoolDefaults", "schoolYear", "gradeBands", "courseNames"];
-  const canonical = ["idFormats", "district", "districts", "defaults", "schools", "schoolCount", "calendar"];
-  const legacy = !configPath || (config && !canonical.some(key => Object.hasOwn(config, key))
-    && legacyKeys.some(key => Object.hasOwn(config, key)));
-  const flags = mergeConfigWithFlags({}, parsed.flags);
-  let roster;
-  if (legacy) {
-    roster = generateOneRosterFileSet(mergeConfigWithFlags(config, parsed.flags));
-  } else {
-    const generated = generateFileSet(withFlags(config, flags), { mode: flags.mode, files: flags.files });
-    if (!generated.valid) {
-      for (const d of generated.diagnostics) console.error(`${d.severity} [${d.code}] ${d.path ?? ""}: ${d.message}`);
-      return 1;
-    }
-    roster = generated.data;
+  const generated = generateFileSet(withFlags(config, parsed.flags), {
+    mode: stringFlag(parsed, "mode") as Mode | undefined,
+    files: listFlag(parsed.flags, "files")
+  });
+  if (!generated.valid) {
+    for (const d of generated.diagnostics) console.error(`${d.severity} [${d.code}] ${d.path ?? ""}: ${d.message}`);
+    return 1;
   }
-  const result = oneRoster.write(roster, "zip");
+  const result = oneRoster.write(generated.data, "zip");
   printDiagnostics(result.diagnostics);
   if (!result.valid) return 1;
 
@@ -128,29 +117,37 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   return 0;
 }
 
-function withFlags(config: FileSetConfig, flags: OneRosterGeneratorConfig): FileSetConfig {
-  const counts = flags.counts ?? {};
-  if (counts.districts !== undefined) throw Error("Use districts in the configuration instead of --districts.");
+function withFlags(config: FileSetConfig, flags: ParsedArgs["flags"]): FileSetConfig {
+  const seed = numberFlag(flags, "seed");
+  const schoolCount = numberFlag(flags, "schools-per-district");
+  const districtCount = numberFlag(flags, "districts");
+  const counts = Object.fromEntries(Object.entries({
+    students: numberFlag(flags, "students-per-school"),
+    teachers: numberFlag(flags, "teachers-per-school"),
+    admins: numberFlag(flags, "admins-per-school"),
+    parentsPerStudent: numberFlag(flags, "parents-per-student"),
+    courses: numberFlag(flags, "courses-per-school"),
+    classes: numberFlag(flags, "classes-per-school")
+  }).filter(([, value]) => value !== undefined));
+
   function apply(district: DistrictConfig): DistrictConfig {
     if (!district || typeof district !== "object" || Array.isArray(district)) return district;
     const next = { ...district };
-    if (flags.seed !== undefined) next.seed = flags.seed;
-    if (counts.schoolsPerDistrict !== undefined) next.schoolCount = counts.schoolsPerDistrict;
-    const values = Object.entries(counts)
-      .filter(([key]) => key !== "schoolsPerDistrict")
-      .map(([key, value]) => [key.replace(/PerSchool$/, ""), value]);
-    if (values.length) {
-      next.defaults = {
-        ...district.defaults,
-        counts: { ...district.defaults?.counts, ...Object.fromEntries(values) }
-      };
+    if (seed !== undefined) next.seed = seed;
+    if (schoolCount !== undefined) next.schoolCount = schoolCount;
+    if (Object.keys(counts).length) {
+      next.defaults = { ...district.defaults, counts: { ...district.defaults?.counts, ...counts } };
     }
     return next;
   }
   if (config && typeof config === "object" && "districts" in config) {
+    if (districtCount !== undefined) throw Error("Choose either districts or --districts.");
     return Array.isArray(config.districts) ? { ...config, districts: config.districts.map(apply) } : config;
   }
-  return apply(config);
+  const district = apply(config);
+  if (districtCount === undefined) return district;
+  if (!Number.isSafeInteger(districtCount) || districtCount < 1) throw Error("--districts requires a positive integer");
+  return { districts: Array(districtCount).fill(district) };
 }
 
 async function runValidate(parsed: ParsedArgs): Promise<number> {
@@ -199,49 +196,6 @@ function parseArgs(argv: string[]): ParsedArgs {
   }
 
   return { command, positional, flags };
-}
-
-function mergeConfigWithFlags(
-  config: OneRosterGeneratorConfig,
-  flags: Record<string, string | boolean>
-): OneRosterGeneratorConfig {
-  return {
-    ...config,
-    mode: (stringFlag({ flags }, "mode") as Mode | undefined) ?? config.mode,
-    seed: numberFlag(flags, "seed") ?? config.seed,
-    files: listFlag(flags, "files") ?? config.files,
-    counts: mergeCountsWithFlags(config.counts, flags)
-  };
-}
-
-// Only write count keys for flags that were actually supplied. Leaving keys
-// absent lets the generator apply its own defaults.
-function mergeCountsWithFlags(
-  counts: OneRosterGeneratorConfig["counts"],
-  flags: Record<string, string | boolean>
-): OneRosterGeneratorConfig["counts"] {
-  const merged = { ...counts };
-  setNumberFlag(merged, "districts", flags, "districts");
-  setNumberFlag(merged, "schoolsPerDistrict", flags, "schools-per-district");
-  setNumberFlag(merged, "studentsPerSchool", flags, "students-per-school");
-  setNumberFlag(merged, "teachersPerSchool", flags, "teachers-per-school");
-  setNumberFlag(merged, "adminsPerSchool", flags, "admins-per-school");
-  setNumberFlag(merged, "parentsPerStudent", flags, "parents-per-student");
-  setNumberFlag(merged, "coursesPerSchool", flags, "courses-per-school");
-  setNumberFlag(merged, "classesPerSchool", flags, "classes-per-school");
-  return merged;
-}
-
-function setNumberFlag(
-  counts: NonNullable<OneRosterGeneratorConfig["counts"]>,
-  countKey: keyof NonNullable<OneRosterGeneratorConfig["counts"]>,
-  flags: Record<string, string | boolean>,
-  flagName: string
-) {
-  const value = numberFlag(flags, flagName);
-  if (value !== undefined) {
-    counts[countKey] = value;
-  }
 }
 
 function listFlag(flags: Record<string, string | boolean>, name: string): GeneratedDataFile[] | undefined {

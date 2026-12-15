@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { nextGrades } from '@nicelion/oneroster-generator';
 	import { isActiveOn } from '#lib/assignment-dates.js';
 	import {
 		districtGradeSequence,
 		isStudentActiveOn,
-		nextDistrictGrades,
 		terminalGrade,
 		type GradeStudent
 	} from '#lib/grade-progression.js';
@@ -34,7 +34,7 @@
 					(student) =>
 						isStudentActiveOn(student, effectiveDate) &&
 						(advancement
-							? nextDistrictGrades(student.grades)
+							? nextGrades(student.grades, districtGradeSequence)
 							: student.grades.includes(terminalGrade))
 				)
 			: []

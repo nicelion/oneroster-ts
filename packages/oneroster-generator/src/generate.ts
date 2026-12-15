@@ -3,7 +3,7 @@ import { IdAllocator, IdError } from "./identity.js";
 import { createOneRoster, type AuthoredFileSet, type Mode } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { invalidConfig, resolveConfig, type GeneratorDiagnostic, type DistrictConfig, type Result, type ResolvedDistrictConfig } from "./config.js";
-import { buildRoster, type UserAddress, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
+import { buildRoster, type UserAddress, type GeneratedDataFile } from "./engine.js";
 
 /** A single district recipe or ordered recipes sharing an exchange. */
 export type FileSetConfig = DistrictConfig | {
@@ -42,34 +42,6 @@ export function userAddress(plan: ResolvedDistrictConfig, path: string,
       email: allocate("email", school.emails[key] ?? "{firstName}.{lastName}.{sourcedId}@{domain}")
     };
   };
-}
-
-function buildDistrict(plan: ResolvedDistrictConfig, ids: IdAllocator, path: string, options: GenerationOptions,
-  addresses: { email: AddressRegistry; username: AddressRegistry; diagnostics: GeneratorDiagnostic[] }) {
-  const config: OneRosterGeneratorConfig = {
-    ...options,
-    seed: plan.seed,
-    systemName: plan.systemName,
-    systemCode: plan.systemCode,
-    idPrefixes: plan.idPrefixes,
-    schoolYear: plan.calendar,
-    counts: { schoolsPerDistrict: plan.schools.length },
-    districtDefaults: plan.district?.name ? [{ ...plan.district, name: plan.district.name }] : [],
-    schoolDefaults: plan.schools.map(({ name, sourcedId, grades, counts, domain, courses }) => ({
-      name, sourcedId, gradeBands: grades, domain,
-      courseNames: courses.map(course => course.title),
-      subjectsPerCourse: courses.map(course => course.subjects),
-      sectionsPerCourse: courses.map(course => course.sections),
-      counts: {
-        studentsPerSchool: counts.students, teachersPerSchool: counts.teachers, adminsPerSchool: counts.admins,
-        parentsPerStudent: counts.parentsPerStudent, coursesPerSchool: counts.courses, classesPerSchool: counts.classes
-      }
-    }))
-  };
-  return buildRoster(config, plan.district?.sourcedId, {
-    ids, plan, path,
-    address: userAddress(plan, path, addresses)
-  });
 }
 
 /** Generate and validate one or more synthetic districts as a single exchange. */
@@ -122,7 +94,7 @@ export function generateFileSet(input: FileSetConfig = {}, options: GenerationOp
       });
     }
     for (const [index, plan] of plans.entries()) {
-      const district = buildDistrict(plan, ids, location(index), options, addresses);
+      const district = buildRoster(plan, options, ids, location(index), userAddress(plan, location(index), addresses));
       if (addresses.diagnostics.length) return { valid: false, diagnostics: addresses.diagnostics };
       for (const [file, part] of Object.entries(district.files)) {
         const key = file as keyof typeof roster.files;

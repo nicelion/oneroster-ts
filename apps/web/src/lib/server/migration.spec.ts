@@ -174,6 +174,7 @@ test('reopens saved rows, mappings, calendar dependencies and exact importer evi
 	expect(() => saveRosterScenario('d', review.token)).toThrow('revision changed');
 	expect(getRosterSnapshot('d')?.snapshot.parentId).toBe(second.snapshot.revisionId);
 	expect(listRosterRevisions('d')).toHaveLength(3);
+	expect(getExportZip('d', 'original')?.zip).toEqual(bytes);
 	expect(getRosterSnapshot('d', 1)).toEqual(first);
 	expect(readdirSync(directory)).toContain('districts.sqlite.v2-backup');
 });
