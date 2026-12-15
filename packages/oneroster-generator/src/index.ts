@@ -1,4 +1,3 @@
-export * from "./invalid-export.js";
 export {
   generateOneRosterFileSet, type OneRosterGeneratorConfig, type GeneratedDataFile, type GeneratorCounts,
   type SchoolCounts, type DistrictGeneratorDefaults, type SchoolGeneratorDefaults
@@ -8,3 +7,4 @@ export {
   type Result, type GeneratorDiagnostic
 } from "./config.js";
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
+export * from "./invalid-export.js";
