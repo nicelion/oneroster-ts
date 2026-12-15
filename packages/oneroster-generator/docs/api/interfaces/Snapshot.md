@@ -34,6 +34,14 @@ Date of the most recent scenario, absent at generation.
 
 ***
 
+### incompleteIdHistory?
+
+> `readonly` `optional` **incompleteIdHistory?**: `true`
+
+IDs retired before import are unknown on this branch.
+
+***
+
 ### modifications?
 
 > `readonly` `optional` **modifications?**: `Partial`\<`Record`\<`"orgs.csv"` \| `"academicSessions.csv"` \| `"users.csv"` \| `"courses.csv"` \| `"classes.csv"` \| `"enrollments.csv"` \| `"roles.csv"` \| `"categories.csv"` \| `"classResources.csv"` \| `"courseResources.csv"` \| `"demographics.csv"` \| `"lineItemLearningObjectiveIds.csv"` \| `"lineItems.csv"` \| `"lineItemScoreScales.csv"` \| `"resources.csv"` \| `"resultLearningObjectiveIds.csv"` \| `"results.csv"` \| `"resultScoreScales.csv"` \| `"scoreScales.csv"` \| `"userProfiles.csv"` \| `"userResources.csv"`, `Record`\<`string`, `string`\>\>\>
