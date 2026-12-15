@@ -34,3 +34,5 @@ export type { RecordDeletion, DeletionFact } from "./deletion.js";
 export type { SchoolCreation, TemporaryReference } from "./references.js";
 export type { CopyClassSchedule, CreateSchoolYear, TermMapping } from "./schedule.js";
 export { generateDelta } from "./delta.js";
+export type { GradeAdvancement, Graduation, DistrictDeparture } from "./progression.js";
+export type { StaffRoleChange } from "./staff-role.js";

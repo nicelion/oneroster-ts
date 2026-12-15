@@ -9,9 +9,6 @@ import { dependencyOrder, generatorOperation } from './generator-operations';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenario.js';
-import { applyDistrictDeparture } from './apply-district-departure';
-import { advanceGrades } from './apply-grade-progression';
-import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
@@ -25,7 +22,7 @@ export function applyRosterScenario(
 	const dates = { effectiveDate: input.effectiveDate, modifiedAt };
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
-	const { operations, departingUserIds } = planRosterDepartures(source, input);
+	const operations = planRosterDepartures(source, input);
 	validateRosterOperationConflicts(source, operations);
 	const ordered = dependencyOrder(operations);
 	const translated = ordered.map(generatorOperation);
@@ -63,20 +60,8 @@ export function applyRosterScenario(
 			config = proposal.snapshot.config;
 			continue;
 		}
-		switch (operation.kind) {
-			case 'departure':
-			case 'graduation':
-				break;
-			case 'staff-role-change':
-				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);
-				break;
-			case 'advance-grade':
-				advanceGrades(source, dataset, operation, input.effectiveDate);
-				break;
-		}
+		throw new RosterInputError(`Unsupported operation ${operation.kind}.`);
 	}
-	if (departingUserIds.length)
-		applyDistrictDeparture(dataset, departingUserIds, input.effectiveDate);
 
 	return { dataset, snapshot: collect(), operations };
 }

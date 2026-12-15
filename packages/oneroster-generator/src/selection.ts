@@ -65,9 +65,9 @@ type UserRow = NonNullable<AuthoredFileSet["files"]["users.csv"]>["rows"][number
 type Eligible = (user: UserRow) => boolean;
 
 export function resolveUsers(
-  context: OperationContext, selection: UserSelection, path = "users", eligible?: Eligible
+  context: OperationContext, selection: UserSelection, path = "users", eligible?: Eligible, roster = context.draft.roster
 ): string[] | undefined {
-  const result = resolve(context.draft.roster, selection, context.effectiveDate, eligible);
+  const result = resolve(roster, selection, context.effectiveDate, eligible);
   if (!result.valid) {
     for (const issue of result.diagnostics)
       context.fail(issue.code, issue.message, issue.path ? path + "." + issue.path : path);
