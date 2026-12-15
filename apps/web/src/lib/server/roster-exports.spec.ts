@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -54,8 +55,9 @@ function saveDistrict() {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
-	saveBaseline(id, baseline);
+	const snapshot = generateDistrictBaseline(profile);
+	saveBaseline(id, snapshot);
+	const baseline = rosterRows(snapshot.roster);
 	return { id, baseline };
 }
 

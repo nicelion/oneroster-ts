@@ -2,7 +2,7 @@ import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
 import { compareRosters } from "./changes.js";
 import { resolveConfig, type DistrictConfig, type Result } from "./config.js";
 import { identitySpaces } from "./identity.js";
-import { observedIds, snapshotEnvelope, sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
+import { childSnapshot, observedIds, snapshotEnvelope, sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
 
 /** Provenance of a complete saved revision in a trusted linear archive. */
 export interface SavedTransition {
@@ -43,15 +43,6 @@ export function restoreRevision(roster: AuthoredFileSet, config: DistrictConfig,
     const issued = previous.reservations[file];
     if (issued) reservations[file] = [...new Set([...issued, ...(reservations[file] ?? [])])];
   }
-  const { effectiveDate, modifiedAt } = transition;
-  const modifications = structuredClone(previous.modifications ?? {});
-  for (const { file, sourcedId } of compareRosters(previous.roster, roster).changes) {
-    const times = modifications[file] ??= {};
-    Object.defineProperty(times, sourcedId, { value: modifiedAt, enumerable: true, configurable: true });
-  }
-  return validateSnapshot(sealSnapshot({
-    ...previous, roster, config, settings: resolved.data, reservations, effectiveDate, modifiedAt,
-    modifications, revision: previous.revision + 1, parentId: previous.revisionId,
-    ancestors: [...previous.ancestors, previous.revisionId]
-  }));
+  return childSnapshot(previous, { ...previous, roster, config, settings: resolved.data, reservations },
+    transition, compareRosters(previous.roster, roster).changes);
 }

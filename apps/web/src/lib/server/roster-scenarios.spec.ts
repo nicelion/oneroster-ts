@@ -254,3 +254,20 @@ test('exports a transfer, arrival and group access change with the same saved re
 	expect(replay.data.steps.map((step) => step.summary)).toEqual([preview.summary, group.summary]);
 	expect(exportSimulation(id, 2)!.steps).toHaveLength(1);
 });
+
+test('preserves the generator snapshot and bulk manifest with generated organization IDs', () => {
+	const { profile } = createBaseline();
+	profile.name = 'Generated IDs';
+	profile.sourcedId = '';
+	for (const school of profile.schools) school.sourcedId = '';
+	createDistrictProfile(profile);
+	const { id } = listDistrictProfiles().find((row) => row.name === profile.name)!;
+	saveBaseline(id, generateDistrictBaseline(profile));
+	const generated = generateBaseline(districtConfig(profile));
+	if (!generated.valid) throw Error('Expected a valid baseline');
+	expect(getRosterSnapshot(id)!.snapshot).toEqual(generated.data);
+	const zip = getExportZip(id, saveBulkExport(id))!.zip;
+	const parsed = createOneRoster({ version: '1.2' }).parse(zip);
+	if (!parsed.valid) throw Error('Expected a valid export');
+	expect(parsed.data.manifest['source.systemCode']).toBeUndefined();
+});

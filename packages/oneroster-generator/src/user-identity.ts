@@ -53,18 +53,14 @@ export function changeIdentity(context: OperationContext, operation: EmailChange
   const users = draft.roster.files["users.csv"]?.rows ?? [];
   const user = users.find(row => row.sourcedId === userId);
   if (!user) return fail("unknown_user", "Choose a user from this roster.", "userId");
+  const changes = context.conflicts.user(userId);
   if (operation.kind === "replace-user-id") {
     const { newSourcedId } = operation;
     const { files } = draft.roster;
-    if (context.conflicts.has("replacement:" + userId))
-      return fail("operation_conflict", "Replace a user's ID only once per scenario.", "userId");
+    if (changes.has("replacement") || changes.has("departure"))
+      return fail("operation_conflict", "Replace a user's ID only once and separately from departure.", "userId");
     context.ids.reserveInSpace("users.csv", newSourcedId, "operations[" + context.index + "].newSourcedId");
-    // Selections can still refer to the source revision. Retain both keys.
-    context.conflicts.add("replacement:" + userId);
-    for (const key of ["replacement", "email", "username", "transfer", "placement", "enrollment-change",
-      "staff-change", "advance", "departure", "enable", "access"]) {
-      if (context.conflicts.has(key + ":" + userId)) context.conflicts.add(key + ":" + newSourcedId);
-    }
+    context.conflicts.replace(userId, newSourcedId);
     recordDeletion(context, "users.csv", user);
     user.sourcedId = newSourcedId;
     for (const row of users) {
@@ -80,8 +76,7 @@ export function changeIdentity(context: OperationContext, operation: EmailChange
   }
   const field = operation.kind === "change-email" ? "email" : "username";
   const value = operation.kind === "change-email" ? operation.email : operation.username;
-  const key = field + ":" + userId;
-  if (context.conflicts.has(key)) return fail("operation_conflict", "Choose the value only once per user.", field);
+  if (changes.has(field)) return fail("operation_conflict", "Choose the value only once per user.", field);
   if (user[field] === value) return fail("identity_unchanged", "Choose a different value.", field);
   const school = draft.settings.schools.find(row => row.sourcedId === user.primaryOrgSourcedId);
   const existing = users.filter(row => row !== user).map(row => row[field] ?? "");
@@ -92,6 +87,6 @@ export function changeIdentity(context: OperationContext, operation: EmailChange
     for (const issue of checked.diagnostics) fail(issue.code, issue.message, field);
     return;
   }
-  context.conflicts.add(key);
+  changes.add(field);
   user[field] = value;
 }

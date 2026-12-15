@@ -99,3 +99,19 @@ it("rejects same-year copies, mismatched term references and empty schedules", (
     expect(session.current).toBe(saved);
   }
 });
+
+it("uses configured prefixes throughout a rollover", () => {
+  const session = unwrap(createDistrict({
+    idPrefixes: { schoolYear: "yr", term: "semester", course: "subject", class: "section" },
+    schools: [{ counts: { courses: 1, classes: 1 } }]
+  }));
+  const [source, term] = session.current.roster.files["academicSessions.csv"]!.rows;
+  const preview = unwrap(session.preview({ ...dates, operations: [year, {
+    kind: "copy-class-schedule", sourceYearId: source!.sourcedId,
+    destination: { kind: "created", termMappings: [{ sourceTermId: term!.sourcedId, destinationTerms: [0] }] }
+  }] }));
+  expect(preview.createdIds).toMatchObject([
+    { "academicSessions.csv": ["yr-2027", "semester-2027-1", "semester-2027-2"] },
+    { "courses.csv": ["subject-2027-1"], "classes.csv": ["section-2027-1"] }
+  ]);
+});

@@ -204,7 +204,7 @@ if (proposal.valid) district.commit(proposal.data);
 
 For a saved year use `destination: { kind: "saved", yearId, termMappings }` with destination term IDs. The preview records this form in `resolvedOperations` for either route. The harness orders legacy schedule-first submissions before calling the generator.
 
-A scenario can add one calendar. Source and destination years must differ. Each mapping must connect terms of those years and the selection must include at least one class. Only mapped sections and their courses receive fresh IDs. A section mapped to several terms stays one section. Subjects, school links and earlier schedules remain intact. Placement and grade advancement are separate operations.
+A scenario can add one calendar. Source and destination years must differ. Each mapping must connect terms of those years and the selection must include at least one class. Only mapped sections and their courses receive fresh IDs. The new year, terms, courses and classes use the configured ID formats or prefixes. A section mapped to several terms stays one section. Subjects, school links and earlier schedules remain intact. Placement and grade advancement are separate operations.
 
 ## Generate records in memory
 
@@ -284,7 +284,7 @@ function exportChanges(previous: Snapshot, current: Snapshot) {
 
 Both snapshots must pass full validation. Comparing sibling branches or reversing the interval fails with `unrelated_revisions`. The generator checks the delta against the earlier roster. Additions, updates and ended assignments carry `active` with their latest modification time. Explicit removals and cascades carry the last complete row with `tobedeleted` and the deletion time. A missing timestamp or unexplained disappearance causes `missing_history`.
 
-Identical, reverted and newly added then removed rows contribute nothing. Equal revisions and settings-only changes produce a manifest-only exchange. Store the ZIP and both revision IDs to retry with identical bytes.
+Identical, reverted and newly added then removed rows contribute nothing. An omitted list and an empty list both produce a blank CSV field and compare as equal. Equal revisions and settings-only changes produce a manifest-only exchange. Store the ZIP and both revision IDs to retry with identical bytes.
 
 ## Test a partial delta
 
@@ -472,6 +472,8 @@ const snapshot = unwrap(district.commit(group));
 Save `replay` with the source revision and resulting snapshot. Each selection contains both the criteria and ordered `resolvedIds`. Applying it to the same starting records recomputes the selection and rejects any difference with `selection_mismatch`.
 
 Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
+
+Grade advancement samples only students whose current grades all have a next grade. Explicitly selecting a student in the final grade returns `graduation_required`. Use a separate scenario to delete a selected user or active membership after advancement, graduation or departure.
 
 For the web departure picker, use `{ schoolId: "east", role: "student", grade: "09", count: 2, order: "sourcedId" }`. This selects the first two eligible IDs in ascending UTF-16 order. The submitted criteria and the resolved IDs survive replay. To sample instead, replace `order` with an integer `seed`.
 

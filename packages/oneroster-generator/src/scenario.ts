@@ -1,3 +1,4 @@
+import { Conflicts } from "./conflicts.js";
 import { changeIdentity, type EmailChange, type UsernameChange, type UserIdReplacement } from "./user-identity.js";
 import { progress, type GradeAdvancement, type Graduation, type DistrictDeparture } from "./progression.js";
 import { changeStaffRole, type StaffRoleChange } from "./staff-role.js";
@@ -13,7 +14,7 @@ import type { DataFilename } from "@nicelion/oneroster-ts";
 import { compareRosters, type ChangeCounts, type RecordChange } from "./changes.js";
 import type { GeneratorDiagnostic, Result } from "./config.js";
 import { IdError, IdAllocator, identitySpaces, type IdReservations } from "./identity.js";
-import { sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
+import { childSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
 
 /** Change access without changing roles or enrollments. */
 export interface AccessChange {
@@ -77,7 +78,7 @@ export interface OperationContext {
   modifiedAt: string;
   index: number;
   diagnostics: GeneratorDiagnostic[];
-  conflicts: Set<string>;
+  conflicts: Conflicts;
   calendar: { yearId?: string };
   fail(code: string, message: string, path?: string): void;
 }
@@ -136,12 +137,12 @@ function execute(context: OperationContext, operation: Operation) {
         const path = "users" in operation
           ? ("ids" in operation.users ? "users.ids[" : "users.resolvedIds[") + index + "]"
           : "userId";
-        if (enabled && context.conflicts.has("departure:" + id))
+        const changes = context.conflicts.user(id);
+        if (enabled && changes.has("departure"))
           return context.fail("operation_conflict", "Cannot enable access on departure.", path);
-        if (enabled) context.conflicts.add("enable:" + id);
-        const key = "access:" + id;
-        if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose only one Access-only change per person.", path);
-        context.conflicts.add(key);
+        if (enabled) changes.add("enable");
+        if (changes.has("access")) return context.fail("operation_conflict", "Choose only one Access-only change per person.", path);
+        changes.add("access");
         const user = users.get(id);
         if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");
         if (user.enabledUser === enabled) return context.fail("access_unchanged", `User already has access ${enabled ? "enabled" : "disabled"}.`, path);
@@ -174,7 +175,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const diagnostics: GeneratorDiagnostic[] = [];
   const references = new References();
   const calendar = {};
-  const conflicts = new Set<string>();
+  const conflicts = new Conflicts();
   const resolvedOperations = scenario.operations.map(operation => structuredClone(operation));
   const createdIds: IdReservations[] = [];
   resolvedOperations.forEach((operation, index) => {
@@ -199,15 +200,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   });
   if (diagnostics.some(item => item.severity === "error")) return { valid: false, diagnostics };
   const { changes, summary } = compareRosters(source.roster, draft.roster);
-  const modifications = draft.modifications ??= {};
-  for (const { file, sourcedId } of changes) {
-    const times = modifications[file] ??= {};
-    Object.defineProperty(times, sourcedId, { value: modifiedAt, enumerable: true, configurable: true });
-  }
-  const proposed = validateSnapshot(sealSnapshot({
-    ...draft, effectiveDate, modifiedAt, revision: source.revision + 1,
-    parentId: source.revisionId, ancestors: [...source.ancestors, source.revisionId]
-  }));
+  const proposed = childSnapshot(source, draft, scenario, changes);
   if (!proposed.valid) return proposed;
   return { valid: true, diagnostics: diagnostics.concat(proposed.diagnostics), data: {
     sourceRevision: source.revision, sourceRevisionId: source.revisionId,

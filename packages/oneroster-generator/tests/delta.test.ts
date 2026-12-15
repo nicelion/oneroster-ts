@@ -1,6 +1,6 @@
 import { createOneRoster } from "@nicelion/oneroster-ts";
 import { expect, it } from "vitest";
-import { generateBaseline, generateDelta, openDistrict, restoreRevision, type Operation, type Result, type Snapshot } from "../src/index.js";
+import { generateParents, importBaseline, generateBaseline, generateDelta, openDistrict, restoreRevision, type Operation, type Result, type Snapshot } from "../src/index.js";
 
 function unwrap<T>(result: Result<T>): T {
   if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
@@ -93,4 +93,16 @@ it("writes only a manifest for identical snapshots, reverts and settings changes
   const reverted = unwrap(district.apply(step(2, { ...disable, enabledUser: "true" })));
   const settings = unwrap(district.apply(step(3, { kind: "settings", settings: { defaults: { domain: "new.test" } } })));
   for (const previous of [source, reverted, settings]) expect(verifyExchange(previous, settings).files).toEqual({});
+});
+
+it("exports only the manifest after reverting an imported student's first parent link", () => {
+  const roster = structuredClone(source.roster);
+  delete roster.files["users.csv"]!.rows[0]!.agentSourcedIds;
+  const start = unwrap(importBaseline(roster, {}));
+  const session = unwrap(openDistrict(start));
+  const linked = unwrap(session.apply(step(1, generateParents({ school: "east", count: 1, studentIds: [userId] }))));
+  const parent = linked.roster.files["users.csv"]!.rows[0]!.agentSourcedIds![0]!;
+  expect(unwrap(session.deltaSince(start)).files["users.csv"]?.rows).toHaveLength(2);
+  unwrap(session.apply(step(2, { kind: "delete", file: "users.csv", sourcedId: parent })));
+  expect(unwrap(session.deltaSince(start)).files).toEqual({});
 });

@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { applyScenario, type Scenario } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, savedBaseline } from './district-roster';
 import { getExportZip, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -50,7 +51,7 @@ function createBaseline(openSectionFor?: string) {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
+	const baseline = rosterRows(structuredClone(generateDistrictBaseline(profile).roster));
 	if (openSectionFor) {
 		const [, openSection] = baseline.classes.filter(
 			({ schoolSourcedId }) => schoolSourcedId === sourceSchoolId
@@ -60,7 +61,7 @@ function createBaseline(openSectionFor?: string) {
 				userSourcedId !== openSectionFor || classSourcedId !== openSection.sourcedId
 		);
 	}
-	saveBaseline(id, baseline);
+	saveBaseline(id, savedBaseline(profile, baseline));
 	return { id, baseline: getRosterSnapshot(id, 1)!.dataset };
 }
 

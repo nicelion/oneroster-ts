@@ -1,5 +1,7 @@
 {
   "seed": 401,
+  "systemName": "Cedar Schools",
+  "systemCode": "001",
   "district": { "name": "Cedar Schools", "sourcedId": "001" },
   "defaults": {
     "emails": { "student": "{role}.{sourcedId}@{domain}" },

@@ -113,6 +113,7 @@ it("keeps same-scenario conflict checks across a user ID replacement", () => {
   const edit = { kind: "change-email", userId, email: "one@example.org" } as const;
   for (const ops of [
     [replacement, { kind: "departure", users: { ids: [userId] } }],
+    [{ kind: "departure", users: { ids: [userId] } }, replacement],
     [replacement, { ...replacement, userId: "0007", newSourcedId: "0008" }],
     [edit, replacement, { ...edit, userId: "0007", email: "two@example.org" }]
   ] as const) {

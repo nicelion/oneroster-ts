@@ -1,7 +1,7 @@
 import { generateDelta, type Snapshot } from '@nicelion/oneroster-generator';
 import { createOneRoster, type AuthoredFileSet } from '@nicelion/oneroster-ts';
 import { randomUUID } from 'node:crypto';
-import type { Roster } from '#lib/roster.js';
+import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import {
 	exportFiles,
 	resolveExportFiles,
@@ -10,21 +10,15 @@ import {
 } from '#lib/export-selection.js';
 import { omissionUser, omitUser, type BulkOmission } from './bulk-omission';
 import { readDistrictProfile, withDatabase } from './district-profiles';
-import {
-	districtBulk,
-	savedBaseline,
-	binding,
-	RosterInputError,
-	validationMessage
-} from './district-roster';
+import { binding, RosterInputError, validationMessage } from './district-roster';
 import { getRosterSnapshot } from './roster-snapshots';
 
-export function saveBaseline(districtId: string, dataset: Roster) {
+export function saveBaseline(districtId: string, snapshot: Snapshot) {
+	const dataset = rosterRows(snapshot.roster);
 	const counts = Object.fromEntries(exportFiles.map((file) => [file, dataset[file].length]));
 	withDatabase((db) => {
 		const profile = readDistrictProfile(db, districtId);
 		if (!profile) throw new RosterInputError('District profile not found.');
-		const snapshot = savedBaseline(profile, dataset);
 		db.prepare(
 			`INSERT INTO roster_snapshots (district_id, revision, dataset, file_counts)
 			 VALUES (?, 1, ?, ?) ON CONFLICT(district_id, revision) DO NOTHING`
@@ -91,7 +85,12 @@ export function saveBulkExport(districtId: string, requested?: ExportFile[], rev
 		districtId,
 		source.revision,
 		dataset,
-		requested && { customFiles: true }
+		requested
+			? {
+					customFiles: true,
+					roster: { ...bulkFiles(dataset), manifest: source.snapshot.roster.manifest }
+				}
+			: { roster: source.snapshot.roster }
 	);
 }
 
@@ -159,9 +158,9 @@ function saveExportArchive(
 	districtId: string,
 	revision: number,
 	dataset: Roster,
-	test?:
+	test:
 		| { omission: BulkOmission; roster: AuthoredFileSet }
-		| { customFiles: true }
+		| { customFiles?: true; roster: AuthoredFileSet }
 		| { previousRevision: number; receiver: Snapshot; exchange: AuthoredFileSet }
 ) {
 	const district = dataset.orgs.find((org) => org.type === 'district');
@@ -171,14 +170,11 @@ function saveExportArchive(
 			.replace(/[^a-z0-9]+/g, '-')
 			.replace(/^-|-$/g, '')
 			.slice(0, 80) || 'district';
-	const delta = test && 'exchange' in test ? test : undefined;
+	const delta = 'exchange' in test ? test : undefined;
 	const writer = delta
 		? createOneRoster({ version: '1.2', receiverSnapshot: delta.receiver.roster })
 		: binding;
-	const written = writer.write(
-		delta?.exchange ?? (test && 'omission' in test ? test.roster : districtBulk(dataset)),
-		'zip'
-	);
+	const written = writer.write('exchange' in test ? test.exchange : test.roster, 'zip');
 	if (!written.valid) throw new RosterInputError(validationMessage(written.diagnostics));
 	const zip = written.data;
 	const parsed = writer.parse(zip, { includeCsv: true });
@@ -186,8 +182,14 @@ function saveExportArchive(
 
 	const id = randomUUID();
 	const createdAt = new Date().toISOString();
-	const omission = test && 'omission' in test ? test.omission : undefined;
-	const kind = delta ? 'delta' : omission ? 'bulk-omission' : test ? 'bulk-custom-files' : 'bulk';
+	const omission = 'omission' in test ? test.omission : undefined;
+	const kind = delta
+		? 'delta'
+		: omission
+			? 'bulk-omission'
+			: 'customFiles' in test
+				? 'bulk-custom-files'
+				: 'bulk';
 	const filename = `${districtSlug}-${kind}-${id.slice(0, 8)}.zip`;
 	withDatabase((db) => {
 		db.exec('BEGIN');

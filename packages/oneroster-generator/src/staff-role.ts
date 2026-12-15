@@ -32,11 +32,11 @@ export function changeStaffRole(context: OperationContext, operation: StaffRoleC
   const { draft: { roster }, effectiveDate: date, conflicts, fail } = context;
   if (!staffChange.safeParse(operation).success) return fail("invalid_operation", "Invalid Staff role change.");
   const { sourceRoleId, userId, replacementRole, teachingAssignments } = operation;
-  if (conflicts.has("staff-role-change:" + sourceRoleId) || conflicts.has("placement-role:" + sourceRoleId) ||
-      conflicts.has("departure:" + userId))
+  if (conflicts.assignments.has(`staff-role-change:${sourceRoleId}`) || conflicts.assignments.has(`placement-role:${sourceRoleId}`) ||
+      conflicts.user(userId).has("departure"))
     return fail("operation_conflict", "Choose one role change without a departure or placement using the ending role.", "sourceRoleId");
-  conflicts.add("staff-role-change:" + sourceRoleId);
-  conflicts.add("staff-change:" + userId);
+  conflicts.assignments.add(`staff-role-change:${sourceRoleId}`);
+  conflicts.user(userId).add("staff-change");
   const roles = roster.files["roles.csv"]?.rows ?? [];
   const source = roles.find(row => row.sourcedId === sourceRoleId && row.userSourcedId === userId);
   const org = roster.files["orgs.csv"]?.rows.find(row => row.sourcedId === source?.orgSourcedId);
@@ -60,9 +60,9 @@ export function changeStaffRole(context: OperationContext, operation: StaffRoleC
     return fail("invalid_teaching_assignments", "Choose End or Continue once for each active teaching assignment.", "teachingAssignments");
 
   for (const [id, action] of choices) {
-    if (action === "end" && conflicts.has("continue:" + id))
+    if (action === "end" && conflicts.assignments.has(`continue:${id}`))
       return fail("operation_conflict", "Choose one outcome for each active teaching assignment.", "teachingAssignments");
-    if (action === "continue") conflicts.add("continue:" + id);
+    if (action === "continue") conflicts.assignments.add(`continue:${id}`);
   }
   const replacement = { ...source, role: replacementRole, beginDate: date };
   if (!endAssignment(context, source)) return;

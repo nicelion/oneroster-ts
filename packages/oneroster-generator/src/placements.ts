@@ -55,13 +55,12 @@ export function transferStudent(context: OperationContext, operation: SchoolTran
   operation.destinationSchoolId = destination;
   if (!transfer.safeParse(operation).success) return fail("invalid_operation", "Invalid school transfer.");
   const { userId, sourceSchoolId, destinationSchoolId, destinationClassIds = [] } = operation;
-  if (context.conflicts.has("transfer:" + userId) || context.conflicts.has("departure:" + userId))
+  if (context.conflicts.user(userId).has("transfer") || context.conflicts.user(userId).has("departure"))
     return fail("operation_conflict", "Choose only one School transfer per student and no departure.", "userId");
-  const origin = JSON.stringify([userId, sourceSchoolId]);
-  if (context.conflicts.has("changed-school:" + origin))
+  if (context.conflicts.user(userId).has(`changed-school:${sourceSchoolId}`))
     return fail("operation_conflict", "Choose either Class enrollment change or School transfer from that school.", "sourceSchoolId");
-  context.conflicts.add("left-school:" + origin);
-  context.conflicts.add("transfer:" + userId);
+  context.conflicts.user(userId).add(`left-school:${sourceSchoolId}`);
+  context.conflicts.user(userId).add("transfer");
   const { files } = roster;
   const user = files["users.csv"]?.rows.find(row => row.sourcedId === userId);
   if (!user) return fail("unknown_user", "Choose a student from this roster.", "userId");
@@ -127,10 +126,10 @@ export function placeInClasses(context: OperationContext, operation: ClassPlacem
     ? enrollmentRoles[role as keyof typeof enrollmentRoles] : undefined;
   if (!membership || !enrollmentRole || !roster.files["orgs.csv"]?.rows.some(row => row.type === "school" && row.sourcedId === schoolId))
     return fail("inactive_membership", "Choose an existing person with a matching active role at the selected school on the Effective date.", "role");
-  if (context.conflicts.has("departure:" + userId) || context.conflicts.has("staff-role-change:" + membership.sourcedId))
+  if (context.conflicts.user(userId).has("departure") || context.conflicts.assignments.has(`staff-role-change:${membership.sourcedId}`))
     return fail("operation_conflict", "Cannot place a departing user or use a role chosen to end.", "userId");
-  context.conflicts.add("placement:" + userId);
-  context.conflicts.add("placement-role:" + membership.sourcedId);
+  context.conflicts.user(userId).add("placement");
+  context.conflicts.assignments.add(`placement-role:${membership.sourcedId}`);
   place(context, schoolId, userId, classIds, classTerms(roster), "classIds", enrollmentRole);
 }
 
@@ -139,17 +138,16 @@ export function changeEnrollment(context: OperationContext, operation: ClassEnro
   if (!change.safeParse(operation).success) return fail("invalid_operation", "Invalid enrollment change.");
   const { userId, sourceEnrollmentId, destinationClassId } = operation;
   const terms = classTerms(roster);
-  if (context.conflicts.has("departure:" + userId) || context.conflicts.has("change-source:" + sourceEnrollmentId))
+  if (context.conflicts.user(userId).has("departure") || context.conflicts.assignments.has(`change-source:${sourceEnrollmentId}`))
     return fail("operation_conflict", "Choose one change per enrollment and no departure.", "sourceEnrollmentId");
-  context.conflicts.add("enrollment-change:" + userId);
-  context.conflicts.add("change-source:" + sourceEnrollmentId);
+  context.conflicts.user(userId).add("enrollment-change");
+  context.conflicts.assignments.add(`change-source:${sourceEnrollmentId}`);
   const source = roster.files["enrollments.csv"]?.rows.find(row => row.sourcedId === sourceEnrollmentId &&
     row.userSourcedId === userId && row.role === "student");
   if (source) {
-    const origin = JSON.stringify([userId, source.schoolSourcedId]);
-    if (context.conflicts.has("left-school:" + origin))
+    if (context.conflicts.user(userId).has(`left-school:${source.schoolSourcedId}`))
       return fail("operation_conflict", "Choose either Class enrollment change or School transfer from that school.", "sourceEnrollmentId");
-    context.conflicts.add("changed-school:" + origin);
+    context.conflicts.user(userId).add(`changed-school:${source.schoolSourcedId}`);
   }
   if (!source || !activeEnrollment(source, date, terms))
     return fail("inactive_enrollment", "Choose an active Class enrollment for this student on the Effective date.", "sourceEnrollmentId");
