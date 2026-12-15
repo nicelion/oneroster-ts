@@ -107,7 +107,7 @@ function execute(context: OperationContext, operation: Operation) {
         context.conflicts.add(key);
         const user = users.get(id);
         if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");
-        if (user.enabledUser === enabled) return context.fail("access_unchanged", "Access is already set.", path);
+        if (user.enabledUser === enabled) return context.fail("access_unchanged", `User already has access ${enabled ? "enabled" : "disabled"}.`, path);
         user.enabledUser = enabled;
       }
       return;

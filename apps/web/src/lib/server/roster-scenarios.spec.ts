@@ -1,3 +1,4 @@
+import { applyScenario, generateBaseline } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import {
 	getDistrictProfile,
 	listDistrictProfiles
 } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, districtConfig } from './district-roster';
 import { getExportZip, readExportPreview, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -72,6 +73,12 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 	const modifiedAt = '2026-12-01T18:30:00.000Z';
 	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
 
+	const generated = generateBaseline(districtConfig(profile));
+	if (!generated.valid) throw Error('Expected a valid baseline');
+	expect(baseline.snapshot).toEqual(generated.data);
+	const transition = applyScenario(generated.data, { effectiveDate, modifiedAt, operations });
+	if (!transition.valid) throw Error('Expected a valid proposal');
+	expect(preview.snapshot).toEqual(transition.data.snapshot);
 	expect(preview).toMatchObject({ sourceRevision: 1, effectiveDate, modifiedAt, operations });
 	expect(preview.changes).toEqual([
 		{
@@ -87,6 +94,10 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 	expect(revision).toBe(2);
 	expect(getDistrictProfile(id)).toEqual(profile);
 	const reopened = getRosterSnapshot(id)!;
+	expect(reopened.snapshot).toEqual(transition.data.snapshot);
+	expect(reopened.generatorScenario).toEqual(transition.data.scenario);
+	expect(reopened.resolvedOperations).toEqual(operations);
+	expect(reopened.historicalSettingsUnknown).toBe(false);
 	expect(reopened).toMatchObject({
 		revision: 2,
 		scenario: { sourceRevision: 1, effectiveDate, modifiedAt, operations }

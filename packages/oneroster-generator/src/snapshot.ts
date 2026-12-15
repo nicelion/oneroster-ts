@@ -90,7 +90,7 @@ export function generateBaseline(input: DistrictConfig = {}): Result<Snapshot> {
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 export const idReservations = z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1)));
-const envelope = z.strictObject({
+export const snapshotEnvelope = z.strictObject({
   incompleteIdHistory: z.literal(true).optional(),
   revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
   ancestors: z.array(digest),
@@ -120,7 +120,7 @@ export function validateSnapshot(input: unknown): Result<Snapshot> {
   } catch {
     return invalid("$");
   }
-  const parsed = envelope.safeParse(saved);
+  const parsed = snapshotEnvelope.safeParse(saved);
   if (!parsed.success) return invalid(String(parsed.error.issues[0]?.path[0] ?? "$"));
   const { ancestors, revision, revisionId, parentId, roster, config, settings, reservations } = saved;
   if (ancestors.length !== revision || new Set(ancestors).size !== revision || ancestors.includes(revisionId)) {

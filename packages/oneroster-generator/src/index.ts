@@ -1,3 +1,5 @@
+export { restoreRevision, type SavedTransition } from "./restore.js";
+export { compareRosters } from "./changes.js";
 export {
   generateOneRosterFileSet, type OneRosterGeneratorConfig, type GeneratedDataFile, type GeneratorCounts,
   type SchoolCounts, type DistrictGeneratorDefaults, type SchoolGeneratorDefaults

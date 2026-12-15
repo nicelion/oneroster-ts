@@ -7,17 +7,20 @@ import {
 	type FileCounts
 } from '#lib/export-selection.js';
 import { omissionUser, omitUser, type BulkOmission } from './bulk-omission';
-import { withDatabase } from './district-profiles';
-import { binding, RosterInputError, validationMessage } from './district-roster';
+import { readDistrictProfile, withDatabase } from './district-profiles';
+import { savedBaseline, binding, RosterInputError, validationMessage } from './district-roster';
 import { getRosterSnapshot } from './roster-snapshots';
 
 export function saveBaseline(districtId: string, dataset: Roster) {
 	const counts = Object.fromEntries(exportFiles.map((file) => [file, dataset[file].length]));
 	withDatabase((db) => {
+		const profile = readDistrictProfile(db, districtId);
+		if (!profile) throw new RosterInputError('District profile not found.');
+		const snapshot = savedBaseline(profile, dataset);
 		db.prepare(
 			`INSERT INTO roster_snapshots (district_id, revision, dataset, file_counts)
 			 VALUES (?, 1, ?, ?) ON CONFLICT(district_id, revision) DO NOTHING`
-		).run(districtId, JSON.stringify(dataset), JSON.stringify(counts));
+		).run(districtId, JSON.stringify(snapshot), JSON.stringify(counts));
 	});
 }
 

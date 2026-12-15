@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { createDistrict, openDistrict, generateBaseline, type DistrictConfig, type Result } from "../src/index.js";
+import { restoreRevision, createDistrict, openDistrict, generateBaseline, type DistrictConfig, type Result } from "../src/index.js";
 
 function unwrap<T>(result: Result<T>): T {
   if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
@@ -74,4 +74,11 @@ it("rejects inconsistent saved data with diagnostics and no usable session", () 
 
 it("refuses multi-district generation input at the lifecycle boundary", () => {
   expect(generateBaseline(JSON.parse('{"districts":[{},{}]}'))).toMatchObject({ valid: false });
+});
+
+it("rejects malformed saved bulk rows before rebuilding a revision's reservations", () => {
+  const saved = unwrap(generateBaseline(config));
+  const roster = JSON.parse(JSON.stringify(saved.roster));
+  roster.files["users.csv"].rows = null;
+  expect(restoreRevision(roster, saved.config)).toMatchObject({ valid: false });
 });

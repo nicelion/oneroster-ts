@@ -1,0 +1,27 @@
+import type { Operation } from '@nicelion/oneroster-generator';
+import type { RosterOperation } from '#lib/roster-scenario.js';
+
+export function generatorOperation(operation: RosterOperation): Operation | undefined {
+	switch (operation.kind) {
+		case 'access':
+			return operation;
+	}
+}
+
+// The original harness executed these phases regardless of form submission order.
+export function dependencyOrder<T extends RosterOperation>(operations: readonly T[]): T[] {
+	const phase = ({ kind }: RosterOperation) => {
+		switch (kind) {
+			case 'create-school-year':
+				return 0;
+			case 'copy-class-schedule':
+				return 1;
+			case 'graduation':
+			case 'departure':
+				return 3;
+			default:
+				return 2;
+		}
+	};
+	return [...operations].sort((a, b) => phase(a) - phase(b));
+}
