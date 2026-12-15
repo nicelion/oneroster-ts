@@ -5,7 +5,8 @@ import * as esm from "@nicelion/oneroster-generator";
 
 const api = createOneRoster({ version: "1.2" });
 for (const entry of [esm, createRequire(import.meta.url)("@nicelion/oneroster-generator")]) {
-  assert.deepEqual(Object.keys(entry), ["generateOneRosterFileSet"]);
+  assert.equal(entry.resolveConfig({}).valid, true);
+  assert.equal(entry.generateFileSet({ schoolCount: 0 }).valid, true);
   const roster = entry.generateOneRosterFileSet({ seed: 42, files: ["orgs"] });
   const zip = api.write(roster, "zip");
   assert.equal(zip.valid, true);

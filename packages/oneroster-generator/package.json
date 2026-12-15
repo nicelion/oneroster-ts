@@ -32,7 +32,8 @@
   },
   "dependencies": {
     "@faker-js/faker": "^9.6.0",
-    "@nicelion/oneroster-ts": "workspace:^"
+    "@nicelion/oneroster-ts": "workspace:^",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

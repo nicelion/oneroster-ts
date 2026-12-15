@@ -1,0 +1,96 @@
+import { createOneRoster, type AuthoredFileSet, type Mode } from "@nicelion/oneroster-ts";
+import { z } from "zod";
+import { invalidConfig, resolveConfig, type DistrictConfig, type Result, type ResolvedDistrictConfig } from "./config.js";
+import { defaultPrefixes, buildRoster, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
+
+/** A single district recipe or ordered recipes sharing an exchange. */
+export type FileSetConfig = DistrictConfig | {
+  /** Districts in generation order. */
+  districts: DistrictConfig[];
+};
+/** Optional output controls independent of generation settings. */
+export interface GenerationOptions {
+  /** Defaults to bulk. Delta here marks every generated row active. */
+  mode?: Mode;
+  /** Select files after generating records. */
+  files?: GeneratedDataFile[];
+}
+
+const output = z.strictObject({
+  mode: z.enum(["bulk", "delta"]).optional(),
+  files: z.array(z.string().regex(/^(academicSessions|orgs|users|roles|courses|classes|enrollments)(\.csv)?$/)).optional()
+});
+const multiple = z.strictObject({ districts: z.array(z.unknown()).min(1) });
+
+function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: GenerationOptions) {
+  const prefixes = Object.fromEntries(Object.entries({ ...defaultPrefixes, ...plan.idPrefixes }).map(([kind, prefix]) =>
+    [kind, index === 0 ? prefix : `${prefix}-d${index + 1}`]
+  ));
+  const config: OneRosterGeneratorConfig = {
+    ...options,
+    seed: plan.seed,
+    systemName: plan.systemName,
+    systemCode: plan.systemCode,
+    idPrefixes: prefixes,
+    schoolYear: plan.calendar,
+    counts: { schoolsPerDistrict: plan.schools.length },
+    districtDefaults: plan.district?.name ? [{ ...plan.district, name: plan.district.name }] : [],
+    schoolDefaults: plan.schools.map(({ name, sourcedId, grades, counts, domain, courses }) => ({
+      name, sourcedId, gradeBands: grades, domain,
+      courseNames: courses?.some(course => course.title) ? courses.map((course, index) => course.title || `Course ${index + 1}`) : undefined,
+      subjectsPerCourse: courses?.map(course => course.subjects),
+      sectionsPerCourse: courses?.map(course => course.sections),
+      counts: {
+        studentsPerSchool: counts.students, teachersPerSchool: counts.teachers, adminsPerSchool: counts.admins,
+        parentsPerStudent: counts.parentsPerStudent, coursesPerSchool: counts.courses, classesPerSchool: counts.classes
+      }
+    }))
+  };
+  return buildRoster(config, plan.district?.sourcedId);
+}
+
+/** Generate and validate one or more synthetic districts as a single exchange. */
+export function generateFileSet(input: FileSetConfig = {}, options: GenerationOptions = {}): Result<AuthoredFileSet> {
+  const selection = output.safeParse(options);
+  if (!selection.success) return invalidConfig(selection.error);
+  const multi = input && typeof input === "object" && "districts" in input;
+  const parsed = multiple.safeParse(multi ? input : { districts: [input] });
+  if (!parsed.success) return invalidConfig(parsed.error);
+  const publisher: Pick<DistrictConfig, "systemCode" | "systemName"> = {};
+  const plans: ResolvedDistrictConfig[] = [];
+  for (const [index, config] of parsed.data.districts.entries()) {
+    const result = resolveConfig(config);
+    if (!result.valid) {
+      if (multi) for (const d of result.diagnostics) d.path = `districts[${index}].${d.path}`;
+      return result;
+    }
+    for (const key of ["systemName", "systemCode"] as const) {
+      const value = result.data[key];
+      if (value === undefined) continue;
+      if (publisher[key] !== undefined && value !== publisher[key]) {
+        return { valid: false, diagnostics: [{
+          severity: "error", code: "conflicting_input", path: `districts[${index}].${key}`,
+          message: "All districts must agree on the exchange publisher."
+        }] };
+      }
+      publisher[key] = value;
+    }
+    plans.push(result.data);
+  }
+  const roster: AuthoredFileSet = {
+    manifest: { "source.systemName": publisher.systemName, "source.systemCode": publisher.systemCode },
+    files: {}
+  };
+  for (const [index, plan] of plans.entries()) {
+    const district = buildDistrict(plan, index, options);
+    for (const [file, part] of Object.entries(district.files)) {
+      const key = file as keyof typeof roster.files;
+      const existing = roster.files[key];
+      Object.assign(roster.files, {
+        [key]: existing ? { ...part, rows: [...existing.rows, ...part.rows] } : part
+      });
+    }
+  }
+  const { valid, diagnostics } = createOneRoster({ version: "1.2" }).validate(roster);
+  return valid ? { valid, data: roster, diagnostics } : { valid, diagnostics };
+}

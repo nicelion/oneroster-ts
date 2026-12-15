@@ -8,6 +8,9 @@
   "name": "Generator API reference",
   "intentionallyNotExported": [
     "GeneratedKind",
+    "district",
+    "school",
+    "ResolvedSettings",
     "IdPrefixes"
   ],
   "externalSymbolLinkMappings": {

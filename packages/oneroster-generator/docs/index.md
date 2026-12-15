@@ -8,6 +8,40 @@ sidebar_position: 1
 
 Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateOneRosterFileSet`](./api/functions/generateOneRosterFileSet.md) returns an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
 
+## Share a district configuration
+
+Use the same JSON with the CLI and TypeScript. The web harness maps the district editor into this shape before generating the baseline. From the repository root, run `pnpm --dir packages/oneroster-cli exec node dist/cli.js generate --config ../oneroster-generator/examples/two-schools.json --out /tmp/cedar.zip` after building the workspace.
+
+```ts
+import { resolveConfig, generateFileSet, type DistrictConfig } from "@nicelion/oneroster-generator";
+
+const config: DistrictConfig = {
+  seed: 401,
+  district: { name: "Cedar Schools", sourcedId: "001" },
+  defaults: {
+    counts: { students: 1, teachers: 1, admins: 0, parentsPerStudent: 0, courses: 1, classes: 2 }
+  },
+  schools: [
+    { name: "Cedar North", sourcedId: "002" },
+    { name: "Cedar South", sourcedId: "003", counts: { students: 2 } }
+  ]
+};
+const preview = resolveConfig(config);
+if (!preview.valid) throw Error(JSON.stringify(preview.diagnostics));
+console.log(preview.data.schools.map(s => s.counts.students)); // [1, 2]
+const roster = generateFileSet(config);
+if (!roster.valid) throw Error(JSON.stringify(roster.diagnostics));
+console.log(roster.data.files["users.csv"]?.rows.length); // 5
+```
+
+[resolveConfig](./api/functions/resolveConfig.md) checks unknown JSON and previews effective school settings without creating records. Start with seed 42, two unnamed schools and per-school defaults of 100 students, 10 teachers, two administrators, two parents per student, six courses and 12 classes. District `defaults` apply before individual school settings. Counts merge by key, zero is preserved, and lists such as `grades` and `courses` replace inherited lists. A supplied organization `sourcedId` takes precedence over generated IDs. Each generation call has its own seeded random stream.
+
+Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. District `calendar` and `idPrefixes` accept the legacy school year and prefix fields described below.
+
+[generateFileSet](./api/functions/generateFileSet.md) also accepts `{ districts: [config, { schoolCount: 1 }] }` for one exchange. All supplied publisher fields (`systemName` and `systemCode`) must agree. Pass `{ mode: "delta", files: ["users"] }` as the second argument for a partial synthetic delta. Check the returned diagnostics even on success for standalone reference warnings.
+
+Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. The codes are `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
+
 ## Generate records in memory
 
 ```sh
