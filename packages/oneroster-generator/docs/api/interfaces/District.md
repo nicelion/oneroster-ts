@@ -28,7 +28,7 @@ Inspect the next user ID for a school without reserving it.
 
 | Parameter | Type |
 | ------ | ------ |
-| `kind` | `"admin"` \| `"student"` \| `"teacher"` \| `"parent"` |
+| `kind` | `"student"` \| `"teacher"` \| `"admin"` \| `"parent"` |
 | `schoolId` | `string` |
 
 #### Returns
