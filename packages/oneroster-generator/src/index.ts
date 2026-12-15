@@ -9,3 +9,5 @@ export {
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
 export * from "./invalid-export.js";
 export type { IdKind, IdFormats, IdReservations } from "./identity.js";
+export { generateBaseline, type Snapshot } from "./snapshot.js";
+export { createDistrict, openDistrict, type District } from "./district.js";
