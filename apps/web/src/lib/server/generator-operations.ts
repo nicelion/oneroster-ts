@@ -20,6 +20,7 @@ export function generatorOperation(operation: RosterOperation): Operation | unde
 		case 'settings':
 		case 'school-transfer':
 		case 'class-enrollment-change':
+		case 'staff-role-change':
 		case 'class-placement':
 		case 'create-school-year':
 		case 'copy-class-schedule':

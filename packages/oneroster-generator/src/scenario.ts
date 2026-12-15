@@ -1,3 +1,4 @@
+import { changeStaffRole, type StaffRoleChange } from "./staff-role.js";
 import { addSchool, References, type SchoolCreation } from "./references.js";
 import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
 import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
@@ -33,7 +34,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = SchoolCreation | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
+export type Operation = StaffRoleChange | SchoolCreation | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -92,6 +93,7 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "staff-role-change": return changeStaffRole(context, operation);
     case "create-school": return addSchool(context, operation);
     case "class-placement": return placeInClasses(context, operation);
     case "class-enrollment-change": return changeEnrollment(context, operation);

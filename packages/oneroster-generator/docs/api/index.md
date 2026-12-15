@@ -42,6 +42,7 @@ sidebar_position: 10
 | [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
+| [StaffRoleChange](interfaces/StaffRoleChange.md) | Replace a staff membership in its original organization. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
 | [StudentOverride](interfaces/StudentOverride.md) | Student-specific values. |
 | [TemporaryReference](interfaces/TemporaryReference.md) | Name of a single earlier creation in the same scenario. |

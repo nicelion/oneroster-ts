@@ -2,18 +2,7 @@ import type { Roster, RoleRow } from '#lib/roster.js';
 import { classTermDates, isActiveOn, isEnrollmentActiveOn } from './assignment-dates.js';
 import { isStaffRole, type StaffRole } from './staff-role.js';
 
-export type TeachingAssignmentChoice = {
-	enrollmentId: string;
-	action: 'end' | 'continue';
-};
-
-export type StaffRoleChange = {
-	kind: 'staff-role-change';
-	userId: string;
-	sourceRoleId: string;
-	replacementRole: StaffRole;
-	teachingAssignments: readonly TeachingAssignmentChoice[];
-};
+export type { StaffRoleChange } from '@nicelion/oneroster-generator';
 
 export type StaffRoleChangeFields = {
 	selected: boolean;
