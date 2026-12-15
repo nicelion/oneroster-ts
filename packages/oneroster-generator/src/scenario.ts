@@ -1,3 +1,4 @@
+import { addSchool, References, type SchoolCreation } from "./references.js";
 import { appendArrivals, type CreationOperation } from "./creation.js";
 import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
@@ -30,7 +31,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = CreationOperation | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
+export type Operation = SchoolCreation | CreationOperation | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -66,6 +67,7 @@ export interface OperationContext {
   source: Snapshot;
   draft: { -readonly [K in keyof Snapshot]: Snapshot[K] };
   ids: IdAllocator;
+  references: References;
   effectiveDate: string;
   modifiedAt: string;
   index: number;
@@ -87,7 +89,11 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "create-school": return addSchool(context, operation);
     case "arrival": {
+      const school = context.references.resolve(context, operation.school, "school", "school");
+      if (school === undefined) return;
+      operation.school = school;
       const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
       for (const diagnostic of result.diagnostics) {
         const path = "operations[" + context.index + "]" + (diagnostic.path ? "." + diagnostic.path : "");
@@ -145,6 +151,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const draft = structuredClone(source) as OperationContext["draft"];
   const ids = new IdAllocator(source.reservations);
   const diagnostics: GeneratorDiagnostic[] = [];
+  const references = new References();
   const conflicts = new Set<string>();
   const resolvedOperations = structuredClone([...scenario.operations]);
   const createdIds: IdReservations[] = [];
@@ -154,7 +161,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
         path: "operations[" + index + "]" + (path ? "." + path : "") });
     };
     try {
-      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, fail }, operation);
+      execute({ source, draft, ids, references, effectiveDate, modifiedAt, index, diagnostics, conflicts, fail }, operation);
     } catch (error) {
       if (!(error instanceof IdError)) throw error;
       diagnostics.push({ ...error.diagnostic, operationIndex: index });

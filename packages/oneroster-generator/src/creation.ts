@@ -1,3 +1,4 @@
+import type { TemporaryReference } from "./references.js";
 import { appendEntity, type EntityOperation } from "./entities.js";
 import { Faker, en } from "@faker-js/faker";
 import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
@@ -65,8 +66,8 @@ export interface StudentOverride extends PersonOverride {
 
 /** Shared batch settings for all arrival groups. */
 export interface ArrivalInput {
-  /** Existing school sourcedId. */
-  school: string;
+  /** Existing school sourcedId or a temporary school name in a scenario. */
+  school: string | TemporaryReference;
   /** Number of people, including any positions with overrides. */
   count: number;
   /** Values to preserve at selected positions. */
