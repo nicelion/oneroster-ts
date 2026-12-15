@@ -2,7 +2,7 @@ import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
 import { compareRosters } from "./changes.js";
 import { resolveConfig, type DistrictConfig, type Result } from "./config.js";
 import { identitySpaces } from "./identity.js";
-import { observedIds, sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
+import { observedIds, snapshotEnvelope, sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
 
 /** Provenance of a complete saved revision in a trusted linear archive. */
 export interface SavedTransition {
@@ -21,6 +21,10 @@ export interface SavedTransition {
  */
 export function restoreRevision(roster: AuthoredFileSet, config: DistrictConfig,
   transition?: SavedTransition): Result<Snapshot> {
+  if (!snapshotEnvelope.shape.roster.safeParse(roster).success) {
+    return { valid: false, diagnostics: [{ severity: "error", code: "invalid_snapshot",
+      path: "roster", message: "Supply a complete saved bulk roster." }] };
+  }
   const resolved = resolveConfig(config);
   if (!resolved.valid) return resolved;
   const validated = transition && validateSnapshot(transition.previous);
@@ -37,7 +41,7 @@ export function restoreRevision(roster: AuthoredFileSet, config: DistrictConfig,
   }
   for (const file of identitySpaces) {
     const issued = previous.reservations[file];
-    if (issued) reservations[file] = [...new Set([...issued, ...reservations[file] ?? []])];
+    if (issued) reservations[file] = [...new Set([...issued, ...(reservations[file] ?? [])])];
   }
   const { effectiveDate, modifiedAt } = transition;
   const modifications = structuredClone(previous.modifications ?? {});

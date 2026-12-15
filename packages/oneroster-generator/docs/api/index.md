@@ -29,6 +29,7 @@ sidebar_position: 10
 | [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
 | [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
+| [SavedTransition](interfaces/SavedTransition.md) | Provenance of a complete saved revision in a trusted linear archive. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
@@ -72,6 +73,7 @@ sidebar_position: 10
 | Function | Description |
 | ------ | ------ |
 | [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
+| [compareRosters](functions/compareRosters.md) | Compare bulk records by file and sourced ID, ignoring object property order. |
 | [createClass](functions/createClass.md) | Build a class for a course and terms. |
 | [createCourse](functions/createCourse.md) | Build a course at an existing organization. |
 | [createDistrict](functions/createDistrict.md) | Start a new session from generated records. |
@@ -93,4 +95,5 @@ sidebar_position: 10
 | [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
 | [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
 | [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |
+| [restoreRevision](functions/restoreRevision.md) | Recover an existing bulk revision without rerunning its creation recipe. Supply organization IDs in the config. Use importBaseline for external CSV. Missing rows stay reserved but do not constitute proof of explicit deletion. |
 | [selectUsers](functions/selectUsers.md) | Inspect a group on a complete bulk roster without modifying the records. |

@@ -84,7 +84,7 @@ export function generateBaseline(input: DistrictConfig = {}): Result<Snapshot> {
 }
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
-const envelope = z.strictObject({
+export const snapshotEnvelope = z.strictObject({
   revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
   ancestors: z.array(digest),
   effectiveDate: z.iso.date().optional(),
@@ -109,7 +109,7 @@ export function validateSnapshot(input: unknown): Result<Snapshot> {
   } catch {
     return invalid("$");
   }
-  const parsed = envelope.safeParse(saved);
+  const parsed = snapshotEnvelope.safeParse(saved);
   if (!parsed.success) return invalid(String(parsed.error.issues[0]?.path[0] ?? "$"));
   const { ancestors, revision, revisionId, parentId, roster, config, settings, reservations } = saved;
   if (ancestors.length !== revision || new Set(ancestors).size !== revision || ancestors.includes(revisionId)) {
