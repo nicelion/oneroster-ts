@@ -273,6 +273,26 @@ Counts are targets. Named schools and districts establish minimums. For example,
 | `schoolYear` | Set the year, school year dates, and term dates together. Use date strings such as `"2026-09-01"`. |
 | `systemName`, `systemCode` | Identify your synthetic publisher in the generated manifest. |
 
+## Export changes between snapshots
+
+Use [generateDelta](./api/functions/generateDelta.md) for two saved snapshots or `district.deltaSince(previous)` for a session. The receiver must have the records in the earlier snapshot. The revisions can be several scenarios apart.
+
+```ts
+import { generateDelta, type Snapshot } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function exportChanges(previous: Snapshot, current: Snapshot) {
+  const delta = generateDelta(previous, current);
+  if (!delta.valid) throw new Error(JSON.stringify(delta.diagnostics));
+  const receiver = createOneRoster({ version: "1.2", receiverSnapshot: previous.roster });
+  return receiver.write(delta.data, "zip");
+}
+```
+
+Both snapshots must pass full validation. Comparing sibling branches or reversing the interval fails with `unrelated_revisions`. The generator checks the delta against the earlier roster. Additions, updates and ended assignments carry `active` with their latest modification time. Explicit removals and cascades carry the last complete row with `tobedeleted` and the deletion time. A missing timestamp or unexplained disappearance causes `missing_history`.
+
+Identical, reverted and newly added then removed rows contribute nothing. Equal revisions and settings-only changes produce a manifest-only exchange. Store the ZIP and both revision IDs to retry with identical bytes.
+
 ## Test a partial delta
 
 Generate a baseline and a second file set using identical district settings. Supply the baseline as a receiver snapshot so references to omitted classes and schools can resolve.

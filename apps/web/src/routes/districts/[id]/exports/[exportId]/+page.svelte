@@ -68,6 +68,12 @@
 	</div>
 </div>
 
+{#if data.archive.previousRevision}
+	<p class="mt-2 text-sm text-slate-600">
+		Delta from revision {data.archive.previousRevision} to {data.archive.revision}
+	</p>
+{/if}
+
 {#if data.archive.omission}
 	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
 		<h2 class="text-lg font-semibold">Bulk omission test</h2>

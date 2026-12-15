@@ -17,7 +17,7 @@ The **Email templates** section lists the variables you can use and previews eac
 
 ## Reopening an existing database
 
-The default path stays `apps/web/.data/districts-v2.sqlite`. Set `ONEROSTER_WEB_DB` to an absolute path to use another file. On first access the app saves a complete SQLite backup alongside a version 2 database with the suffix `.v2-backup`, then upgrades it to version 3 in one transaction. Further attempts use unique suffixes. Keep enough space for the backup and transaction. Unversioned databases from before the shared CSV contract remain untouched.
+The default path stays `apps/web/.data/districts-v2.sqlite`. Set `ONEROSTER_WEB_DB` to an absolute path to use another file. On first access the app saves a complete SQLite backup alongside a version 2 database with the suffix `.v2-backup`, then upgrades it to version 4 in one transaction. Version 3 databases gain a table linking delta archives to receiver revisions on first use. Further attempts use unique suffixes. Keep enough space for the backup and transaction. Unversioned databases from before the shared CSV contract remain untouched.
 
 Migration checks revision links, row counts and complete bulk references before committing. It keeps saved IDs and records, binds schools by existing ID or matching name, and reserves all IDs observed in earlier revisions. Roster changes flags migrated revisions because only the last profile is available. The profile supplies prospective settings. Migration preserves the stored outcomes and orders calendar creation before schedule copying and placements, even when those operations were submitted in reverse. Existing ZIPs, source revision numbers and receiver observations stay intact.
 
@@ -38,6 +38,8 @@ Creating a school year and copying its classes do not assign people by themselve
 ## Roster exports
 
 Set the school year and term under **Academic calendar**, then save the district. Open **Roster exports** and select **Generate baseline** to save the district's roster records. Later edits to district settings leave that baseline intact.
+
+For a **Delta export**, open the target revision and select the earlier **Receiver revision** that matches the receiving system. Choose **Create Delta export** to save the changes, including dated active rows and explicit deletions. An unchanged roster produces only the manifest. Export history and preview show both revisions. Download the saved ZIP again for byte-identical delivery.
 
 Select **Create complete Bulk export** to include the full saved revision and its history. For a test that needs only certain CSVs, use **Custom file-selection test**. Its picker includes required files automatically, and the ZIP manifest reflects what ships. Open any included CSV to search or page through its rows. **Export history** keeps each ZIP available for preview and repeat download.
 
