@@ -17,6 +17,8 @@ export interface Snapshot {
   readonly settings: ResolvedDistrictConfig;
   /** IDs issued along this branch, including retired records. */
   readonly reservations: IdReservations;
+  /** IDs retired before import are unknown on this branch. */
+  readonly incompleteIdHistory?: true;
   /** Zero for a baseline, increasing along one branch. */
   readonly revision: number;
   /** SHA-256 of the canonical JSON state including ancestry. */
@@ -87,7 +89,9 @@ export function generateBaseline(input: DistrictConfig = {}): Result<Snapshot> {
 }
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
+export const idReservations = z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1)));
 const envelope = z.strictObject({
+  incompleteIdHistory: z.literal(true).optional(),
   revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
   ancestors: z.array(digest),
   effectiveDate: z.iso.date().optional(),
@@ -97,7 +101,7 @@ const envelope = z.strictObject({
     modifiedAt: z.iso.datetime({ precision: 3 }), sourceRevisionId: digest
   })).optional(),
   modifications: z.record(z.string(), z.record(z.string(), z.iso.datetime({ precision: 3 }))).optional(),
-  reservations: z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1))),
+  reservations: idReservations,
   roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
   settings: z.object({}), config: z.object({})
 });
