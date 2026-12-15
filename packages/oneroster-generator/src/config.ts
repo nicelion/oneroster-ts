@@ -1,4 +1,4 @@
-import { planCourses } from "./courses.js";
+import { planCourses, type ResolvedCourse } from "./courses.js";
 import { idFormats, type IdKind } from "./identity.js";
 import { calendar, checkCalendar, resolveCalendar } from "./calendar.js";
 import { previewEmail, previewUsername } from "./addresses.js";
@@ -94,8 +94,11 @@ export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schoo
   seed: number;
   /** Effective district defaults. */
   defaults: ResolvedSettings;
-  /** Schools after inheritance and overrides. */
-  schools: (Omit<SchoolConfig & ResolvedSettings, "courses"> & { courses: ReturnType<typeof planCourses> })[];
+  /** Schools after inheritance and overrides. Each counts.classes is the actual total. */
+  schools: (Omit<SchoolConfig & ResolvedSettings, "courses"> & {
+    /** Courses and section allocations in generation order. */
+    courses: ResolvedCourse[];
+  })[];
 };
 
 const base: ResolvedSettings = {
@@ -160,7 +163,8 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   function checkCourses(plan: z.infer<typeof settings>, path: string) {
     checkChoices(plan.terms, path + ".terms");
     plan.courses?.forEach((course, i) => checkChoices(course.terms, path + ".courses[" + i + "].terms"));
-    if (plan.courses && plan.counts?.courses !== undefined && plan.counts.courses !== plan.courses.length) {
+    const courses = plan.courses ?? defaults?.courses;
+    if (courses && plan.counts?.courses !== undefined && plan.counts.courses !== courses.length) {
       diagnostics.push({
         severity: "error", code: "conflicting_input", path: path + ".counts.courses",
         message: "The course count must match the supplied course list."

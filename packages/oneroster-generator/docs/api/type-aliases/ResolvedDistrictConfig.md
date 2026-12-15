@@ -26,9 +26,9 @@ Effective district defaults.
 
 ### schools
 
-> **schools**: ([`SchoolConfig`](SchoolConfig.md) & `ResolvedSettings`)[]
+> **schools**: (`Omit`\<[`SchoolConfig`](SchoolConfig.md) & `ResolvedSettings`, `"courses"`\> & `object`)[]
 
-Schools after inheritance and overrides.
+Schools after inheritance and overrides. Each counts.classes is the actual total.
 
 ### seed
 

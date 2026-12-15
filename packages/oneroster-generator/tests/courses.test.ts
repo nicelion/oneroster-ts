@@ -42,3 +42,9 @@ it("keeps zero-section courses and round-trips the planned sections and subjects
   expect(parsed.data.files["classes.csv"]!.rows.map(row => row.courseSourcedId))
     .toEqual(Array(4).fill(courses[1]!.sourcedId));
 });
+
+it("diagnoses a school count that conflicts with its inherited course list", () => {
+  expect(resolveConfig({ defaults: { courses: [{}, {}] }, schools: [{ counts: { courses: 1 } }] })).toMatchObject({
+    valid: false, diagnostics: [{ code: "conflicting_input", path: "schools[0].counts.courses" }]
+  });
+});

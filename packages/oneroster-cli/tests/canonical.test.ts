@@ -2,7 +2,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet, resolveConfig } from "@nicelion/oneroster-generator";
 import { createOneRoster } from "@nicelion/oneroster-ts";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
@@ -50,4 +50,30 @@ it("rejects ambiguous class terms before writing and accepts explicit selections
   const files = parsed.data.files;
   const spring = files["academicSessions.csv"]!.rows.find(row => row.title === "Spring")!;
   expect(files["classes.csv"]!.rows[0]!.termSourcedIds).toEqual([spring.sourcedId]);
+});
+
+it("publishes the previewed sections against the same course IDs as the API", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "oneroster-courses-"));
+  const path = join(dir, "courses.json");
+  const zip = join(dir, "out.zip");
+  const config = { schools: [{ counts: { classes: 5 }, courses: [
+    { title: "Robotics", subjects: ["Science"] }, { sections: 4 }
+  ] }] };
+  await writeFile(path, JSON.stringify(config));
+  expect(await runCli(["generate", "--config", path, "--out", zip])).toBe(0);
+  const preview = resolveConfig(config);
+  const api = generateFileSet(config);
+  if (!preview.valid || !api.valid) throw Error(JSON.stringify([...preview.diagnostics, ...api.diagnostics]));
+  const binding = createOneRoster({ version: "1.2" });
+  const csv = binding.write(api.data);
+  const parsed = binding.parse(zip);
+  if (!csv.valid || !parsed.valid) throw Error(JSON.stringify([...csv.diagnostics, ...parsed.diagnostics]));
+  expect(parsed).toEqual(binding.parse(csv.data));
+  const classes = parsed.data.files["classes.csv"]!.rows;
+  const school = preview.data.schools[0]!;
+  expect(classes).toHaveLength(school.counts.classes);
+  expect(school.counts.classes).toBe(7);
+  expect(parsed.data.files["courses.csv"]!.rows.map(course =>
+    classes.filter(row => row.courseSourcedId === course.sourcedId).length
+  )).toEqual([3, 4]);
 });
