@@ -31,7 +31,7 @@ test('publishes the two-school example with the same settings and parsed records
 			endDate: '2026-06-30',
 			terms: [{ title: 'Fall Term', startDate: '2025-08-01', endDate: '2025-12-20' }]
 		},
-		emailTemplates: {},
+		emailTemplates: { student: '{role}.{sourcedId}@{domain}' },
 		idPrefixes: {}
 	};
 	const preview = resolveConfig(districtConfig(profile));
