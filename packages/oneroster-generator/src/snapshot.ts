@@ -141,9 +141,20 @@ export function validateSnapshot(input: unknown): Result<Snapshot> {
     settings.schools.some(plan => !plan.sourcedId || !schools.has(plan.sourcedId))) return invalid("settings");
 
   const live = observedIds(roster);
+  const lineage = new Set(ancestors);
   for (const file of identitySpaces) {
     const history = reservations[file] ?? [];
     const ids = new Set(history);
+    const active = new Set(live[file]);
+    const retired = new Set<string>();
+    for (const fact of saved.deletions ?? []) {
+      if (fact.file !== file) continue;
+      const { sourcedId } = fact;
+      if (!lineage.has(fact.sourceRevisionId) || fact.row.sourcedId !== sourcedId ||
+          !ids.has(sourcedId) || active.has(sourcedId) || retired.has(sourcedId) ||
+          !saved.modifiedAt || fact.modifiedAt > saved.modifiedAt) return invalid("deletions");
+      retired.add(sourcedId);
+    }
     if (history.length !== ids.size || live[file]?.some(id => !ids.has(id))) return invalid("reservations." + file);
   }
   const snapshot = sealSnapshot(saved);

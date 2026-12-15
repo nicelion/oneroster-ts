@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { createDistrict, importBaseline, createRecords, generateStudents, openDistrict, type Result } from "../src/index.js";
+import { createDistrict, importBaseline, restoreRevision, createRecords, generateStudents, openDistrict, type Result } from "../src/index.js";
 
 function unwrap<T>(result: Result<T>): T {
   if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
@@ -117,4 +117,12 @@ it("protects district scope and users' last roles, and removes an empty school w
   expect(saved.settings.schools.map(school => school.sourcedId)).toEqual(["east"]);
   expect(saved.roster.files["classes.csv"]!.rows).toHaveLength(1);
   expect(saved.deletions).toHaveLength(4);
+});
+
+it("rejects an archived successor that resurrects explicitly retired IDs", () => {
+  const session = unwrap(createDistrict(config));
+  const source = session.current;
+  const previous = unwrap(session.apply({ ...dates, operations: [remove] }));
+  expect(restoreRevision(source.roster, source.config, { previous, ...dates }))
+    .toMatchObject({ valid: false, diagnostics: [{ code: "invalid_snapshot", path: "deletions" }] });
 });
