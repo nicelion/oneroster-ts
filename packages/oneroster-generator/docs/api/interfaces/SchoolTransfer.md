@@ -20,7 +20,7 @@ Classes at the new school. Omit for membership only.
 
 ### destinationSchoolId
 
-> **destinationSchoolId**: `string`
+> **destinationSchoolId**: `string` \| [`TemporaryReference`](TemporaryReference.md)
 
 Different school in the same district.
 

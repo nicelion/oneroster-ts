@@ -41,7 +41,7 @@ export function createRole(fields: EntityFields<"role">): EntityOperation { retu
 /** Build an enrollment for an existing user and class. */
 export function createEnrollment(fields: EntityFields<"enrollment">): EntityOperation { return { kind: "enrollment", fields }; }
 
-export function appendEntity(context: CreationContext, op: EntityOperation, ids: IdAllocator): Result<Required<CreationContext>> {
+export function appendEntity(context: CreationContext, op: EntityOperation, ids: IdAllocator, abbreviation?: string): Result<Required<CreationContext>> {
   const settings = structuredClone(context.settings);
   const { kind, fields } = op;
   function invalid(path: string): Result<never> {
@@ -77,7 +77,7 @@ export function appendEntity(context: CreationContext, op: EntityOperation, ids:
     else sourcedId = ids.allocate(kind, prefix + "-" + suffix, {
       seed: settings.seed, year: "schoolYear" in fields ? fields.schoolYear : settings.calendar.year,
       idFormats: school ? school.idFormats : settings.idFormats,
-      districtAbbreviation: settings.district?.abbreviation, schoolAbbreviation: school ? school.abbreviation : undefined
+      districtAbbreviation: settings.district?.abbreviation, schoolAbbreviation: school ? school.abbreviation : abbreviation
     });
   } catch (error) {
     if (error instanceof IdError) return { valid: false, diagnostics: [error.diagnostic] };

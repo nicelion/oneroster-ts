@@ -45,6 +45,7 @@ sidebar_position: 10
 | [StaffRoleChange](interfaces/StaffRoleChange.md) | Replace a staff membership in its original organization. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
 | [StudentOverride](interfaces/StudentOverride.md) | Student-specific values. |
+| [TemporaryReference](interfaces/TemporaryReference.md) | Name of a single earlier creation in the same scenario. |
 | [TermMapping](interfaces/TermMapping.md) | Assign classes in one source term to one or more destination terms. |
 | [UserCriteria](interfaces/UserCriteria.md) | Select people with an active role on the effective date. |
 
@@ -73,6 +74,7 @@ sidebar_position: 10
 | [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
 | [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
+| [SchoolCreation](type-aliases/SchoolCreation.md) | Add an empty school under the current district with inherited generation settings. |
 | [StaffArrival](type-aliases/StaffArrival.md) | Serializable staff request. |
 | [StudentArrival](type-aliases/StudentArrival.md) | Serializable student request. |
 | [UserSelection](type-aliases/UserSelection.md) | Select explicit people in order or take a deterministic sample. |

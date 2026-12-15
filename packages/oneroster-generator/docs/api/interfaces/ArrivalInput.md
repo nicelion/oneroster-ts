@@ -34,6 +34,6 @@ Values to preserve at selected positions.
 
 ### school
 
-> **school**: `string`
+> **school**: `string` \| [`TemporaryReference`](TemporaryReference.md)
 
-Existing school sourcedId.
+Existing school sourcedId or a temporary school name in a scenario.
