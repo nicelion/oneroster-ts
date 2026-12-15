@@ -18,6 +18,7 @@ sidebar_position: 10
 | [ClassEnrollmentChange](interfaces/ClassEnrollmentChange.md) | End one student enrollment and start another at the same school. |
 | [ClassPlacement](interfaces/ClassPlacement.md) | Add dated class assignments for an existing school membership. |
 | [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
+| [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
@@ -30,6 +31,7 @@ sidebar_position: 10
 | [PersonOverride](interfaces/PersonOverride.md) | Values for one position within a batch. |
 | [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
 | [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
+| [RecordDeletion](interfaces/RecordDeletion.md) | Explicit removal from a saved roster, including required dependents. |
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
 | [SavedTransition](interfaces/SavedTransition.md) | Provenance of a complete saved revision in a trusted linear archive. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |

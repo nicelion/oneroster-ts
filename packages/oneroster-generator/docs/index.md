@@ -50,6 +50,34 @@ Import validates all bulk references and requires one district with at least one
 
 The optional third argument lists previously issued IDs by filename, including retired IDs. The generator combines this history with live IDs. Omit it when the history is unknown. The result then includes an `incomplete_id_history` warning and the snapshot retains `incompleteIdHistory: true`. Earlier deletions cannot be inferred from the current records.
 
+## Preview a record deletion
+
+Use the filename and sourced ID to identify the record. Inspect the proposed removals and repairs before committing.
+
+```ts
+import { createDistrict } from "@nicelion/oneroster-generator";
+
+const start = createDistrict({ schools: [{ counts: { students: 2, parentsPerStudent: 1 } }] });
+if (!start.valid) throw Error(JSON.stringify(start.diagnostics));
+const session = start.data;
+const proposal = session.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{ kind: "delete", file: "users.csv", sourcedId: "student-1" }]
+});
+if (!proposal.valid) throw Error(JSON.stringify(proposal.diagnostics));
+console.log(proposal.data.summary, proposal.data.changes);
+const saved = session.commit(proposal.data);
+if (!saved.valid) throw Error(JSON.stringify(saved.diagnostics));
+console.log(saved.data.deletions);
+```
+
+Deleting a user removes their roles and enrollments, including ended assignments. Other users keep their records and lose only the deleted agent link. Each removal retains the last complete row, modification timestamp and source revision in `deletions`. Its ID stays reserved after reopening. Disabling access keeps the user and assignments. A bulk omission affects a single export.
+
+The [delete operation](./api/interfaces/RecordDeletion.md) accepts any of the seven generated files. Deleting a course removes its classes and their enrollments. Removing a session clears optional year and parent links and removes classes left without terms. Deleting a school removes its settings, roles and schedule, clears primary organization links and moves child organizations to its parent. Delete dependent users first if they would lose their last role. The district itself must remain.
+
+The CSV binding checks the resulting roster. If an imported file such as `demographics.csv` still refers to a removed user, the diagnostic identifies the file and the scenario fails atomically. Unaffected additional files remain intact.
+
 ## Share a district configuration
 
 Use the same JSON with the CLI and TypeScript. The web harness maps the district editor into this shape before generating the baseline. From the repository root, run `pnpm --dir packages/oneroster-cli exec node dist/cli.js generate --config ../oneroster-generator/examples/two-schools.json --out /tmp/cedar.zip` after building the workspace.

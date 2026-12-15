@@ -1,4 +1,5 @@
 import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
+import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
 import { z } from "zod";
@@ -29,7 +30,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange;
+export type Operation = AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -89,6 +90,7 @@ function execute(context: OperationContext, operation: Operation) {
     case "class-placement": return placeInClasses(context, operation);
     case "class-enrollment-change": return changeEnrollment(context, operation);
     case "school-transfer": return transferStudent(context, operation);
+    case "delete": return deleteRecord(context, operation);
     case "settings": return updateSettings(context, operation);
     case "access": {
       const schema = "users" in operation ? groupAccess : access;
