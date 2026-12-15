@@ -12,7 +12,6 @@ import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenar
 import { applyClassPlacement } from './apply-class-placement';
 import { applyDistrictDeparture } from './apply-district-departure';
 import { advanceGrades } from './apply-grade-progression';
-import { applyRosterArrival } from './apply-roster-arrival';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
@@ -83,9 +82,6 @@ export function applyRosterScenario(
 				break;
 			case 'school-transfer':
 				applySchoolTransfer(dataset, operation, input.effectiveDate);
-				break;
-			case 'arrival':
-				applyRosterArrival(dataset, operation, input.effectiveDate);
 				break;
 			case 'staff-role-change':
 				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);

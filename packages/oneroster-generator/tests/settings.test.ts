@@ -48,7 +48,7 @@ it("applies new conventions only to subsequent arrivals on the edited branch", (
   const csv = createOneRoster({ version: "1.2" });
   function arrival(snapshot: Snapshot) {
     const op = generateStudents({ school: "001", count: 1 });
-    const { roster } = unwrap(createRecords(snapshot, op, "2025-11-02"));
+    const { roster } = unwrap(unwrap(openDistrict(snapshot)).apply({ ...when, effectiveDate: "2025-11-02", operations: [op] }));
     return unwrap(csv.parse(unwrap(csv.write(roster, "zip")))).files["users.csv"]!.rows;
   }
   const edited = arrival(after);

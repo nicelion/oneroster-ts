@@ -27,6 +27,10 @@ If migration fails, correct the reported problem in a copy of the old database a
 
 Open **Roster changes** from the district settings after generating a baseline. Pick an Effective date and the operations to apply, then preview the changes before saving a revision.
 
+Use **Change generation settings** to save a JSON patch with its own effective date or apply it before arrivals in the same scenario. For example, `{"defaults":{"emails":{"student":"{sourcedId}@new.test"}}}` sets a new district student email template. School overrides still take precedence. Save grade changes first so the next grade picker shows the revised list. Review the patch in the preview and saved history. The original baseline and existing users stay intact.
+
+**Student arrivals** uses the selected school's parent count when the field is empty. Enter zero to skip parents. The preview shows both sides of each parent link in `agentSourcedIds`. Student and staff arrivals receive a dated school role even without a class. Select classes only for the enrollments you want to add.
+
 The app validates the complete snapshot before saving a scenario. End assignments after their start date. For undated enrollments, choose an end date after the first day of the class term. When a new primary role supersedes an ended primary role at the same organization, the historical row keeps its ID and dates and becomes secondary. An aide has the standard `aide` staff role in `roles.csv` and the extended `ext:aide` enrollment role in `enrollments.csv`.
 
 Creating a school year and copying its classes do not assign people by themselves. Use **Class placement** to add enrollments for returning students or staff without replacing prior enrollments. To use copied classes in the same run, select **Preview copied classes** before choosing those classes for placements, arrivals, or transfers. Review the full scenario before saving.

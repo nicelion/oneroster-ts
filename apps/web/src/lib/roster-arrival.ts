@@ -5,7 +5,10 @@ export type RosterArrival = {
 	schoolId: string;
 	count: number;
 	classIds: readonly string[];
-} & ({ group: 'student'; grade: string } | { group: 'staff'; role: StaffRole });
+} & (
+	| { group: 'student'; grade: string; parentsPerStudent?: number }
+	| { group: 'staff'; role: StaffRole }
+);
 
 export type ArrivalGroup = RosterArrival['group'];
 export type ArrivalFields = {
@@ -13,6 +16,7 @@ export type ArrivalFields = {
 	schoolId: string;
 	qualification: string;
 	count: string;
+	parentsPerStudent: string;
 	classIds: string[];
 };
 
