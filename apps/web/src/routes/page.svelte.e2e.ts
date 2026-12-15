@@ -739,6 +739,7 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await page.getByRole('link', { name: 'Cedar Valley Schools 1 school' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await expect(page.getByText('Roster revision 1 (baseline)')).toBeVisible();
 	await page.getByRole('link', { name: 'District settings' }).click();
 	await page.getByRole('link', { name: 'Roster changes' }).click();
 
