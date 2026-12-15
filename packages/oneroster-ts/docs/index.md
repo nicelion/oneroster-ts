@@ -49,7 +49,7 @@ The exchange version is `"1.2"` even though the binding revision is 1.2.1. The w
 
 ## Choose an operation
 
-Configure `createOneRoster` once for each integration. Its three operations share the same rules. Each returns `valid`, `diagnostics`, and `referenceCheck`. Check `valid` before reading `data`.
+[Configure `createOneRoster()`](./create-one-roster.md) once for each integration. The guide shows every setting in one annotated example. Each returns `valid`, `diagnostics`, and `referenceCheck`. Check `valid` before reading `data`.
 
 | Goal | Operation | Successful output |
 | --- | --- | --- |

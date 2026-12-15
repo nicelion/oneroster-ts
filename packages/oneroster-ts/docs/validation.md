@@ -7,6 +7,8 @@ sidebar_position: 4
 
 Use `validate` to decide whether to accept an upload or to check records before a user publishes them. If you also need typed rows or output files, use the diagnostics from `parse` or `write` directly.
 
+See [Configure `createOneRoster()`](./create-one-roster.md) for all settings and defaults in one annotated example.
+
 ## Require the files your application needs
 
 A manifest alone can signal that there are no updates. A full roster import may require users and enrollments even when the exchange would otherwise be valid.
