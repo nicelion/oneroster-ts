@@ -119,3 +119,22 @@ it("keeps same-scenario conflict checks across a user ID replacement", () => {
     expect(session.apply(scenario(...ops))).toMatchObject({ valid: false, diagnostics: [{ code: "operation_conflict" }] });
   }
 });
+
+it("exports the old student as deleted and all repaired references as active in one delta", () => {
+  const session = district();
+  const source = session.current;
+  const receiver = createOneRoster({ version: "1.2", receiverSnapshot: source.roster });
+  const step = scenario(replacement);
+  unwrap(session.apply(step));
+  const delta = unwrap(session.deltaSince(source));
+  const { files } = unwrap(receiver.parse(unwrap(receiver.write(delta, "zip"))));
+  const active = { status: "active", dateLastModified: step.modifiedAt };
+  expect(files["users.csv"]!.rows).toHaveLength(3);
+  expect(files["users.csv"]!.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ sourcedId: userId, status: "tobedeleted", dateLastModified: step.modifiedAt }),
+    expect.objectContaining({ ...active, sourcedId: "0007", agentSourcedIds: ["parent-1"] }),
+    expect.objectContaining({ ...active, sourcedId: "parent-1", agentSourcedIds: ["0007"] })
+  ]));
+  for (const file of ["roles.csv", "enrollments.csv"] as const)
+    expect(files[file]?.rows).toMatchObject([{ ...active, userSourcedId: "0007" }]);
+});
