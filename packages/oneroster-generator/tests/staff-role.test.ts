@@ -72,3 +72,11 @@ it("rejects repeated changes and preserves role history at an exclusive end date
     { role: "teacher", roleType: "primary", beginDate: "2025-11-01" }
   ]);
 });
+
+it("rejects departure and teaching decisions in either order", () => {
+  const departure = { kind: "departure", users: { role: "teacher", count: 1, seed: 22 } } as const;
+  for (const operations of [[departure, change], [change, departure]]) {
+    expect(run(...operations)).toMatchObject({ valid: false,
+      diagnostics: [{ code: "operation_conflict", operationIndex: 1 }] });
+  }
+});

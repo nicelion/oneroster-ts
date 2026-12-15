@@ -22,10 +22,13 @@ sidebar_position: 10
 | [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
 | [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
+| [DistrictDeparture](interfaces/DistrictDeparture.md) | End all active assignments and disable access for selected people. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
 | [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
 | [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
+| [GradeAdvancement](interfaces/GradeAdvancement.md) | Advance selected active students by one grade. |
+| [Graduation](interfaces/Graduation.md) | Explicitly graduate students in the terminal district grade. |
 | [GroupAccessChange](interfaces/GroupAccessChange.md) | Change access for a group with active memberships. |
 | [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
