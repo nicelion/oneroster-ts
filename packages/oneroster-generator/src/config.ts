@@ -15,6 +15,8 @@ export interface GeneratorDiagnostic {
   message: string;
   /** Configuration location, using zero-based array indexes. */
   path?: string;
+  /** Zero-based index of the failing scenario operation. */
+  operationIndex?: number;
 }
 
 /** A successful value or failure diagnostics without a partial value. */

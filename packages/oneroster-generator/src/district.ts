@@ -1,20 +1,44 @@
+import { applyScenario, type Preview, type Scenario } from "./scenario.js";
 import type { DistrictConfig, Result } from "./config.js";
 import { defaultPrefixes } from "./engine.js";
 import { IdAllocator, IdError } from "./identity.js";
-import { generateBaseline, validateSnapshot, type Snapshot } from "./snapshot.js";
+import { canonicalJson, generateBaseline, validateSnapshot, type Snapshot } from "./snapshot.js";
 
 /** An independent in-memory branch of one district. */
 export interface District {
   /** Immutable revision suitable for JSON persistence. */
   readonly current: Snapshot;
+  /** Propose a revision without advancing the session. */
+  preview(scenario: Scenario): Result<Preview>;
+  /** Replay a reviewed proposal and advance only on an exact match. */
+  commit(preview: Preview): Result<Snapshot>;
+  /** Apply a scenario immediately and return the committed revision. */
+  apply(scenario: Scenario): Result<Snapshot>;
   /** Inspect the next user ID for a school without reserving it. */
   previewUserId(kind: "student" | "parent" | "teacher" | "admin", schoolId: string): Result<string>;
 }
 
 function session(start: Result<Snapshot>): Result<District> {
   if (!start.valid) return start;
-  const current = start.data;
+  let current = start.data;
+  function advance(result: Result<Preview>): Result<Snapshot> {
+    if (!result.valid) return result;
+    current = result.data.snapshot;
+    return { valid: true, data: current, diagnostics: result.diagnostics };
+  }
   const data: District = {
+    apply(scenario) { return advance(applyScenario(current, scenario)); },
+    commit(preview) {
+      if (preview?.sourceRevisionId !== current.revisionId) return { valid: false, diagnostics: [{
+        severity: "error", code: "stale_preview", message: "Preview the scenario against the current revision."
+      }] };
+      const replay = applyScenario(current, preview.scenario);
+      if (!replay.valid || canonicalJson(preview) !== canonicalJson(replay.data)) return { valid: false, diagnostics: [{
+        severity: "error", code: "altered_preview", message: "The proposal differs from the replayed scenario."
+      }] };
+      return advance(replay);
+    },
+    preview(scenario) { return applyScenario(current, scenario); },
     get current() { return current; },
     previewUserId(kind, schoolId) {
       const settings = current.settings;

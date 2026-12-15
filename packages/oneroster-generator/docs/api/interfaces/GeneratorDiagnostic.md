@@ -26,6 +26,14 @@ Human-readable description.
 
 ***
 
+### operationIndex?
+
+> `optional` **operationIndex?**: `number`
+
+Zero-based index of the failing scenario operation.
+
+***
+
 ### path?
 
 > `optional` **path?**: `string`
