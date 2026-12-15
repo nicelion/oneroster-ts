@@ -21,6 +21,7 @@ sidebar_position: 10
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
 | [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
 | [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
+| [GroupAccessChange](interfaces/GroupAccessChange.md) | Change access for a group with active memberships. |
 | [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
 | [ParentInput](interfaces/ParentInput.md) | Link each new parent to existing students. |
@@ -35,6 +36,7 @@ sidebar_position: 10
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
 | [StudentOverride](interfaces/StudentOverride.md) | Student-specific values. |
+| [UserCriteria](interfaces/UserCriteria.md) | Select people with an active role on the effective date. |
 
 ## Type Aliases
 
@@ -56,12 +58,14 @@ sidebar_position: 10
 | [Operation](type-aliases/Operation.md) | A serializable step within a roster scenario. |
 | [ParentArrival](type-aliases/ParentArrival.md) | Serializable parent request. |
 | [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
+| [ResolvedSelection](type-aliases/ResolvedSelection.md) | Reviewable criteria and exact ordered user IDs. |
 | [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
 | [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
 | [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
 | [StaffArrival](type-aliases/StaffArrival.md) | Serializable staff request. |
 | [StudentArrival](type-aliases/StudentArrival.md) | Serializable student request. |
+| [UserSelection](type-aliases/UserSelection.md) | Select explicit people in order or take a deterministic sample. |
 
 ## Functions
 
@@ -89,3 +93,4 @@ sidebar_position: 10
 | [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
 | [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
 | [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |
+| [selectUsers](functions/selectUsers.md) | Inspect a group on a complete bulk roster without modifying the records. |

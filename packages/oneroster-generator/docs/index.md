@@ -315,3 +315,30 @@ Use `applyScenario(snapshot, scenario)` for the same preview without a session. 
 Each preview includes resolved operations and newly reserved IDs in input order. Counts include unchanged records. Comparison ignores object key order and preserves list order. The proposed snapshot retains each changed row's latest timestamp separately from the bulk data.
 
 Commit replays the entire scenario against the exact source revision and checks the complete proposal. A different branch can have the same revision number and still cause `stale_preview`. An inconsistent proposal causes `altered_preview`. Use `session.apply(scenario)` for immediate commit. Any failed operation or full roster validation leaves the session, settings and ID reservations unchanged.
+
+### Review and replay a group
+
+`selectUsers(roster, selection, effectiveDate)` resolves a group on a complete bulk roster. For a specific operation, use its preview to include operation eligibility and any earlier changes in the same scenario.
+
+```ts
+const district = unwrap(createDistrict({
+  schools: [{ sourcedId: "east", grades: ["09"], counts: { students: 10 } }]
+}));
+const group = unwrap(district.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{
+    kind: "access", enabledUser: "false",
+    users: { schoolId: "east", role: "student", grade: "09", count: 2, seed: 7 }
+  }]
+}));
+console.log(group.resolvedOperations, group.changes);
+const replay = { ...group.scenario, operations: group.resolvedOperations };
+const snapshot = unwrap(district.commit(group));
+```
+
+Save `replay` with the source revision and resulting snapshot. Each selection contains both the criteria and ordered `resolvedIds`. Applying it to the same starting records recomputes the selection and rejects any difference with `selection_mismatch`.
+
+Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
+
+Sampling for access excludes users already at the requested setting. Eligible IDs are sorted by UTF-16 code units, then ranked by ascending SHA-256 digest of UTF-8 `JSON.stringify(["oneroster-selection-v1", seed, id])`. Take the first `count` people without replacement. Duplicate IDs, ineligible explicit choices and insufficient candidates fail the whole scenario.

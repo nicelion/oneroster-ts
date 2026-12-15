@@ -23,5 +23,6 @@ export {
   type EntityKind, type EntityOperation, type EntityFields
 } from "./entities.js";
 
-export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange } from "./scenario.js";
+export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange, type GroupAccessChange } from "./scenario.js";
 export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";
+export { selectUsers, type UserCriteria, type UserSelection, type ResolvedSelection } from "./selection.js";
