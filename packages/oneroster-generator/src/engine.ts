@@ -1,3 +1,4 @@
+import { defaultCourseNames, allocatedSections } from "./courses.js";
 import type { IdAllocator, IdKind } from "./identity.js";
 import type { ResolvedDistrictConfig } from "./config.js";
 import { Faker, en } from "@faker-js/faker";
@@ -313,17 +314,6 @@ export const defaultPrefixes: IdPrefixes = {
   schoolYear: "schoolYear",
   term: "term"
 };
-
-const defaultCourseNames = [
-  "English Language Arts",
-  "Mathematics",
-  "Science",
-  "Social Studies",
-  "Computer Science",
-  "Visual Arts",
-  "Physical Education",
-  "World Languages"
-];
 
 /**
  * Generate a repeatable synthetic Rostering file set for validation or publication.
@@ -696,12 +686,10 @@ function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
   }
 
   // Keep the usual round-robin allocation for courses without a section count.
-  const defaultSections = Math.floor(totalClasses / totalCourses);
-  const extraSections = totalClasses % totalCourses;
   let remaining = school.courses
     .map((course, index) => ({
       course,
-      sections: school.sectionsPerCourse?.[index] ?? defaultSections + Number(index < extraSections)
+      sections: school.sectionsPerCourse?.[index] ?? allocatedSections(totalClasses, totalCourses, index)
     }))
     .filter(({ sections }) => sections > 0);
   while (remaining.length) {
