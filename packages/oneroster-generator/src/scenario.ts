@@ -1,3 +1,4 @@
+import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
 import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
@@ -29,7 +30,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
+export type Operation = CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -70,6 +71,7 @@ export interface OperationContext {
   index: number;
   diagnostics: GeneratorDiagnostic[];
   conflicts: Set<string>;
+  calendar: { yearId?: string };
   fail(code: string, message: string, path?: string): void;
 }
 
@@ -86,6 +88,8 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "copy-class-schedule": return copySchedule(context, operation);
+    case "create-school-year": return addSchoolYear(context, operation);
     case "delete": return deleteRecord(context, operation);
     case "settings": return updateSettings(context, operation);
     case "access": {
@@ -135,6 +139,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const draft = structuredClone(source) as OperationContext["draft"];
   const ids = new IdAllocator(source.reservations);
   const diagnostics: GeneratorDiagnostic[] = [];
+  const calendar = {};
   const conflicts = new Set<string>();
   const resolvedOperations = structuredClone([...scenario.operations]);
   const createdIds: IdReservations[] = [];
@@ -144,7 +149,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
         path: "operations[" + index + "]" + (path ? "." + path : "") });
     };
     try {
-      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, fail }, operation);
+      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, calendar, fail }, operation);
     } catch (error) {
       if (!(error instanceof IdError)) throw error;
       diagnostics.push({ ...error.diagnostic, operationIndex: index });

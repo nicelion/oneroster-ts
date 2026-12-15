@@ -1,7 +1,7 @@
 import type { GeneratorDiagnostic } from "./config.js";
 import { z } from "zod";
 
-const session = z.strictObject({
+export const session = z.strictObject({
   title: z.string().refine(value => value.trim().length > 0),
   startDate: z.iso.date(),
   endDate: z.iso.date()

@@ -127,6 +127,7 @@ test('copies the previous schedule into the selected saved term without copying 
 		}
 	] as const;
 	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
+	expect(preview.generatorScenario?.operations).toEqual(operations);
 	const newCourses = preview.changes.filter((change) => change.file === 'courses');
 	const newClasses = preview.changes.filter((change) => change.file === 'classes');
 	expect(preview.changes).toHaveLength(4);
@@ -202,6 +203,18 @@ test('can target terms created in the same preview even when schedule copy is li
 
 	const revision = saveRosterScenario(id, preview.token);
 	expect(revision).toBe(2);
+	const saved = getRosterSnapshot(id, revision)!;
+	expect(saved.snapshot).toEqual(preview.snapshot);
+	expect(saved.generatorScenario?.operations.map((op) => op.kind)).toEqual([
+		'create-school-year',
+		'copy-class-schedule'
+	]);
+	expect(saved.resolvedOperations?.[1]).toMatchObject({
+		destination: {
+			kind: 'saved',
+			termMappings: [{ sourceTermId: oldTerm.sourcedId, destinationTerms }]
+		}
+	});
 	const parsed = exportRoster(id, revision);
 	expect(parsed.classes.filter((row) => row.sourcedId === classes[0].sourcedId)).toEqual([
 		classes[0].after

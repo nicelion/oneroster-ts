@@ -30,3 +30,4 @@ export { applyScenario, type Scenario, type Preview, type Operation, type Access
 export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";
 export { selectUsers, type UserCriteria, type UserSelection, type ResolvedSelection } from "./selection.js";
 export type { RecordDeletion, DeletionFact } from "./deletion.js";
+export type { CopyClassSchedule, CreateSchoolYear, TermMapping } from "./schedule.js";
