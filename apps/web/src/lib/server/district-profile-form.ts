@@ -1,5 +1,6 @@
+import { resolveConfig } from '@nicelion/oneroster-generator';
+import { districtConfig } from './district-roster.js';
 import {
-	calendarKeys,
 	countKeys,
 	defaultSchoolGrades,
 	emailRoleKeys,
@@ -9,7 +10,6 @@ import {
 	rosterCounts,
 	schoolGradeLevels,
 	type DistrictProfile,
-	type AcademicCalendar,
 	type SchoolProfile
 } from '#lib/district-profile.js';
 
@@ -35,14 +35,26 @@ export function readDistrictProfileForm(formData: FormData, savedSchools: School
 		...new Set(formData.getAll('school').filter((value) => typeof value === 'string'))
 	];
 	const savedSchoolsById = new Map(savedSchools.map((school) => [school.id, school]));
+	const termStarts = formData.getAll('calendar.termStartDate');
+	const termEnds = formData.getAll('calendar.termEndDate');
+	const terms = formData.getAll('calendar.termTitle').map((title, i) => ({
+		title: String(title).trim(),
+		startDate: String(termStarts[i] ?? ''),
+		endDate: String(termEnds[i] ?? '')
+	}));
+	const choices = formData.getAll('classTerm').map((index) => terms[Number(index)]?.title ?? '');
 	const values: DistrictProfile<string> = {
 		name: read('name'),
 		abbreviation: read('abbreviation'),
 		seed: read('seed'),
 		sourcedId: read('sourcedId'),
-		calendar: Object.fromEntries(
-			calendarKeys.map((key) => [key, read(`calendar.${key}`)])
-		) as AcademicCalendar,
+		calendar: {
+			title: read('calendar.title'),
+			startDate: read('calendar.startDate'),
+			endDate: read('calendar.endDate'),
+			terms
+		},
+		classTerms: choices.length ? choices : undefined,
 		schools: schoolIndexes.map((index) => {
 			const id = read(`school.${index}.id`) || undefined;
 			const savedSchool = id ? savedSchoolsById.get(id) : undefined;
@@ -69,22 +81,6 @@ export function readDistrictProfileForm(formData: FormData, savedSchools: School
 
 	if (!values.name) return { values, error: 'Enter a district name.' };
 	if (!isInteger(values.seed)) return { values, error: 'Enter a whole number for the seed.' };
-	const { title, startDate, endDate, termTitle, termStartDate, termEndDate } = values.calendar;
-	if (!title || !termTitle || ![startDate, endDate, termStartDate, termEndDate].every(isDate)) {
-		return { values, error: 'Enter a name and valid dates for the school year and term.' };
-	}
-	if (
-		startDate >= endDate ||
-		termStartDate >= termEndDate ||
-		termStartDate < startDate ||
-		termEndDate > endDate
-	) {
-		return {
-			values,
-			error: 'Dates must run from start to end, with the term inside the school year.'
-		};
-	}
-
 	const schools: SchoolProfile[] = [];
 	const names = new Set<string>();
 	const schoolIds = new Set<string>();
@@ -125,20 +121,23 @@ export function readDistrictProfileForm(formData: FormData, savedSchools: School
 		});
 	}
 
+	const profile = { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile;
+	const preview = resolveConfig(districtConfig(profile));
+	if (!preview.valid)
+		return {
+			values,
+			error: preview.diagnostics
+				.map((d) => [d.path, d.message].filter(Boolean).join(' · '))
+				.join(' ')
+		};
 	return {
-		profile: { ...values, seed: Number(values.seed), schools } satisfies DistrictProfile,
+		profile,
 		editSchoolIndex: schoolIndexes.indexOf(read('editSchool'))
 	};
 }
 
 function isInteger(value: string): boolean {
 	return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value));
-}
-
-function isDate(value: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-	const date = new Date(value);
-	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function readOptional<Key extends string>(

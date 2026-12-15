@@ -1,4 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,4 +17,25 @@ it("publishes the same two-school records as the API's loose CSV files", async (
   const loose = binding.write(api.data);
   if (!loose.valid) throw Error(JSON.stringify(loose.diagnostics));
   expect(binding.parse(zip)).toEqual(binding.parse(loose.data));
+});
+
+it("rejects ambiguous class terms before writing and accepts explicit selections", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "oneroster-calendar-"));
+  const path = join(dir, "calendar.json");
+  const zip = join(dir, "out.zip");
+  const args = ["generate", "--config", path, "--out", zip];
+  const calendar = { terms: [
+    { title: "Fall", startDate: "2025-08-01", endDate: "2025-12-20" },
+    { title: "Spring", startDate: "2026-01-09", endDate: "2026-06-30" }
+  ] };
+  await writeFile(path, JSON.stringify({ calendar }));
+  expect(await runCli(args)).toBe(1);
+  await expect(readFile(zip)).rejects.toMatchObject({ code: "ENOENT" });
+  await writeFile(path, JSON.stringify({ calendar, defaults: { terms: ["Spring"] } }));
+  expect(await runCli(args)).toBe(0);
+  const parsed = createOneRoster({ version: "1.2" }).parse(zip);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  const files = parsed.data.files;
+  const spring = files["academicSessions.csv"]!.rows.find(row => row.title === "Spring")!;
+  expect(files["classes.csv"]!.rows[0]!.termSourcedIds).toEqual([spring.sourcedId]);
 });

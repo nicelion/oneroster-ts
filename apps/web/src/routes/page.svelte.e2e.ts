@@ -804,3 +804,21 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await expect(page.getByText('student-1', { exact: true })).toBeVisible();
 	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
 });
+
+test('validates and reopens a multi-term calendar', async ({ page }) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Calendar District');
+	await page.getByLabel('School name').fill('Calendar School');
+	await page.getByRole('button', { name: 'Add term' }).click();
+	const second = page.getByRole('group', { name: 'Term 2' });
+	await second.getByLabel('Term name').fill('Spring');
+	await second.getByLabel('Term start').fill('2027-01-10');
+	await second.getByLabel('Term end').fill('2027-06-20');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await expect(page.getByRole('alert')).toContainText('Select terms');
+	await page.getByLabel('Assign classes to Spring').check();
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: /Calendar District/ }).click();
+	await expect(page.getByLabel('Assign classes to Spring')).toBeChecked();
+	await expect(second.getByLabel('Term start')).toHaveValue('2027-01-10');
+});

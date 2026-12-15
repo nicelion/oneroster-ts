@@ -1,3 +1,4 @@
+import type { ResolvedDistrictConfig } from "./config.js";
 import { Faker, en } from "@faker-js/faker";
 import type { AuthoredFileSet, Mode } from "@nicelion/oneroster-ts";
 
@@ -350,7 +351,7 @@ export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}):
   return buildRoster(config);
 }
 
-export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: string): AuthoredFileSet {
+export function buildRoster(config: OneRosterGeneratorConfig & { plan?: ResolvedDistrictConfig }, fixedDistrictId?: string): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };
   const prefixes = { ...defaultPrefixes, ...config.idPrefixes };
   const mode = config.mode ?? "bulk";
@@ -364,7 +365,14 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
   const schoolYearTitle = config.schoolYear?.title ?? "2025-2026";
   const schoolYear = config.schoolYear?.year ?? "2026";
   const schoolYearId = `${prefixes.schoolYear}-${schoolYear}`;
-  const termId = `${prefixes.term}-${schoolYear}-fall`;
+  const terms = config.plan?.calendar.terms ?? [{
+    title: config.schoolYear?.termTitle ?? "Fall Term",
+    startDate: config.schoolYear?.termStartDate ?? "2025-08-01",
+    endDate: config.schoolYear?.termEndDate ?? "2025-12-20"
+  }];
+  const termIds = new Map(terms.map(({ title }, index) =>
+    [title, `${prefixes.term}-${schoolYear}-${index === 0 ? "fall" : index + 1}`]
+  ));
   const gradeBands = config.gradeBands ?? ["09", "10", "11", "12"];
   const courseNames = config.courseNames ?? defaultCourseNames;
   const schoolDefaults = config.schoolDefaults ?? [];
@@ -392,17 +400,15 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       endDate: config.schoolYear?.endDate ?? "2026-06-30",
       schoolYear
     },
-    {
-      sourcedId: termId,
+    ...terms.map((term): AcademicSessionRow => ({
+      ...term,
+      sourcedId: termIds.get(term.title)!,
       status,
       dateLastModified,
-      title: config.schoolYear?.termTitle ?? "Fall Term",
       type: "term",
-      startDate: config.schoolYear?.termStartDate ?? "2025-08-01",
-      endDate: config.schoolYear?.termEndDate ?? "2025-12-20",
       parentSourcedId: schoolYearId,
       schoolYear
-    }
+    }))
   ];
 
   const orgs: OrgRow[] = [];
@@ -555,6 +561,8 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       );
     }
 
+    const plan = config.plan?.schools[schoolOrdinal - 1];
+    const courseTerms = new Map<CourseRow, string[]>();
     for (let courseIndex = 0; courseIndex < school.counts.coursesPerSchool; courseIndex += 1) {
       courseOrdinal += 1;
       const title = school.courseNames[courseIndex % school.courseNames.length] ?? `Course ${courseOrdinal}`;
@@ -572,6 +580,8 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
         subjects: [...subjects],
         subjectCodes: subjects.map((_, index) => `SUB-${courseOrdinal}-${index + 1}`)
       };
+      const choices = plan?.courses?.[courseIndex]?.terms ?? plan?.terms ?? [terms[0]!.title];
+      courseTerms.set(course, choices.map(title => termIds.get(title)!));
       school.courses.push(course);
       courses.push(course);
     }
@@ -591,7 +601,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
         classType: "scheduled",
         location: `Room ${100 + classIndex}`,
         schoolSourcedId: school.sourcedId,
-        termSourcedIds: [termId],
+        termSourcedIds: [...courseTerms.get(course)!],
         subjects: course.subjects,
         subjectCodes: course.subjectCodes,
         periods: [`${(classIndex % 8) + 1}`]

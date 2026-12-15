@@ -6,11 +6,17 @@ sidebar_label: "ResolvedDistrictConfig"
 
 # Type Alias: ResolvedDistrictConfig
 
-> **ResolvedDistrictConfig** = `Omit`\<[`DistrictConfig`](DistrictConfig.md), `"schoolCount"` \| `"schools"` \| `"defaults"`\> & `object`
+> **ResolvedDistrictConfig** = `Omit`\<[`DistrictConfig`](DistrictConfig.md), `"schoolCount"` \| `"schools"` \| `"defaults"` \| `"calendar"`\> & `object`
 
 The effective settings for every school in generation order.
 
 ## Type Declaration
+
+### calendar
+
+> **calendar**: `Required`\<`NonNullable`\<[`DistrictConfig`](DistrictConfig.md)\[`"calendar"`\]\>\>
+
+Effective school year and named terms.
 
 ### defaults
 

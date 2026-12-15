@@ -46,7 +46,7 @@ function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: Gen
       }
     }))
   };
-  return buildRoster(config, plan.district?.sourcedId);
+  return buildRoster({ ...config, plan }, plan.district?.sourcedId);
 }
 
 /** Generate and validate one or more synthetic districts as a single exchange. */

@@ -1,3 +1,4 @@
+import { readDistrictProfileForm } from './district-profile-form';
 import { readFileSync } from 'node:fs';
 import { generateFileSet, resolveConfig } from '@nicelion/oneroster-generator';
 import { test, expect } from 'vitest';
@@ -28,9 +29,7 @@ test('publishes the two-school example with the same settings and parsed records
 			title: '2025-2026',
 			startDate: '2025-08-01',
 			endDate: '2026-06-30',
-			termTitle: 'Fall Term',
-			termStartDate: '2025-08-01',
-			termEndDate: '2025-12-20'
+			terms: [{ title: 'Fall Term', startDate: '2025-08-01', endDate: '2025-12-20' }]
 		},
 		emailTemplates: {},
 		idPrefixes: {}
@@ -44,4 +43,40 @@ test('publishes the two-school example with the same settings and parsed records
 	const zip = binding.write(bulkFiles(generateDistrictBaseline(profile)), 'zip');
 	if (!csv.valid || !zip.valid) throw Error(JSON.stringify([csv.diagnostics, zip.diagnostics]));
 	expect(binding.parse(zip.data)).toEqual(binding.parse(csv.data));
+});
+
+test('checks class term choices before saving a district and generates the chosen assignments', () => {
+	const form = new FormData();
+	for (const [key, value] of Object.entries({
+		name: 'District',
+		seed: '42',
+		school: '0',
+		'school.0.name': 'School',
+		'school.0.grade': '09',
+		'school.0.studentsPerSchool': '1',
+		'school.0.teachersPerSchool': '1',
+		'school.0.adminsPerSchool': '0',
+		'school.0.parentsPerStudent': '0',
+		'calendar.title': 'Year',
+		'calendar.startDate': '2026-08-01',
+		'calendar.endDate': '2027-07-01'
+	}))
+		form.set(key, value);
+	for (const [title, start, end] of [
+		['First', '2026-08-01', '2026-12-21'],
+		['Last', '2027-01-09', '2027-06-20']
+	]) {
+		form.append('calendar.termTitle', title);
+		form.append('calendar.termStartDate', start);
+		form.append('calendar.termEndDate', end);
+	}
+	expect(readDistrictProfileForm(form).error).toContain('Select terms');
+	form.set('classTerm', '1');
+	const { profile } = readDistrictProfileForm(form);
+	expect(profile).toBeDefined();
+	const roster = generateDistrictBaseline(profile!);
+	const last = roster.academicSessions.find((row) => row.title === 'Last')!;
+	expect(roster.classes[0].termSourcedIds).toEqual([last.sourcedId]);
+	form.set('calendar.endDate', '2027-06-01');
+	expect(readDistrictProfileForm(form).error).toContain('calendar.terms[1].endDate');
 });
