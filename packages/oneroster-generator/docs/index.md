@@ -353,6 +353,31 @@ Student arrivals use the school parent count unless overridden. Only requested c
 
 For other entities use `createOrganization` for a district, `createSchool`, `createSchoolYear`, `createTerm`, `createCourse`, `createClass`, `createRole` or `createEnrollment`. Supply authored bulk fields, including existing references and any assignment dates. The builder determines the organization or session type. Omit `sourcedId` to allocate an ID. Each builder returns a JSON-serializable request. Applying it checks the complete file set before returning records.
 
+## Transfer a student or change classes
+
+Use a saved snapshot to keep the same user ID, username and email during a move.
+
+```ts
+import { applyScenario, generateBaseline } from "@nicelion/oneroster-generator";
+
+const source = unwrap(generateBaseline({ schools: [{ sourcedId: "east" }, { sourcedId: "west" }] }));
+const preview = unwrap(applyScenario(source, {
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [{
+    kind: "school-transfer", userId: "student-1", sourceSchoolId: "east",
+    destinationSchoolId: "west", destinationClassIds: ["class-2-1"]
+  }]
+}));
+console.log(preview.changes, preview.createdIds);
+```
+
+The transfer ends active student roles and active class assignments at East. It changes the primary school to West and creates a new primary student role. Omit `destinationClassIds` or pass `[]` to start without classes. A return transfer preserves the dates of the previous East membership and makes that old primary role secondary.
+
+Use `{ kind: "class-placement", userId, schoolId, role, classIds }` to place an active student or eligible staff member in one or more classes. Use `{ kind: "class-enrollment-change", userId, sourceEnrollmentId, destinationClassId }` to end one active student enrollment and start another in the same school.
+
+Starts are inclusive and ends are exclusive. Each chosen class must have a term covering the effective date at the selected school. New enrollments run to the latest end among terms active that day. Duplicate classes, overlapping enrollments for the same role, multiple transfers for one student and ending an assignment on its start date fail the whole scenario.
+
 ## Review and commit an access change
 
 ```ts

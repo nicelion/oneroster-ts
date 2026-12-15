@@ -15,6 +15,8 @@ sidebar_position: 10
 | [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
 | [ArrivalInput](interfaces/ArrivalInput.md) | Shared batch settings for all arrival groups. |
 | [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
+| [ClassEnrollmentChange](interfaces/ClassEnrollmentChange.md) | End one student enrollment and start another at the same school. |
+| [ClassPlacement](interfaces/ClassPlacement.md) | Add dated class assignments for an existing school membership. |
 | [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
 | [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
@@ -34,6 +36,7 @@ sidebar_position: 10
 | [SavedTransition](interfaces/SavedTransition.md) | Provenance of a complete saved revision in a trusted linear archive. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
+| [SchoolTransfer](interfaces/SchoolTransfer.md) | Move a student between schools without replacing the user. |
 | [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |

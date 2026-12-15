@@ -29,4 +29,5 @@ export {
 export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange, type GroupAccessChange } from "./scenario.js";
 export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";
 export { selectUsers, type UserCriteria, type UserSelection, type ResolvedSelection } from "./selection.js";
+export type { SchoolTransfer, ClassPlacement, ClassEnrollmentChange } from "./placements.js";
 export type { RecordDeletion, DeletionFact } from "./deletion.js";

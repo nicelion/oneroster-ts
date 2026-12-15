@@ -9,14 +9,12 @@ import { dependencyOrder, generatorOperation } from './generator-operations';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenario.js';
-import { applyClassPlacement } from './apply-class-placement';
 import { applyDistrictDeparture } from './apply-district-departure';
 import { advanceGrades } from './apply-grade-progression';
 import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
-import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
 
 export function applyRosterScenario(
@@ -72,16 +70,6 @@ export function applyRosterScenario(
 			case 'copy-class-schedule':
 			case 'departure':
 			case 'graduation':
-				break;
-
-			case 'class-placement':
-				applyClassPlacement(source, dataset, operation, input.effectiveDate);
-				break;
-			case 'class-enrollment-change':
-				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
-				break;
-			case 'school-transfer':
-				applySchoolTransfer(dataset, operation, input.effectiveDate);
 				break;
 			case 'staff-role-change':
 				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);

@@ -1,3 +1,4 @@
+import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
 import { appendArrivals, type CreationOperation } from "./creation.js";
 import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
@@ -30,7 +31,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = CreationOperation | AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
+export type Operation = CreationOperation | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -87,6 +88,9 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "class-placement": return placeInClasses(context, operation);
+    case "class-enrollment-change": return changeEnrollment(context, operation);
+    case "school-transfer": return transferStudent(context, operation);
     case "arrival": {
       const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
       for (const diagnostic of result.diagnostics) {

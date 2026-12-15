@@ -34,7 +34,7 @@ const staff = batch.extend({
   role: z.enum(["teacher", "aide", "proctor", "counselor", "districtAdministrator",
     "principal", "siteAdministrator", "systemAdministrator"])
 });
-const enrollmentRoles = {
+export const enrollmentRoles = {
   teacher: "teacher", aide: "ext:aide", proctor: "proctor", counselor: undefined,
   siteAdministrator: "administrator", systemAdministrator: "administrator",
   principal: "administrator", districtAdministrator: "administrator"

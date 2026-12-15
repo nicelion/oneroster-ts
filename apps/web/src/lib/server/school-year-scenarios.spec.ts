@@ -251,8 +251,7 @@ test('places returning students and teachers in a copied class without replacing
 			classSourcedId: section.sourcedId,
 			schoolSourcedId: 'cedar-north',
 			beginDate: '2027-08-01',
-			endDate: '2027-12-20',
-			primary: undefined
+			endDate: '2027-12-20'
 		},
 		{
 			userSourcedId: 'teacher-1',
@@ -268,6 +267,8 @@ test('places returning students and teachers in a copied class without replacing
 		assignments.map((after) => ({ file: 'enrollments', after }))
 	);
 	expect(preview.changes.every(({ before }) => before === undefined)).toBe(true);
+	const student = preview.changes[0];
+	expect(student.file === 'enrollments' && student.after?.primary).toBeUndefined();
 
 	const revision = saveRosterScenario(id, preview.token);
 	const after = exportRoster(id, revision);
