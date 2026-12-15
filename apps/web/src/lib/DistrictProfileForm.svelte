@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
+	import IdFormat from './IdFormat.svelte';
 	import EmailTemplates from './EmailTemplates.svelte';
 	import {
 		blankSchool,
@@ -13,7 +14,6 @@
 		prefixKeys,
 		rosterCounts,
 		schoolGradeLevels,
-		sourcedIdPrefixes,
 		type DistrictProfile
 	} from './district-profile';
 
@@ -239,16 +239,15 @@
 			</label>
 
 			<fieldset class="border-t border-slate-200 pt-1">
-				<legend class="pr-3 font-semibold">sourcedId prefixes</legend>
+				<legend class="pr-3 font-semibold">sourcedId formats</legend>
 				<p class="mt-1 text-sm text-slate-600">
-					Leave a prefix blank to use the generator default.
+					Leave a prefix blank for defaults. Sequences start at 1. Padding sets the minimum digit
+					count. Templates require {'{sequence}'} and can include {'{year}'}, {'{districtAbbreviation}'}
+					or {'{schoolAbbreviation}'} when available.
 				</p>
 				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 					{#each prefixKeys as key (key)}
-						<label class="block text-sm font-medium">
-							{sourcedIdPrefixes[key]} prefix
-							<input class="form-input" name="prefix.{key}" value={initial.idPrefixes[key] ?? ''} />
-						</label>
+						<IdFormat entity={key} {initial} />
 					{/each}
 				</div>
 			</fieldset>

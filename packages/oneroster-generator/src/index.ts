@@ -9,3 +9,4 @@ export {
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
 export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";
+export type { IdKind, IdFormats, IdReservations } from "./identity.js";

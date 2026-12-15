@@ -1,4 +1,5 @@
 import { previewEmail, previewUsername } from "./addresses.js";
+import { idFormats, type IdKind } from "./identity.js";
 import { defaultPrefixes } from "./engine.js";
 import { z } from "zod";
 
@@ -56,10 +57,11 @@ const settings = z.strictObject({
   emails: templates.optional(),
   domain: text.optional()
 });
-const school = identity.extend(settings.shape);
+const school = identity.extend({ ...settings.shape, idFormats: idFormats.optional() });
 const district = z.strictObject({
   seed: count.optional(),
   calendar: calendar.optional(),
+  idFormats: idFormats.optional(),
   idPrefixes: z.partialRecord(z.enum(Object.keys(defaultPrefixes) as (keyof typeof defaultPrefixes)[]), text).optional(),
   district: identity.optional(),
   defaults: settings.optional(),
@@ -146,10 +148,22 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
       });
     }
   }
+  for (const kind of Object.keys(config.idFormats ?? {}) as IdKind[]) {
+    if (config.idPrefixes?.[kind]) diagnostics.push({
+      severity: "error", code: "conflicting_input", path: "idFormats." + kind,
+      message: "Choose either an ID format or a legacy prefix for this entity."
+    });
+  }
   if (defaults) checkCourses(defaults, "defaults");
   const fixedIds = new Set([config.district?.sourcedId]);
   schools?.forEach((plan, index) => {
     checkCourses(plan, `schools[${index}]`);
+    for (const kind of ["district", "schoolYear", "term"] as const) {
+      if (plan.idFormats?.[kind]) diagnostics.push({
+        severity: "error", code: "conflicting_input", path: `schools[${index}].idFormats.${kind}`,
+        message: "Configure this ID format at district level."
+      });
+    }
     if (!plan.sourcedId) return;
     if (fixedIds.has(plan.sourcedId)) {
       diagnostics.push({
@@ -186,7 +200,7 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
       ...config,
       seed: config.seed ?? 42,
       defaults: resolved,
-      schools: effective
+      schools: effective.map(plan => ({ ...plan, idFormats: { ...config.idFormats, ...plan.idFormats } }))
     }
   };
 }

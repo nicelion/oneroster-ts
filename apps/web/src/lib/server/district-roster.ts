@@ -56,6 +56,7 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 			}
 		),
 		calendar: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
+		idFormats: profile.idFormats,
 		idPrefixes: profile.idPrefixes
 	};
 }

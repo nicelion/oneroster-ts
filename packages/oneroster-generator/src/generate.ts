@@ -1,8 +1,9 @@
 import { AddressRegistry, addressRole } from "./addresses.js";
+import { IdAllocator, IdError } from "./identity.js";
 import { createOneRoster, type AuthoredFileSet, type Mode } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { invalidConfig, resolveConfig, type GeneratorDiagnostic, type DistrictConfig, type Result, type ResolvedDistrictConfig } from "./config.js";
-import { defaultPrefixes, buildRoster, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
+import { buildRoster, type GeneratedDataFile, type OneRosterGeneratorConfig } from "./engine.js";
 
 /** A single district recipe or ordered recipes sharing an exchange. */
 export type FileSetConfig = DistrictConfig | {
@@ -23,17 +24,14 @@ const output = z.strictObject({
 });
 const multiple = z.strictObject({ districts: z.array(z.unknown()).min(1) });
 
-function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: GenerationOptions,
+function buildDistrict(plan: ResolvedDistrictConfig, ids: IdAllocator, path: string, options: GenerationOptions,
   addresses: { email: AddressRegistry; username: AddressRegistry; diagnostics: GeneratorDiagnostic[] }) {
-  const prefixes = Object.fromEntries(Object.entries({ ...defaultPrefixes, ...plan.idPrefixes }).map(([kind, prefix]) =>
-    [kind, index === 0 ? prefix : `${prefix}-d${index + 1}`]
-  ));
   const config: OneRosterGeneratorConfig = {
     ...options,
     seed: plan.seed,
     systemName: plan.systemName,
     systemCode: plan.systemCode,
-    idPrefixes: prefixes,
+    idPrefixes: plan.idPrefixes,
     schoolYear: plan.calendar,
     counts: { schoolsPerDistrict: plan.schools.length },
     districtDefaults: plan.district?.name ? [{ ...plan.district, name: plan.district.name }] : [],
@@ -48,8 +46,8 @@ function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: Gen
       }
     }))
   };
-  return buildRoster({
-    ...config,
+  return buildRoster(config, plan.district?.sourcedId, {
+    ids, plan, path,
     address(index, role, firstName, lastName, sourcedId) {
       const school = plan.schools[index]!;
       const key = addressRole(role) as keyof typeof school.emails;
@@ -58,7 +56,7 @@ function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: Gen
       const allocate = (kind: "email" | "username", template: string) => {
         const result = addresses[kind].allocate({ ...input, template });
         if (result.valid) return result.data;
-        addresses.diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: `schools[${index}].${kind}s.${key}` })));
+        addresses.diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: path + `schools[${index}].${kind}s.${key}` })));
         return "";
       };
       return {
@@ -66,7 +64,7 @@ function buildDistrict(plan: ResolvedDistrictConfig, index: number, options: Gen
         email: allocate("email", school.emails[key] ?? "{firstName}.{lastName}.{sourcedId}@{domain}")
       };
     }
-  }, plan.district?.sourcedId);
+  });
 }
 
 /** Generate and validate one or more synthetic districts as a single exchange. */
@@ -104,19 +102,29 @@ export function generateFileSet(input: FileSetConfig = {}, options: GenerationOp
   const addresses = {
     email: new AddressRegistry("email"), username: new AddressRegistry("username"), diagnostics: [] as GeneratorDiagnostic[]
   };
-  for (const [index, plan] of plans.entries()) {
-    const district = buildDistrict(plan, index, options, addresses);
-    if (addresses.diagnostics.length) {
-      if (multi) for (const d of addresses.diagnostics) d.path = `districts[${index}].${d.path}`;
-      return { valid: false, diagnostics: addresses.diagnostics };
-    }
-    for (const [file, part] of Object.entries(district.files)) {
-      const key = file as keyof typeof roster.files;
-      const existing = roster.files[key];
-      Object.assign(roster.files, {
-        [key]: existing ? { ...part, rows: [...existing.rows, ...part.rows] } : part
+  const ids = new IdAllocator();
+  const location = (index: number) => multi ? `districts[${index}].` : "";
+  try {
+    for (const [index, plan] of plans.entries()) {
+      if (plan.district?.sourcedId) ids.reserve("district", plan.district.sourcedId, location(index) + "district.sourcedId");
+      plan.schools.forEach((school, i) => {
+        if (school.sourcedId) ids.reserve("school", school.sourcedId, location(index) + `schools[${i}].sourcedId`);
       });
     }
+    for (const [index, plan] of plans.entries()) {
+      const district = buildDistrict(plan, ids, location(index), options, addresses);
+      if (addresses.diagnostics.length) return { valid: false, diagnostics: addresses.diagnostics };
+      for (const [file, part] of Object.entries(district.files)) {
+        const key = file as keyof typeof roster.files;
+        const existing = roster.files[key];
+        Object.assign(roster.files, {
+          [key]: existing ? { ...part, rows: [...existing.rows, ...part.rows] } : part
+        });
+      }
+    }
+  } catch (error) {
+    if (error instanceof IdError) return { valid: false, diagnostics: [error.diagnostic] };
+    throw error;
   }
   const { valid, diagnostics } = createOneRoster({ version: "1.2" }).validate(roster);
   return valid ? { valid, data: roster, diagnostics } : { valid, diagnostics };

@@ -8,6 +8,9 @@
   "name": "Generator API reference",
   "intentionallyNotExported": [
     "GeneratedKind",
+    "idFormats",
+    "files",
+    "Space",
     "district",
     "school",
     "ResolvedSettings",

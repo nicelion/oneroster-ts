@@ -46,3 +46,16 @@ const result = generateFileSet({
 Both `previewEmail` and `previewUsername` accept `firstName`, `lastName`, `districtAbbreviation`, `schoolAbbreviation`, `role`, `sourcedId`, and `domain`. Tokens are lowercased, stripped of combining accents and normalized with hyphens for spaces. Literal template text keeps its case. Unknown tokens produce `unknown_template_variable` and known tokens without values produce `missing_template_variable`. The default username is `{firstName}.{lastName}.{sourcedId}` and the default email adds `@{domain}`.
 
 Set `collisionPolicy` in defaults, a school, or a preview. The default `suffix` checks case-insensitive duplicates in generation order across the file set, separately for usernames and emails. Suffixes start at 2 and precede the email domain. Use `reject` to fail or `allow` to keep duplicates. A preview can supply an exact `override` and a list of `existing` values. A conflicting override fails unless duplicates are allowed.
+
+## Deterministic sourced IDs
+
+Pass [the identity example](examples/identity.json) to `generateFileSet` or run
+`oneroster generate --config examples/identity.json --out ids.zip`. The web profile exposes the same formats under sourcedId formats.
+
+Set `idFormats` for district, school, schoolYear, term, student, parent, teacher, admin, role, course, class or enrollment. A school's `idFormats` overrides individual keys for its own records. An omitted key keeps the prefixed default (for example `student-1`). Use either `idPrefixes` or `idFormats` for a given district key.
+
+- `{"kind":"sequence","start":7,"prefix":"T","padding":4}` produces `T0007`. The prefix defaults to empty. Start defaults to 1. Padding is a minimum width up to 128. Set an inclusive `end` to bound a range. Exhaustion returns `id_exhausted`.
+- `{"kind":"template","template":"{districtAbbreviation}-{schoolAbbreviation}-{year}-{sequence}"}` produces `LD-N-2026-1` in the example. Templates take the same numeric options, require `{sequence}` and preserve literal text. Supply abbreviations for tokens you use. Unknown tokens fail configuration and unavailable values return `missing_id_variable`.
+- `{"kind":"uuid"}` derives a UUIDv8 from the first 16 bytes of SHA-256 over UTF-8 compact JSON `["oneroster-id-v1",42,"student",1]` (version tag, seed, kind, one-based candidate). Set the version nibble to 8 and the variant bits to 10 binary. The first student for seed 42 is `391aee9f-3100-8374-90d9-6102e4c41f36`. Seed 7 gives `8459ddf3-d60c-831b-b2f2-a0ac7810b243`.
+
+Fixed district and school `sourcedId` strings reserve their values first. Duplicates fail with `conflicting_input`. Generated candidates skip reserved values within their CSV file across all districts before file selection. All user roles share one space. The generator allocates each student before their parents even though the parent rows appear first. Repeating a request starts with independent reservations.

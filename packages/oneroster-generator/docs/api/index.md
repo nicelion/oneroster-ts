@@ -28,6 +28,9 @@ sidebar_position: 10
 | [ExportViolation](type-aliases/ExportViolation.md) | Target the original row by exact filename and ID. A duplicate appends a copy of the row. |
 | [FileSetConfig](type-aliases/FileSetConfig.md) | A single district recipe or ordered recipes sharing an exchange. |
 | [GeneratedDataFile](type-aliases/GeneratedDataFile.md) | Selector for one of the seven files produced by the synthetic roster generator. |
+| [IdFormats](type-aliases/IdFormats.md) | ID rules keyed by entity kind. Omitted kinds retain the familiar prefixed defaults. |
+| [IdKind](type-aliases/IdKind.md) | Entity kinds with independently configurable ID formats. |
+| [IdReservations](type-aliases/IdReservations.md) | All issued and retired IDs by CSV file, including one shared user namespace. |
 | [InvalidExportResult](type-aliases/InvalidExportResult.md) | Outcome of fixture setup. Only a successful setup returns an artifact. |
 | [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
 | [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |

@@ -18,3 +18,15 @@ it("publishes the same two-school records as the API's loose CSV files", async (
   if (!loose.valid) throw Error(JSON.stringify(loose.diagnostics));
   expect(binding.parse(zip)).toEqual(binding.parse(loose.data));
 });
+
+it("preserves the mixed identity recipe in a ZIP", async () => {
+  const config = fileURLToPath(new URL("../../oneroster-generator/examples/identity.json", import.meta.url));
+  const zip = join(await mkdtemp(join(tmpdir(), "oneroster-cli-")), "ids.zip");
+  expect(await runCli(["generate", "--config", config, "--out", zip])).toBe(0);
+  const parsed = createOneRoster({ version: "1.2" }).parse(zip);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  expect(parsed.data.files["users.csv"]?.rows.map(row => row.sourcedId)).toEqual([
+    "391aee9f-3100-8374-90d9-6102e4c41f36", "T0007"
+  ]);
+  expect(parsed.data.files["classes.csv"]?.rows[0]).toMatchObject({ schoolSourcedId: "002", sourcedId: "LD-N-2026-1" });
+});
