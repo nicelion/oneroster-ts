@@ -28,7 +28,13 @@ export interface ChangeCounts {
   unchanged: number;
 }
 
-export function compareRosters(before: AuthoredFileSet, after: AuthoredFileSet) {
+/** Compare bulk records by file and sourced ID, ignoring object property order. */
+export function compareRosters(before: AuthoredFileSet, after: AuthoredFileSet): {
+  /** Before and after values for changed rows. */
+  changes: RecordChange[];
+  /** Counts including unchanged rows for each supplied file. */
+  summary: Partial<Record<DataFilename, ChangeCounts>>;
+} {
   const changes: RecordChange[] = [];
   const summary: Partial<Record<DataFilename, ChangeCounts>> = {};
   const files = Object.keys({ ...before.files, ...after.files }).sort() as (keyof AuthoredFileSet["files"])[];

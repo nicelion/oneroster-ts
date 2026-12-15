@@ -48,6 +48,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 	return {
 		id: params.id,
 		districtName: district.name,
+		historicalSettingsUnknown: snapshot?.historicalSettingsUnknown,
 		revisions,
 		latest,
 		selected,

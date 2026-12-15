@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Roster } from '#lib/roster.js';
+import { openDistrict, type Scenario, type Operation } from '@nicelion/oneroster-generator';
+import { requireResult } from './district-roster';
+import { rosterRows } from '#lib/roster.js';
 import type { FileCounts } from '#lib/export-selection.js';
 import type { RosterScenario } from '#lib/roster-scenario.js';
 import { withDatabase } from './district-profiles';
@@ -58,7 +60,7 @@ export function getRosterSnapshot(districtId: string, revision?: number) {
 }
 
 export function readRosterSnapshot(db: DatabaseSync, districtId: string, revision?: number) {
-	const columns = `SELECT ${revisionColumns}, snapshots.dataset, snapshots.file_counts AS counts`;
+	const columns = `SELECT ${revisionColumns}, snapshots.dataset, snapshots.historical_settings_unknown, scenarios.generator_scenario, scenarios.resolved_operations, snapshots.file_counts AS counts`;
 	const row = (
 		revision === undefined
 			? db
@@ -67,11 +69,30 @@ export function readRosterSnapshot(db: DatabaseSync, districtId: string, revisio
 			: db
 					.prepare(`${columns} ${revisionsFrom} AND snapshots.revision = ?`)
 					.get(districtId, revision)
-	) as (RevisionRow & { dataset: string; counts: string }) | undefined;
+	) as
+		| (RevisionRow & {
+				dataset: string;
+				historical_settings_unknown: number;
+				generator_scenario: string | null;
+				resolved_operations: string | null;
+				counts: string;
+		  })
+		| undefined;
 	if (!row) return;
+	const snapshot = requireResult(openDistrict(JSON.parse(row.dataset))).current;
+	if (snapshot.revision + 1 !== row.revision)
+		throw new Error('Inconsistent saved roster revision.');
 	return {
 		...revisionInfo(row),
-		dataset: JSON.parse(row.dataset) as Roster,
+		snapshot,
+		dataset: rosterRows(snapshot.roster),
+		historicalSettingsUnknown: Boolean(row.historical_settings_unknown),
+		generatorScenario: row.generator_scenario
+			? (JSON.parse(row.generator_scenario) as Scenario)
+			: undefined,
+		resolvedOperations: row.resolved_operations
+			? (JSON.parse(row.resolved_operations) as Operation[])
+			: undefined,
 		counts: JSON.parse(row.counts) as FileCounts
 	};
 }

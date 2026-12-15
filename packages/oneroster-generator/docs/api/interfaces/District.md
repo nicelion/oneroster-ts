@@ -82,7 +82,7 @@ Inspect the next user ID for a school without reserving it.
 
 | Parameter | Type |
 | ------ | ------ |
-| `kind` | `"student"` \| `"teacher"` \| `"admin"` \| `"parent"` |
+| `kind` | `"parent"` \| `"student"` \| `"teacher"` \| `"admin"` |
 | `schoolId` | `string` |
 
 #### Returns

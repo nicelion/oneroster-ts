@@ -48,7 +48,7 @@ Values to preserve at selected positions.
 
 ### role
 
-> **role**: `"teacher"` \| `"siteAdministrator"` \| `"aide"` \| `"proctor"` \| `"counselor"` \| `"districtAdministrator"` \| `"principal"` \| `"systemAdministrator"`
+> **role**: `"aide"` \| `"proctor"` \| `"teacher"` \| `"counselor"` \| `"districtAdministrator"` \| `"principal"` \| `"siteAdministrator"` \| `"systemAdministrator"`
 
 Primary school assignment.
 

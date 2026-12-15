@@ -1,4 +1,9 @@
-import { generateFileSet, type DistrictConfig } from '@nicelion/oneroster-generator';
+import {
+	restoreRevision,
+	type Result,
+	generateFileSet,
+	type DistrictConfig
+} from '@nicelion/oneroster-generator';
 import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import { defaultSchoolGrades, type DistrictProfile } from '#lib/district-profile.js';
@@ -59,11 +64,27 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 }
 
 export function generateDistrictBaseline(profile: DistrictProfile): Roster {
-	const generated = generateFileSet(districtConfig(profile));
-	if (!generated.valid) {
+	return rosterRows(requireResult(generateFileSet(districtConfig(profile))));
+}
+
+export function requireResult<T>(result: Result<T>): T {
+	if (!result.valid)
 		throw new RosterInputError(
-			generated.diagnostics.map((d) => [d.path, d.message].filter(Boolean).join(' · ')).join(' ')
+			result.diagnostics.map((d) => [d.path, d.message].filter(Boolean).join(' · ')).join(' ')
 		);
-	}
-	return rosterRows(generated.data);
+	return result.data;
+}
+
+export function savedBaseline(profile: DistrictProfile, dataset: Roster) {
+	const config = districtConfig(profile);
+	const district = dataset.orgs.find((org) => org.type === 'district');
+	const schools = dataset.orgs.filter((org) => org.type === 'school');
+	config.district = { ...config.district, sourcedId: district?.sourcedId };
+	config.schools = schools.map((org) => {
+		const plan =
+			config.schools?.find((school) => school.sourcedId === org.sourcedId) ??
+			config.schools?.find((school) => !school.sourcedId && school.name === org.name);
+		return { ...plan, name: org.name, sourcedId: org.sourcedId };
+	});
+	return requireResult(restoreRevision({ manifest: {}, ...bulkFiles(dataset) }, config));
 }

@@ -44,7 +44,7 @@ IDs retired before import are unknown on this branch.
 
 ### modifications?
 
-> `readonly` `optional` **modifications?**: `Partial`\<`Record`\<`"orgs.csv"` \| `"academicSessions.csv"` \| `"users.csv"` \| `"courses.csv"` \| `"classes.csv"` \| `"enrollments.csv"` \| `"roles.csv"` \| `"categories.csv"` \| `"classResources.csv"` \| `"courseResources.csv"` \| `"demographics.csv"` \| `"lineItemLearningObjectiveIds.csv"` \| `"lineItems.csv"` \| `"lineItemScoreScales.csv"` \| `"resources.csv"` \| `"resultLearningObjectiveIds.csv"` \| `"results.csv"` \| `"resultScoreScales.csv"` \| `"scoreScales.csv"` \| `"userProfiles.csv"` \| `"userResources.csv"`, `Record`\<`string`, `string`\>\>\>
+> `readonly` `optional` **modifications?**: `Partial`\<`Record`\<`"academicSessions.csv"` \| `"categories.csv"` \| `"classes.csv"` \| `"classResources.csv"` \| `"courses.csv"` \| `"courseResources.csv"` \| `"demographics.csv"` \| `"enrollments.csv"` \| `"lineItemLearningObjectiveIds.csv"` \| `"lineItems.csv"` \| `"lineItemScoreScales.csv"` \| `"orgs.csv"` \| `"resources.csv"` \| `"resultLearningObjectiveIds.csv"` \| `"results.csv"` \| `"resultScoreScales.csv"` \| `"roles.csv"` \| `"scoreScales.csv"` \| `"userProfiles.csv"` \| `"userResources.csv"` \| `"users.csv"`, `Record`\<`string`, `string`\>\>\>
 
 Last changed UTC timestamp by file and sourced ID.
 
