@@ -30,9 +30,6 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 		},
 		schools: profile.schools.map(
 			({ name, sourcedId, abbreviation, counts, grades, courseDetails }) => {
-				const customTitles = courseDetails?.some(
-					({ title }, index) => title && index < counts.coursesPerSchool
-				);
 				return {
 					name,
 					sourcedId: sourcedId || undefined,
@@ -48,10 +45,10 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 					},
 					courses:
 						courseDetails &&
-						Array.from({ length: counts.coursesPerSchool }, (_, index) => ({
-							...courseDetails[index],
-							title: customTitles ? courseDetails[index]?.title || `Course ${index + 1}` : undefined
-						}))
+						Array.from(
+							{ length: counts.coursesPerSchool },
+							(_, index) => courseDetails[index] ?? {}
+						)
 				};
 			}
 		),
@@ -62,15 +59,6 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 }
 
 export function generateDistrictBaseline(profile: DistrictProfile): Roster {
-	for (const { name, counts, courseDetails } of profile.schools) {
-		if (
-			courseDetails === undefined &&
-			counts.classesPerSchool > 0 &&
-			counts.coursesPerSchool === 0
-		) {
-			throw new RosterInputError(`Add at least one course to generate classes at ${name}.`);
-		}
-	}
 	const generated = generateFileSet(districtConfig(profile));
 	if (!generated.valid) {
 		throw new RosterInputError(

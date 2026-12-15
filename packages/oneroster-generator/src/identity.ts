@@ -13,6 +13,7 @@ const files = {
 /** Entity kinds with independently configurable ID formats. */
 export type IdKind = keyof typeof files;
 type Space = typeof files[IdKind];
+export const identitySpaces = [...new Set(Object.values(files))];
 /** All issued and retired IDs by CSV file, including one shared user namespace. */
 export type IdReservations = Partial<Record<Space, string[]>>;
 
@@ -58,7 +59,7 @@ export class IdAllocator {
   private readonly next = new Map<string, number>();
 
   constructor(history: IdReservations = {}) {
-    for (const file of new Set(Object.values(files))) {
+    for (const file of identitySpaces) {
       if (history[file]) this.used.set(file, new Set(history[file]));
     }
   }

@@ -1,3 +1,5 @@
+import { resolveConfig } from '@nicelion/oneroster-generator';
+import { districtConfig } from '#lib/server/district-roster.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { parseCourseSubjects, type CourseDetails } from '#lib/district-profile.js';
@@ -21,12 +23,14 @@ export const load: PageServerLoad = ({ params }) => {
 		districtId: params.id,
 		districtName: district.name,
 		schoolName: school.name,
+		terms: district.calendar.terms.map((term) => term.title),
 		courseDetails: Array.from({ length: school.counts.coursesPerSchool }, (_, index) => {
 			const course = school.courseDetails?.[index];
 			return {
 				title: course?.title ?? '',
 				subjects: course?.subjects?.join(', ') ?? '',
-				sections: String(course?.sections ?? '')
+				sections: String(course?.sections ?? ''),
+				terms: course?.terms ?? []
 			};
 		}),
 		defaultClassCount: school.counts.classesPerSchool,
@@ -51,11 +55,15 @@ export const actions: Actions = {
 		const courseDetails = formData.getAll('title').map((title, index) => ({
 			title: text(title),
 			subjects: text(subjects[index]),
-			sections: text(sections[index])
+			sections: text(sections[index]),
+			terms: formData.getAll('terms.' + index).map(text)
 		}));
-		const values = { courseDetails };
+		const target = text(formData.get('target') ?? undefined);
+		const values = { courseDetails, target };
+		if (!/^\d+$/.test(target))
+			return fail(400, { values, error: 'Enter a nonnegative whole number for the class target.' });
 		const courses: CourseDetails[] = [];
-		for (const [index, { title, subjects, sections }] of courseDetails.entries()) {
+		for (const [index, { title, subjects, sections, terms }] of courseDetails.entries()) {
 			const count = sections === '' ? undefined : Number(sections);
 			if (count !== undefined && (!/^\d+$/.test(sections) || !Number.isSafeInteger(count))) {
 				return fail(400, {
@@ -67,12 +75,17 @@ export const actions: Actions = {
 			courses.push({
 				title,
 				subjects: subjectNames.length ? subjectNames : undefined,
+				terms: terms.length ? terms : undefined,
 				sections: count
 			});
 		}
 
 		school.counts.coursesPerSchool = courses.length;
+		school.counts.classesPerSchool = Number(target);
 		school.courseDetails = courses;
+		const preview = resolveConfig(districtConfig(district));
+		if (!preview.valid)
+			return fail(400, { values, error: preview.diagnostics.map((d) => d.message).join(' ') });
 		if (!updateDistrictProfile(params.id, district)) error(404, 'District profile not found.');
 		redirect(303, resolve('/districts/[id]', { id: params.id }));
 	}

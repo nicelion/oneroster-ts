@@ -1,3 +1,4 @@
+import { planCourses, type ResolvedCourse } from "./courses.js";
 import { idFormats, type IdKind } from "./identity.js";
 import { calendar, checkCalendar, resolveCalendar } from "./calendar.js";
 import { previewEmail, previewUsername } from "./addresses.js";
@@ -102,8 +103,11 @@ export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schoo
   seed: number;
   /** Effective district defaults. */
   defaults: ResolvedSettings;
-  /** Schools after inheritance and overrides. */
-  schools: (SchoolConfig & ResolvedSettings)[];
+  /** Schools after inheritance and overrides. Each counts.classes is the actual total. */
+  schools: (Omit<SchoolConfig & ResolvedSettings, "courses"> & {
+    /** Courses and section allocations in generation order. */
+    courses: ResolvedCourse[];
+  })[];
 };
 
 const base: ResolvedSettings = {
@@ -184,7 +188,8 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   function checkCourses(plan: z.infer<typeof settings>, path: string) {
     checkChoices(plan.terms, path + ".terms");
     plan.courses?.forEach((course, i) => checkChoices(course.terms, path + ".courses[" + i + "].terms"));
-    if (plan.courses && plan.counts?.courses !== undefined && plan.counts.courses !== plan.courses.length) {
+    const courses = plan.courses ?? defaults?.courses;
+    if (courses && plan.counts?.courses !== undefined && plan.counts.courses !== courses.length) {
       diagnostics.push({
         severity: "error", code: "conflicting_input", path: path + ".counts.courses",
         message: "The course count must match the supplied course list."
@@ -220,24 +225,30 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   const plans: SchoolConfig[] = schools ?? Array.from({ length: schoolCount ?? 2 }, () => ({}));
   const effectiveSchools = plans.map((plan, index) => {
     const effective = inherit(resolved, plan);
-    const { counts, courses, terms } = effective;
+    const { counts, terms } = effective;
     for (const group of ["students", "parents", "teachers", "admins"] as const) {
       const count = group === "parents" ? counts.students * counts.parentsPerStudent : counts[group];
       checkOverrides(plan.overrides?.[group], count, effective.grades, `schools[${index}].overrides.${group}`, diagnostics);
     }
+    if (!counts.courses && counts.classes) {
+      diagnostics.push({
+        severity: "error", code: "classes_without_courses", path: "schools[" + index + "].counts.classes",
+        message: "Add at least one course to generate classes or set the class target to zero."
+      });
+    }
+    const courses = planCourses(counts, effective.courses, terms);
+    counts.classes = courses.reduce((total, course) => total + course.sections, 0);
     if (!terms) {
-      const missing = courses?.findIndex((course, i) =>
-        !course.terms && (course.sections === undefined ? i < counts.classes : course.sections > 0)
-      );
-      if (missing === undefined ? counts.classes > 0 : missing >= 0) {
+      const missing = courses.findIndex(course => !course.terms && course.sections > 0);
+      if (missing >= 0) {
         diagnostics.push({
           severity: "error", code: "ambiguous_term",
-          path: "schools[" + index + "]" + (missing === undefined ? "" : ".courses[" + missing + "]") + ".terms",
+          path: "schools[" + index + "]" + (!effective.courses ? "" : ".courses[" + missing + "]") + ".terms",
           message: "Select terms for scheduled classes when the calendar contains multiple terms."
         });
       }
     }
-    return { ...plan, ...effective, idFormats: { ...config.idFormats, ...plan.idFormats } };
+    return { ...plan, ...effective, courses, idFormats: { ...config.idFormats, ...plan.idFormats } };
   });
   function checkTemplates(school: ResolvedSettings, path: string, schoolAbbreviation?: string) {
     for (const field of ["emails", "usernames"] as const) {

@@ -57,9 +57,9 @@ function buildDistrict(plan: ResolvedDistrictConfig, ids: IdAllocator, path: str
     districtDefaults: plan.district?.name ? [{ ...plan.district, name: plan.district.name }] : [],
     schoolDefaults: plan.schools.map(({ name, sourcedId, grades, counts, domain, courses }) => ({
       name, sourcedId, gradeBands: grades, domain,
-      courseNames: courses?.some(course => course.title) ? courses.map((course, index) => course.title || `Course ${index + 1}`) : undefined,
-      subjectsPerCourse: courses?.map(course => course.subjects),
-      sectionsPerCourse: courses?.map(course => course.sections),
+      courseNames: courses.map(course => course.title),
+      subjectsPerCourse: courses.map(course => course.subjects),
+      sectionsPerCourse: courses.map(course => course.sections),
       counts: {
         studentsPerSchool: counts.students, teachersPerSchool: counts.teachers, adminsPerSchool: counts.admins,
         parentsPerStudent: counts.parentsPerStudent, coursesPerSchool: counts.courses, classesPerSchool: counts.classes
