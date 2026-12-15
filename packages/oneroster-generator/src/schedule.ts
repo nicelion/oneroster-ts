@@ -1,17 +1,21 @@
+import { reference, type TemporaryReference } from "./references.js";
 import { z } from "zod";
 import { checkCalendar, session } from "./calendar.js";
 import type { GeneratorDiagnostic } from "./config.js";
 import type { OperationContext } from "./scenario.js";
 
-const create = session.extend({
+const named = session.extend({ ref: z.string().optional() });
+const create = named.extend({
   kind: z.literal("create-school-year"),
-  terms: z.array(session).min(1).readonly()
+  terms: z.array(named).min(1).readonly()
 });
 
 /** Append a dated school year and its terms. The year number comes from the end date. */
 export interface CreateSchoolYear {
   /** Add a calendar without changing the prior schedule. */
   kind: "create-school-year";
+  /** Temporary name scoped to this scenario. */
+  ref?: string;
   /** Name for the year. */
   title: string;
   /** Inclusive calendar date. */
@@ -20,6 +24,8 @@ export interface CreateSchoolYear {
   endDate: string;
   /** Ordered terms within this year. */
   terms: readonly {
+    /** Temporary name scoped to this scenario. */
+    ref?: string;
     /** Unique name within the year. */
     title: string;
     /** Inclusive term start. */
@@ -52,9 +58,12 @@ export function addSchoolYear(context: OperationContext, operation: CreateSchool
   const files = context.draft.roster.files;
   const rows = [...(files["academicSessions.csv"]?.rows ?? [])];
   rows.push({ title, startDate, endDate, type: "schoolYear", schoolYear, sourcedId });
-  for (const [index, term] of terms.entries()) {
+  context.references.bind(context, operation.ref, "schoolYear", sourcedId);
+  for (const [index, { ref, ...term }] of terms.entries()) {
+    const termId = allocate(context, "term", schoolYear, sourcedId + "-term-" + (index + 1));
+    context.references.bind(context, ref, "term", termId, `terms[${index}].ref`);
     rows.push({ ...term, type: "term", schoolYear, parentSourcedId: sourcedId,
-      sourcedId: allocate(context, "term", schoolYear, sourcedId + "-term-" + (index + 1)) });
+      sourcedId: termId });
   }
   files["academicSessions.csv"] = { mode: "bulk", rows };
   context.calendar.yearId = sourcedId;
@@ -68,7 +77,7 @@ const copy = z.strictObject({
   kind: z.literal("copy-class-schedule"),
   sourceYearId: id,
   destination: z.discriminatedUnion("kind", [
-    z.strictObject({ kind: z.literal("created"), termMappings: mappings(z.int().nonnegative()) }),
+    z.strictObject({ kind: z.literal("created"), yearId: reference.optional(), termMappings: mappings(z.union([z.int().nonnegative(), reference])) }),
     z.strictObject({ kind: z.literal("saved"), yearId: id, termMappings: mappings(id) })
   ])
 });
@@ -92,8 +101,10 @@ export interface CopyClassSchedule {
     | {
         /** Use the year added earlier in the same scenario. */
         kind: "created";
-        /** Select new terms by zero-based index. */
-        termMappings: readonly TermMapping<number>[];
+        /** Optionally identify the new year by its temporary name. */
+        yearId?: TemporaryReference;
+        /** Select new terms by temporary name or zero-based index. */
+        termMappings: readonly TermMapping<number | TemporaryReference>[];
       }
     | {
         /** Use an existing year. */
@@ -110,7 +121,10 @@ export function copySchedule(context: OperationContext, operation: CopyClassSche
   const files = context.draft.roster.files;
   const sessions = files["academicSessions.csv"]?.rows ?? [];
   const { sourceYearId, destination } = operation;
-  const yearId = destination.kind === "created" ? context.calendar.yearId : destination.yearId;
+  const yearId = destination.kind === "saved" ? destination.yearId
+    : destination.yearId ? context.references.resolve(context, destination.yearId, "schoolYear", "destination.yearId")
+    : context.calendar.yearId;
+  if (destination.yearId && !yearId) return;
   const target = sessions.find(row => row.type === "schoolYear" && row.sourcedId === yearId);
   if (!target) return context.fail("invalid_year", "Choose or create the destination school year.", "destination");
   if (sourceYearId === yearId) return context.fail("invalid_year", "Choose a destination school year different from the source.");
@@ -119,9 +133,12 @@ export function copySchedule(context: OperationContext, operation: CopyClassSche
   const origin = sessions.filter(row => row.type === "term" && row.parentSourcedId === sourceYearId);
   const terms = sessions.filter(row => row.type === "term" && row.parentSourcedId === yearId);
   const termMappings = destination.kind === "saved" ? destination.termMappings :
-    destination.termMappings.map(({ sourceTermId, destinationTerms }) => ({
-      sourceTermId, destinationTerms: destinationTerms.map(index => terms[index]?.sourcedId ?? "")
+    destination.termMappings.map(({ sourceTermId, destinationTerms }, i) => ({
+      sourceTermId, destinationTerms: destinationTerms.map((value, j) => typeof value === "number"
+        ? terms[value]?.sourcedId ?? ""
+        : context.references.resolve(context, value, "term", `destination.termMappings[${i}].destinationTerms[${j}]`) ?? "")
     }));
+  if (context.diagnostics.some(issue => issue.operationIndex === context.index && issue.severity === "error")) return;
   operation.destination = { kind: "saved", yearId: target.sourcedId, termMappings };
   const mapped = new Map<string, Set<string>>();
   for (const { sourceTermId, destinationTerms } of termMappings) {
