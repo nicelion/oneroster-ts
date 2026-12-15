@@ -60,7 +60,16 @@ const settings = z.strictObject({
   emails: templates.optional(),
   domain: text.optional()
 });
-const school = identity.extend({ ...settings.shape, idFormats: idFormats.optional() });
+const person = z.strictObject({
+  index: count, sourcedId: text.optional(), givenName: text.optional(), familyName: text.optional(),
+  email: text.optional(), username: text.optional()
+});
+export const studentOverride = person.extend({ grade: text.optional() });
+export const personOverride = person;
+const overrides = z.strictObject({
+  students: z.array(studentOverride), parents: z.array(person), teachers: z.array(person), admins: z.array(person)
+}).partial();
+const school = identity.extend({ overrides: overrides.optional(), ...settings.shape, idFormats: idFormats.optional() });
 const district = z.strictObject({
   seed: count.optional(),
   calendar: calendar.optional(),
@@ -137,6 +146,22 @@ function inherit(parent: ResolvedSettings, input: z.infer<typeof settings> = {})
   };
 }
 
+export function checkOverrides(items: z.infer<typeof studentOverride>[] | undefined, count: number,
+  grades: string[], path: string, diagnostics: GeneratorDiagnostic[]) {
+  const seen = new Set<number>();
+  items?.forEach(({ index, grade }, i) => {
+    const location = path + "[" + i + "]";
+    if (index >= count || seen.has(index)) diagnostics.push({
+      severity: "error", path: location + ".index", code: index >= count ? "invalid_index" : "duplicate_index",
+      message: "Choose a unique zero-based index within the requested count."
+    });
+    seen.add(index);
+    if (grade && !grades.includes(grade)) diagnostics.push({
+      severity: "error", path: location + ".grade", code: "invalid_grade", message: "Choose a grade offered at this school."
+    });
+  });
+}
+
 /** Preview effective generation settings without generating any roster records. */
 export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfig> {
   const parsed = district.safeParse(input);
@@ -203,6 +228,10 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   const effectiveSchools = plans.map((plan, index) => {
     const effective = inherit(resolved, plan);
     const { counts, terms } = effective;
+    for (const group of ["students", "parents", "teachers", "admins"] as const) {
+      const count = group === "parents" ? counts.students * counts.parentsPerStudent : counts[group];
+      checkOverrides(plan.overrides?.[group], count, effective.grades, `schools[${index}].overrides.${group}`, diagnostics);
+    }
     if (!counts.courses && counts.classes) {
       diagnostics.push({
         severity: "error", code: "classes_without_courses", path: "schools[" + index + "].counts.classes",
