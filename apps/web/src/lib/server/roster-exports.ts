@@ -1,3 +1,5 @@
+import { generateDelta, type Snapshot } from '@nicelion/oneroster-generator';
+import { createOneRoster, type AuthoredFileSet } from '@nicelion/oneroster-ts';
 import { randomUUID } from 'node:crypto';
 import { bulkFiles, type Roster } from '#lib/roster.js';
 import {
@@ -38,10 +40,17 @@ export function listExports(districtId: string) {
 		(db) =>
 			db
 				.prepare(
-					`SELECT id, filename, created_at AS createdAt, source_revision AS revision
-		 FROM roster_exports WHERE district_id = ? ORDER BY created_at DESC, rowid DESC`
+					`SELECT id, filename, created_at AS createdAt, source_revision AS revision, previous_revision AS previousRevision
+			 FROM roster_exports LEFT JOIN delta_exports ON export_id = id
+			 WHERE roster_exports.district_id = ? ORDER BY created_at DESC, roster_exports.rowid DESC`
 				)
-				.all(districtId) as { id: string; filename: string; createdAt: string; revision: number }[]
+				.all(districtId) as {
+				id: string;
+				filename: string;
+				createdAt: string;
+				revision: number;
+				previousRevision: number | null;
+			}[]
 	);
 }
 
@@ -80,6 +89,19 @@ export function saveBulkExport(districtId: string, requested?: ExportFile[], rev
 	);
 }
 
+export function saveDeltaExport(districtId: string, previousRevision: number, revision: number) {
+	const previous = getExportSource(districtId, previousRevision);
+	const current = getExportSource(districtId, revision);
+	const delta = generateDelta(previous.snapshot, current.snapshot);
+	if (!delta.valid)
+		throw new RosterInputError(delta.diagnostics.find((d) => d.severity === 'error')!.message);
+	return saveExportArchive(districtId, revision, current.dataset, {
+		previousRevision,
+		receiver: previous.snapshot,
+		exchange: delta.data
+	});
+}
+
 function publishedUserIds(districtId: string) {
 	return withDatabase((db) => {
 		const rows = db
@@ -90,7 +112,8 @@ function publishedUserIds(districtId: string) {
 			 JOIN json_each(file.headers) AS header ON header.value = 'sourcedId'
 			 JOIN export_rows AS row ON row.export_id = archive.id AND row.file = file.name
 			 LEFT JOIN bulk_omission_tests AS omission ON omission.export_id = archive.id
-			 WHERE archive.district_id = ? AND omission.export_id IS NULL`
+			 LEFT JOIN delta_exports AS delta ON delta.export_id = archive.id
+			 WHERE archive.district_id = ? AND omission.export_id IS NULL AND delta.export_id IS NULL`
 			)
 			.all(districtId);
 		return new Set(rows.map(({ sourcedId }) => String(sourcedId)));
@@ -130,7 +153,10 @@ function saveExportArchive(
 	districtId: string,
 	revision: number,
 	dataset: Roster,
-	test?: { omission: BulkOmission } | { customFiles: true }
+	test?:
+		| { omission: BulkOmission }
+		| { customFiles: true }
+		| { previousRevision: number; receiver: Snapshot; exchange: AuthoredFileSet }
 ) {
 	const district = dataset.orgs.find((org) => org.type === 'district');
 	const districtSlug =
@@ -139,8 +165,12 @@ function saveExportArchive(
 			.replace(/[^a-z0-9]+/g, '-')
 			.replace(/^-|-$/g, '')
 			.slice(0, 80) || 'district';
-	const written = binding.write(
-		{
+	const delta = test && 'exchange' in test ? test : undefined;
+	const writer = delta
+		? createOneRoster({ version: '1.2', receiverSnapshot: delta.receiver.roster })
+		: binding;
+	const written = writer.write(
+		delta?.exchange ?? {
 			...bulkFiles(dataset),
 			manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
 		},
@@ -148,13 +178,13 @@ function saveExportArchive(
 	);
 	if (!written.valid) throw new RosterInputError(validationMessage(written.diagnostics));
 	const zip = written.data;
-	const parsed = binding.parse(zip, { includeCsv: true });
+	const parsed = writer.parse(zip, { includeCsv: true });
 	if (!parsed.valid) throw new RosterInputError(validationMessage(parsed.diagnostics));
 
 	const id = randomUUID();
 	const createdAt = new Date().toISOString();
 	const omission = test && 'omission' in test ? test.omission : undefined;
-	const kind = omission ? 'bulk-omission' : test ? 'bulk-custom-files' : 'bulk';
+	const kind = delta ? 'delta' : omission ? 'bulk-omission' : test ? 'bulk-custom-files' : 'bulk';
 	const filename = `${districtSlug}-${kind}-${id.slice(0, 8)}.zip`;
 	withDatabase((db) => {
 		db.exec('BEGIN');
@@ -163,6 +193,10 @@ function saveExportArchive(
 				`INSERT INTO roster_exports (id, district_id, source_revision, created_at, filename, zip)
 				 VALUES (?, ?, ?, ?, ?, ?)`
 			).run(id, districtId, revision, createdAt, filename, zip);
+			if (delta)
+				db.prepare(
+					'INSERT INTO delta_exports (export_id,district_id,previous_revision) VALUES (?,?,?)'
+				).run(id, districtId, delta.previousRevision);
 			if (omission) {
 				db.prepare('INSERT INTO bulk_omission_tests (export_id, details) VALUES (?, ?)').run(
 					id,
@@ -202,12 +236,19 @@ export function readExportPreview(
 	return withDatabase((db) => {
 		const record = db
 			.prepare(
-				`SELECT filename, created_at AS createdAt, source_revision AS revision, details
-			 FROM roster_exports LEFT JOIN bulk_omission_tests ON export_id = id
-			 WHERE id = ? AND district_id = ?`
+				`SELECT filename, created_at AS createdAt, source_revision AS revision, previous_revision AS previousRevision, details
+			 FROM roster_exports LEFT JOIN bulk_omission_tests ON bulk_omission_tests.export_id = id
+			 LEFT JOIN delta_exports ON delta_exports.export_id = id WHERE id = ? AND roster_exports.district_id = ?`
 			)
 			.get(id, districtId) as
-			{ filename: string; createdAt: string; revision: number; details: string | null } | undefined;
+			| {
+					filename: string;
+					createdAt: string;
+					revision: number;
+					previousRevision: number | null;
+					details: string | null;
+			  }
+			| undefined;
 		if (!record) return;
 		const { details, ...archive } = record;
 		const files = db

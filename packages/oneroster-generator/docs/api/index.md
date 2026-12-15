@@ -100,6 +100,7 @@ sidebar_position: 10
 | [createSchoolYear](functions/createSchoolYear.md) | Build a school year. |
 | [createTerm](functions/createTerm.md) | Build a term under an existing school year. |
 | [generateBaseline](functions/generateBaseline.md) | Generate and retain one complete district, ready for storage or independent sessions. |
+| [generateDelta](functions/generateDelta.md) | Build a detached exchange of net changes since the receiver's saved revision. |
 | [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
 | [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
 | [generateParents](functions/generateParents.md) | Build a request to link each new parent to the listed students. |

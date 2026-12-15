@@ -24,13 +24,14 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 	const database = new DatabaseSync(filename);
 	try {
 		database.exec('PRAGMA busy_timeout = 5000');
-		if (database.prepare('PRAGMA user_version').get()?.user_version !== 3) {
+		if (database.prepare('PRAGMA user_version').get()?.user_version !== 4) {
 			database.exec('BEGIN IMMEDIATE');
 			try {
 				const version = database.prepare('PRAGMA user_version').get()?.user_version;
 				if (version === 2) migrateDistricts(database, filename, readDistrictProfile);
 				else if (
 					version !== 3 &&
+					version !== 4 &&
 					(version !== 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get())
 				) {
 					throw new Error('Incompatible district database. Set ONEROSTER_WEB_DB to a fresh path.');
@@ -76,6 +77,12 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS delta_exports (
+				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
+				district_id TEXT NOT NULL,
+				previous_revision INTEGER NOT NULL,
+				FOREIGN KEY (district_id, previous_revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS bulk_omission_tests (
 				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
 				details TEXT NOT NULL CHECK (json_valid(details))
@@ -110,7 +117,7 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				duplicate_assignments TEXT NOT NULL
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS receiver_observations_by_export ON receiver_observations(export_id);
-			PRAGMA user_version = 3;
+			PRAGMA user_version = 4;
 			COMMIT;
 		`);
 			} catch (cause) {
@@ -194,6 +201,7 @@ export function deleteDistrictProfile(id: string): void {
 			for (const table of [
 				'receiver_observations',
 				'bulk_omission_tests',
+				'delta_exports',
 				'export_rows',
 				'export_files'
 			]) {

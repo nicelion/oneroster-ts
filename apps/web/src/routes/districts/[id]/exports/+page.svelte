@@ -104,6 +104,36 @@
 		</div>
 		<button class="primary-button" disabled={submitting}>Create complete Bulk export</button>
 	</form>
+	{#if data.revision > 1}
+		<form
+			method="POST"
+			action="?/delta"
+			use:enhance={submit}
+			class="mt-4 flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+		>
+			<input type="hidden" name="revision" value={data.revision} />
+			<div>
+				<h2 class="text-lg font-semibold">Delta export</h2>
+				<p class="mt-1 text-sm text-slate-600">
+					Send only net changes through revision {data.revision}. If nothing changed, the ZIP
+					contains only the manifest.
+				</p>
+				<label class="mt-3 block text-sm font-medium">
+					Receiver revision
+					<select class="form-input" name="previousRevision">
+						{#each data.revisions as item (item.revision)}
+							{#if item.revision < data.revision}
+								<option value={item.revision} selected={item.revision === data.revision - 1}>
+									Revision {item.revision} ({item.scenario?.effectiveDate ?? 'baseline'})
+								</option>
+							{/if}
+						{/each}
+					</select>
+				</label>
+			</div>
+			<button class="primary-button" disabled={submitting}>Create Delta export</button>
+		</form>
+	{/if}
 	<details class="mt-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
 		<summary class="cursor-pointer font-semibold">Custom file-selection test</summary>
 		<form method="POST" action="?/custom" use:enhance={submit} class="mt-4">
@@ -202,7 +232,9 @@
 							<time datetime={item.createdAt}>
 								{item.createdAt.slice(0, 19).replace('T', ' ')} UTC
 							</time>
-							<span aria-hidden="true"> · </span> Roster revision {item.revision}
+							<span aria-hidden="true"> · </span>
+							{#if item.previousRevision}Delta from revision {item.previousRevision} to {item.revision}{:else}Roster
+								revision {item.revision}{/if}
 						</p>
 					</div>
 					<a

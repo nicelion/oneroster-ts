@@ -54,6 +54,24 @@ Replay a reviewed proposal and advance only on an exact match.
 
 ***
 
+### deltaSince()
+
+> **deltaSince**(`previous`): [`Result`](../type-aliases/Result.md)\<[`AuthoredFileSet`](/library/api/type-aliases/AuthoredFileSet)\>
+
+Export net changes since an ancestor of this revision.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `previous` | [`Snapshot`](Snapshot.md) |
+
+#### Returns
+
+[`Result`](../type-aliases/Result.md)\<[`AuthoredFileSet`](/library/api/type-aliases/AuthoredFileSet)\>
+
+***
+
 ### preview()
 
 > **preview**(`scenario`): [`Result`](../type-aliases/Result.md)\<[`Preview`](Preview.md)\>
