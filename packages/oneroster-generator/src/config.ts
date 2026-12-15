@@ -1,0 +1,171 @@
+import { defaultPrefixes } from "./engine.js";
+import { z } from "zod";
+
+/** A configuration or roster diagnostic. */
+export interface GeneratorDiagnostic {
+  /** Errors prevent generation. Warnings accompany successful results. */
+  severity: "error" | "warning";
+  /** Stable machine-readable reason. */
+  code: string;
+  /** Human-readable description. */
+  message: string;
+  /** Configuration location, using zero-based array indexes. */
+  path?: string;
+}
+
+/** A successful value or failure diagnostics without a partial value. */
+export type Result<T> =
+  | {
+      /** Generation succeeded. */
+      valid: true;
+      /** Complete result. */
+      data: T;
+      /** Non-blocking warnings. */
+      diagnostics: GeneratorDiagnostic[];
+    }
+  | {
+      /** Generation failed. */
+      valid: false;
+      /** Reasons generation failed. */
+      diagnostics: GeneratorDiagnostic[];
+    };
+
+const count = z.int().nonnegative();
+const text = z.string().refine(value => value.trim().length > 0);
+const counts = z.strictObject({
+  students: count, teachers: count, admins: count, parentsPerStudent: count, courses: count, classes: count
+});
+const identity = z.strictObject({
+  name: text.optional(), sourcedId: text.optional(), abbreviation: text.optional()
+});
+const course = z.strictObject({
+  title: z.string().optional(), subjects: z.array(text).optional(), sections: count.optional()
+});
+const calendar = z.strictObject({
+  title: text, year: text, startDate: text, endDate: text,
+  termTitle: text, termStartDate: text, termEndDate: text
+}).partial();
+const settings = z.strictObject({
+  counts: counts.partial().optional(),
+  grades: z.array(text).min(1).optional(),
+  courses: z.array(course).optional(),
+  domain: text.optional()
+});
+const school = identity.extend(settings.shape);
+const district = z.strictObject({
+  seed: count.optional(),
+  calendar: calendar.optional(),
+  idPrefixes: z.partialRecord(z.enum(Object.keys(defaultPrefixes) as (keyof typeof defaultPrefixes)[]), text).optional(),
+  district: identity.optional(),
+  defaults: settings.optional(),
+  schools: z.array(school).optional(),
+  schoolCount: count.max(10000).optional(),
+  systemName: text.optional(),
+  systemCode: text.optional()
+});
+
+/** Seed, district identity, defaults, and either a school list or count. */
+export type DistrictConfig = z.infer<typeof district>;
+/** Organization identity and settings specific to a single school. */
+export type SchoolConfig = z.infer<typeof school>;
+type ResolvedSettings = { courses?: z.infer<typeof course>[]; counts: z.infer<typeof counts>; grades: string[]; domain: string };
+/** The effective settings for every school in generation order. */
+export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schools" | "defaults"> & {
+  /** Seed used for this district. */
+  seed: number;
+  /** Effective district defaults. */
+  defaults: ResolvedSettings;
+  /** Schools after inheritance and overrides. */
+  schools: (SchoolConfig & ResolvedSettings)[];
+};
+
+const base: ResolvedSettings = {
+  counts: { students: 100, teachers: 10, admins: 2, parentsPerStudent: 2, courses: 6, classes: 12 },
+  grades: ["09", "10", "11", "12"],
+  domain: "example.edu"
+};
+
+function inherit(parent: ResolvedSettings, input: z.infer<typeof settings> = {}): ResolvedSettings {
+  const courses = input.courses ?? parent.courses;
+  const counts = { ...parent.counts };
+  for (const key of Object.keys(counts) as (keyof typeof counts)[]) {
+    counts[key] = input.counts?.[key] ?? counts[key];
+  }
+  if (courses) counts.courses = courses.length;
+  return {
+    counts, courses,
+    grades: [...(input.grades ?? parent.grades)],
+    domain: input.domain ?? parent.domain
+  };
+}
+
+/** Preview effective generation settings without generating any roster records. */
+export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfig> {
+  const parsed = district.safeParse(input);
+  if (!parsed.success) return invalidConfig(parsed.error);
+  const { schoolCount, schools, defaults, ...config } = parsed.data;
+  if (schoolCount !== undefined && schools !== undefined) {
+    return { valid: false, diagnostics: [{
+      severity: "error", code: "conflicting_input", path: "schoolCount",
+      message: "Choose either schools or schoolCount."
+    }] };
+  }
+  const diagnostics: GeneratorDiagnostic[] = [];
+  function checkCourses(plan: z.infer<typeof settings>, path: string) {
+    if (plan.courses && plan.counts?.courses !== undefined && plan.counts.courses !== plan.courses.length) {
+      diagnostics.push({
+        severity: "error", code: "conflicting_input", path: path + ".counts.courses",
+        message: "The course count must match the supplied course list."
+      });
+    }
+  }
+  if (defaults) checkCourses(defaults, "defaults");
+  const fixedIds = new Set([config.district?.sourcedId]);
+  schools?.forEach((plan, index) => {
+    checkCourses(plan, `schools[${index}]`);
+    if (!plan.sourcedId) return;
+    if (fixedIds.has(plan.sourcedId)) {
+      diagnostics.push({
+        severity: "error", code: "conflicting_input", path: `schools[${index}].sourcedId`,
+        message: "Organization IDs must be unique."
+      });
+    }
+    fixedIds.add(plan.sourcedId);
+  });
+  if (diagnostics.length) return { valid: false, diagnostics };
+  const resolved = inherit(base, defaults);
+  const plans: SchoolConfig[] = schools ?? Array.from({ length: schoolCount ?? 2 }, () => ({}));
+  return {
+    valid: true,
+    diagnostics: [],
+    data: {
+      ...config,
+      seed: config.seed ?? 42,
+      defaults: resolved,
+      schools: plans.map(plan => ({ ...plan, ...inherit(resolved, plan) }))
+    }
+  };
+}
+
+export function invalidConfig(error: z.ZodError): Result<never> {
+  const diagnostics: GeneratorDiagnostic[] = [];
+  for (const issue of error.issues) {
+    const path = issue.path.map((part, index) =>
+      typeof part === "number" ? `[${part}]` : (index ? "." : "") + String(part)
+    ).join("");
+    if (issue.code === "unrecognized_keys") {
+      for (const key of issue.keys) {
+        diagnostics.push({
+          severity: "error", code: "unknown_key", path: path ? path + "." + key : key,
+          message: "Unknown generation setting."
+        });
+      }
+    } else {
+      diagnostics.push({
+        severity: "error", code: "invalid_value", path: path || "$",
+        message: "Invalid generation setting."
+      });
+    }
+  }
+  return { valid: false, diagnostics };
+}

@@ -72,9 +72,9 @@ Grade bands for generated students, courses, and classes at this school.
 
 ***
 
-### name
+### name?
 
-> **name**: `string`
+> `optional` **name?**: `string`
 
 School name to write into orgs.csv.
 

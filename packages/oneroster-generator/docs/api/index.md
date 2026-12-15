@@ -12,7 +12,9 @@ sidebar_position: 10
 | Interface | Description |
 | ------ | ------ |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
+| [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
 | [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
+| [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
 | [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
@@ -21,9 +23,14 @@ sidebar_position: 10
 
 | Type Alias | Description |
 | ------ | ------ |
+| [DistrictConfig](type-aliases/DistrictConfig.md) | Seed, district identity, defaults, and either a school list or count. |
 | [ExportViolation](type-aliases/ExportViolation.md) | Target the original row by exact filename and ID. A duplicate appends a copy of the row. |
+| [FileSetConfig](type-aliases/FileSetConfig.md) | A single district recipe or ordered recipes sharing an exchange. |
 | [GeneratedDataFile](type-aliases/GeneratedDataFile.md) | Selector for one of the seven files produced by the synthetic roster generator. |
 | [InvalidExportResult](type-aliases/InvalidExportResult.md) | Outcome of fixture setup. Only a successful setup returns an artifact. |
+| [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
+| [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
+| [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
 
 ## Functions
@@ -31,4 +38,6 @@ sidebar_position: 10
 | Function | Description |
 | ------ | ------ |
 | [createInvalidExport](functions/createInvalidExport.md) | Test only. Check serialized CSVs or ZIP bytes, change the parsed CSV cell preview, then check the new artifact with the same reference policy. Save the returned artifact separately for retries. A failed setup exposes no artifact. |
+| [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
 | [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
+| [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |

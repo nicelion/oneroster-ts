@@ -6,6 +6,9 @@ import { pathToFileURL } from "node:url";
 import { createOneRoster, type Diagnostic, type Mode } from "@nicelion/oneroster-ts";
 import {
   generateOneRosterFileSet,
+  generateFileSet,
+  type FileSetConfig,
+  type DistrictConfig,
   type GeneratedDataFile,
   type OneRosterGeneratorConfig
 } from "@nicelion/oneroster-generator";
@@ -51,13 +54,25 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   }
 
   const configPath = stringFlag(parsed, "config");
-  const config: OneRosterGeneratorConfig = configPath
-    ? (JSON.parse(await readFile(configPath, "utf8")) as OneRosterGeneratorConfig)
-    : {};
-
-  // CLI flags intentionally override config-file values.
-  const mergedConfig = mergeConfigWithFlags(config, parsed.flags);
-  const result = oneRoster.write(generateOneRosterFileSet(mergedConfig), "zip");
+  const config = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
+  const legacyKeys = ["mode", "files", "counts", "districtDefaults", "districtNames", "schoolNames",
+    "schoolDefaults", "schoolYear", "gradeBands", "courseNames"];
+  const canonical = ["district", "districts", "defaults", "schools", "schoolCount", "calendar"];
+  const legacy = !configPath || (config && !canonical.some(key => Object.hasOwn(config, key))
+    && legacyKeys.some(key => Object.hasOwn(config, key)));
+  const flags = mergeConfigWithFlags({}, parsed.flags);
+  let roster;
+  if (legacy) {
+    roster = generateOneRosterFileSet(mergeConfigWithFlags(config, parsed.flags));
+  } else {
+    const generated = generateFileSet(withFlags(config, flags), { mode: flags.mode, files: flags.files });
+    if (!generated.valid) {
+      for (const d of generated.diagnostics) console.error(`${d.severity} [${d.code}] ${d.path ?? ""}: ${d.message}`);
+      return 1;
+    }
+    roster = generated.data;
+  }
+  const result = oneRoster.write(roster, "zip");
   printDiagnostics(result.diagnostics);
   if (!result.valid) return 1;
 
@@ -65,6 +80,31 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   await writeFile(out, result.data);
   console.log(`Wrote ${out}`);
   return 0;
+}
+
+function withFlags(config: FileSetConfig, flags: OneRosterGeneratorConfig): FileSetConfig {
+  const counts = flags.counts ?? {};
+  if (counts.districts !== undefined) throw Error("Use districts in the configuration instead of --districts.");
+  function apply(district: DistrictConfig): DistrictConfig {
+    if (!district || typeof district !== "object" || Array.isArray(district)) return district;
+    const next = { ...district };
+    if (flags.seed !== undefined) next.seed = flags.seed;
+    if (counts.schoolsPerDistrict !== undefined) next.schoolCount = counts.schoolsPerDistrict;
+    const values = Object.entries(counts)
+      .filter(([key]) => key !== "schoolsPerDistrict")
+      .map(([key, value]) => [key.replace(/PerSchool$/, ""), value]);
+    if (values.length) {
+      next.defaults = {
+        ...district.defaults,
+        counts: { ...district.defaults?.counts, ...Object.fromEntries(values) }
+      };
+    }
+    return next;
+  }
+  if (config && typeof config === "object" && "districts" in config) {
+    return Array.isArray(config.districts) ? { ...config, districts: config.districts.map(apply) } : config;
+  }
+  return apply(config);
 }
 
 async function runValidate(parsed: ParsedArgs): Promise<number> {
