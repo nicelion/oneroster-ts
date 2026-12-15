@@ -30,7 +30,7 @@ export interface DistrictDeparture {
 function depart(context: OperationContext, ids: string[]) {
   const { draft: { roster }, effectiveDate } = context;
   for (const id of ids) {
-    if (["transfer", "placement", "enrollment-change", "staff-change", "advance", "departure", "enable"]
+    if (["transfer", "placement", "enrollment-change", "staff-change", "advance", "departure", "enable", "replacement"]
         .some(key => context.conflicts.has(key + ":" + id)))
       return context.fail("operation_conflict", "Cannot combine departure with another assignment or access change.", "users");
     context.conflicts.add("departure:" + id);

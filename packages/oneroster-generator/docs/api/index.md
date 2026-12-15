@@ -24,6 +24,7 @@ sidebar_position: 10
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
 | [DistrictDeparture](interfaces/DistrictDeparture.md) | End all active assignments and disable access for selected people. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
+| [EmailChange](interfaces/EmailChange.md) | Edit just the email address, leaving the login intact. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
 | [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
 | [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
@@ -51,6 +52,8 @@ sidebar_position: 10
 | [TemporaryReference](interfaces/TemporaryReference.md) | Name of a single earlier creation in the same scenario. |
 | [TermMapping](interfaces/TermMapping.md) | Assign classes in one source term to one or more destination terms. |
 | [UserCriteria](interfaces/UserCriteria.md) | Select people with an active role on the effective date. |
+| [UserIdReplacement](interfaces/UserIdReplacement.md) | Retire a user ID and repair references while preserving unrelated identity fields. |
+| [UsernameChange](interfaces/UsernameChange.md) | Change the login independently of the address. |
 
 ## Type Aliases
 

@@ -1,3 +1,4 @@
+import { changeIdentity, type EmailChange, type UsernameChange, type UserIdReplacement } from "./user-identity.js";
 import { progress, type GradeAdvancement, type Graduation, type DistrictDeparture } from "./progression.js";
 import { changeStaffRole, type StaffRoleChange } from "./staff-role.js";
 import { addSchool, References, type SchoolCreation } from "./references.js";
@@ -35,7 +36,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = GradeAdvancement | Graduation | DistrictDeparture | StaffRoleChange | SchoolCreation | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
+export type Operation = EmailChange | UsernameChange | UserIdReplacement | GradeAdvancement | Graduation | DistrictDeparture | StaffRoleChange | SchoolCreation | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -94,6 +95,9 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "replace-user-id":
+    case "change-email":
+    case "change-username": return changeIdentity(context, operation);
     case "graduation":
     case "departure":
     case "advance-grade": return progress(context, operation);
