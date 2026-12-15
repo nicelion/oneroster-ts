@@ -26,19 +26,31 @@ The OneRoster records held by a receiving application at a given point in time. 
 
 **District profile**
 
-The saved setup for a simulated district, including its schools and the settings used to create its **Baseline roster**.
+The saved setup for a simulated district, including its schools and **Generation settings**.
+
+**Generation settings**
+
+The rules and values used to create a **Baseline roster** and new records during later **Roster scenarios**. District settings override defaults, school settings override district settings, and explicit values for an individual record take precedence.
 
 **Baseline roster**
 
-The first **Roster snapshot** for a district, generated from its **District profile**.
+The first **Roster snapshot** for a district, generated from its **District profile** or established from an existing roster.
 
 **Roster snapshot**
 
-The district’s complete roster at a particular revision.
+An immutable record of the district’s complete roster at a particular revision, together with the **Generation settings** and **ID allocation history** at that revision.
+
+**ID allocation history**
+
+The set of `sourcedId` values already assigned in a district’s history, including those belonging to removed records.
 
 **Roster scenario**
 
-A set of changes for one district that share an **Effective date** and produce a new **Roster snapshot**.
+A set of changes for one district that share an **Effective date**. All changes succeed together and produce one new **Roster snapshot**, or none take effect.
+
+**Roster simulation**
+
+A reproducible sequence of **Roster scenarios** starting from a **Baseline roster**, with the **Generation settings** and expected roster changes for each step. Alternative sequences can branch from any **Roster snapshot**.
 
 **Effective date**
 
@@ -84,6 +96,10 @@ A OneRoster CSV ZIP representing the included records as of one **Roster snapsho
 
 An importer test using a complete **Bulk export** that deliberately excludes a previously published record so the receiver’s deletion behavior can be observed.
 
+**Record deletion**
+
+An explicit removal from the next **Roster snapshot** that also removes dependent records and repairs remaining references. Removed IDs remain reserved, and the removals appear in the corresponding **Delta export**.
+
 **Delta export**
 
-A OneRoster CSV ZIP containing timestamped changes between a preceding **Roster snapshot** and a later one.
+A OneRoster CSV ZIP containing timestamped changes between a preceding **Roster snapshot** and a later one. Additions and updates, including ended enrollments, are active rows. Explicit removals are marked `tobedeleted`.
