@@ -582,6 +582,13 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByLabel('Student arrival school').selectOption('maple-middle');
 	await page.getByLabel('Arrival grade').selectOption('10');
 	await page.getByLabel('Student arrival count').fill('2');
+	await page.getByLabel('Parents per arriving student').fill('1');
+	await page.getByText('Change generation settings').click();
+	await page.getByLabel('Generation settings JSON').fill(
+		JSON.stringify({
+			defaults: { emails: { student: '{sourcedId}@new.test' } }
+		})
+	);
 	const firstClass = parsed.classes.find(
 		({ schoolSourcedId }) => schoolSourcedId === 'maple-middle'
 	)!;
@@ -593,7 +600,8 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 
 	const preview = page.getByRole('region', { name: 'Scenario preview' });
 	await expect(preview.getByText('Effective 2026-10-01 · From revision 1')).toBeVisible();
-	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(4);
+	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(6);
+	await expect(preview.getByRole('cell', { name: /@new\.test$/ })).toHaveCount(2);
 	await page.getByRole('button', { name: 'Save roster scenario' }).click();
 	await expect(page.getByRole('heading', { name: 'Roster revision 2' })).toBeVisible();
 	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
@@ -602,7 +610,16 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByRole('link', { name: 'Download ZIP' }).click();
 	const scenarioZip = await startedDownload;
 	const downloaded = parseRoster(await readFile(await scenarioZip.path()));
-	const arrivals = downloaded.users.slice(parsed.users.length);
+	const [parentA, studentA, parentB, studentB] = downloaded.users.slice(parsed.users.length);
+	const arrivals = [studentA, studentB];
+	for (const [student, parent] of [
+		[studentA, parentA],
+		[studentB, parentB]
+	]) {
+		expect(student.email).toBe(student.sourcedId + '@new.test');
+		expect(student.agentSourcedIds).toEqual([parent.sourcedId]);
+		expect(parent.agentSourcedIds).toEqual([student.sourcedId]);
+	}
 	expect(arrivals).toMatchObject([
 		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' },
 		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' }
@@ -655,6 +672,7 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByLabel('Student arrival school').selectOption(firstClass.schoolSourcedId);
 	await page.getByLabel('Arrival grade').selectOption('10');
 	await page.getByLabel('Student arrival count').fill('1');
+	await page.getByLabel('Parents per arriving student').fill('0');
 	await page
 		.getByRole('group', { name: 'Initial class enrollments' })
 		.locator(`input[value="${placementClassId}"]`)

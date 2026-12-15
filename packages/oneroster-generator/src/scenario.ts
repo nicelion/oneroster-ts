@@ -1,3 +1,4 @@
+import { appendArrivals, type CreationOperation } from "./creation.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
 import { z } from "zod";
@@ -28,7 +29,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange | GroupAccessChange | SettingsChange;
+export type Operation = CreationOperation | AccessChange | GroupAccessChange | SettingsChange;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -85,6 +86,15 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "arrival": {
+      const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
+      for (const diagnostic of result.diagnostics) {
+        const path = "operations[" + context.index + "]" + (diagnostic.path ? "." + diagnostic.path : "");
+        context.diagnostics.push({ ...diagnostic, operationIndex: context.index, path });
+      }
+      if (result.valid) context.draft.roster = result.data.roster;
+      return;
+    }
     case "settings": return updateSettings(context, operation);
     case "access": {
       const schema = "users" in operation ? groupAccess : access;

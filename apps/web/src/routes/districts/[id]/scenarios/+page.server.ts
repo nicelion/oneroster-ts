@@ -52,6 +52,11 @@ export const load: PageServerLoad = ({ params, url }) => {
 		revisions,
 		latest,
 		selected,
+		schoolsConfig: snapshot?.snapshot.settings.schools.map(({ sourcedId, grades, counts }) => ({
+			sourcedId,
+			grades,
+			parentsPerStudent: counts.parentsPerStudent
+		})),
 		gradeStudents: snapshot ? gradeStudents(snapshot.dataset) : [],
 		assignmentRoster: snapshot
 			? {
@@ -127,6 +132,7 @@ export const actions: Actions = {
 		});
 		const values = {
 			effectiveDate: read('effectiveDate'),
+			generationSettings: read('generationSettings').trim(),
 			studentMovements: readStudentMovementFields(fields),
 			classPlacement: readClassPlacementFields(fields, read),
 			access: fields.get('access') === 'on',
@@ -163,6 +169,13 @@ export const actions: Actions = {
 				}
 			}
 			const operations: RosterOperation[] = [...schedule];
+			if (values.generationSettings) {
+				try {
+					operations.push({ kind: 'settings', settings: JSON.parse(values.generationSettings) });
+				} catch {
+					throw new RosterInputError('Enter valid JSON for generation settings.');
+				}
+			}
 			if (values.access) {
 				const { accessUserIds, enabledUser } = values;
 				if (!accessUserIds.length) {
