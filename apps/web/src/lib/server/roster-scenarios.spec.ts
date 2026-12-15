@@ -1,5 +1,6 @@
 import { createOneRoster } from '@nicelion/oneroster-ts';
-import { applyScenario, generateBaseline } from '@nicelion/oneroster-generator';
+import { exportSimulation } from './simulation';
+import { applyScenario, generateBaseline, runSimulation } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -195,4 +196,61 @@ test('retains both delta revisions and the exact ZIP after later changes', () =>
 		revision: 3
 	});
 	expect(() => saveDeltaExport(id, 3, 2)).toThrow();
+});
+
+test('exports a transfer, arrival and group access change with the same saved records and selections', () => {
+	const { id, baseline } = createBaseline();
+	const schoolId = 'pine-middle';
+	const classIds = baseline.dataset.classes
+		.filter((row) => row.schoolSourcedId === schoolId)
+		.map((row) => row.sourcedId);
+	const effectiveDate = '2026-10-01';
+	const preview = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				{
+					kind: 'school-transfer',
+					userId: 'student-1',
+					sourceSchoolId: 'pine-elementary',
+					destinationSchoolId: schoolId,
+					destinationClassIds: classIds
+				},
+				{
+					kind: 'arrival',
+					group: 'student',
+					schoolId,
+					grade: '09',
+					count: 1,
+					parentsPerStudent: 0,
+					classIds
+				}
+			]
+		},
+		effectiveDate + 'T12:00:00.000Z'
+	);
+	saveRosterScenario(id, preview.token);
+	const group = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				{ kind: 'access', users: { ids: ['student-1', 'student-2'] }, enabledUser: 'false' }
+			]
+		},
+		effectiveDate + 'T13:00:00.000Z'
+	);
+	saveRosterScenario(id, group.token);
+	const simulation = exportSimulation(id, 3)!;
+	expect(simulation.start).toEqual({ kind: 'snapshot', snapshot: baseline.snapshot });
+	expect(simulation.steps[1].operations).toMatchObject([
+		{ users: { resolvedIds: ['student-1', 'student-2'] } }
+	]);
+	const replay = runSimulation(JSON.parse(JSON.stringify(simulation)));
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.data.mismatches).toEqual([]);
+	expect(replay.data.final).toEqual(getRosterSnapshot(id)!.snapshot);
+	expect(replay.data.steps.map((step) => step.summary)).toEqual([preview.summary, group.summary]);
+	expect(exportSimulation(id, 2)!.steps).toHaveLength(1);
 });

@@ -9,7 +9,7 @@ process.on('exit', () => rmSync(databaseDirectory, { recursive: true, force: tru
 export default defineConfig({
 	webServer: {
 		command:
-			'pnpm exec turbo run build --filter=@nicelion/oneroster-web && pnpm preview --strictPort',
+			'pnpm exec turbo run build --filter=@nicelion/oneroster-web --filter=@nicelion/oneroster-cli && pnpm preview --strictPort',
 		url: 'http://127.0.0.1:4173',
 		env: { ONEROSTER_WEB_DB: join(databaseDirectory, 'districts.sqlite') }
 	},

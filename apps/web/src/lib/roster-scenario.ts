@@ -1,4 +1,4 @@
-import type { SettingsChange } from '@nicelion/oneroster-generator';
+import type { GroupAccessChange, SettingsChange } from '@nicelion/oneroster-generator';
 import type { Roster } from '#lib/roster.js';
 import type { ClassPlacement } from './class-placement.js';
 import type { DistrictDeparture } from './district-departure.js';
@@ -32,6 +32,7 @@ export type SchoolTransfer = {
 export type RosterOperation =
 	| SettingsChange
 	| AccessChange
+	| GroupAccessChange
 	| ClassEnrollmentChange
 	| ClassPlacement
 	| SchoolTransfer

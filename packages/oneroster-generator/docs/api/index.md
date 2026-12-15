@@ -37,6 +37,7 @@ sidebar_position: 10
 | [ParentInput](interfaces/ParentInput.md) | Link each new parent to existing students. |
 | [PersonOverride](interfaces/PersonOverride.md) | Values for one position within a batch. |
 | [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
+| [RecipeStart](interfaces/RecipeStart.md) | Recreate a district under the pinned versions. |
 | [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
 | [RecordDeletion](interfaces/RecordDeletion.md) | Explicit removal from a saved roster, including required dependents. |
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
@@ -45,7 +46,12 @@ sidebar_position: 10
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [SchoolTransfer](interfaces/SchoolTransfer.md) | Move a student between schools without replacing the user. |
 | [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
+| [Simulation](interfaces/Simulation.md) | JSON format for a portable simulation. |
+| [SimulationRun](interfaces/SimulationRun.md) | Results of a valid execution. Check mismatches before accepting the simulation. |
+| [SimulationStep](interfaces/SimulationStep.md) | A dated operation batch with optional assertions against the resulting revision. |
+| [SimulationVersions](interfaces/SimulationVersions.md) | Exact packages used for record generation and validation. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
+| [SnapshotStart](interfaces/SnapshotStart.md) | Branch from existing records. |
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
 | [StaffRoleChange](interfaces/StaffRoleChange.md) | Replace a staff membership in its original organization. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
@@ -86,6 +92,12 @@ sidebar_position: 10
 | [StudentArrival](type-aliases/StudentArrival.md) | Serializable student request. |
 | [UserSelection](type-aliases/UserSelection.md) | Select explicit people in order or take a deterministic sample. |
 
+## Variables
+
+| Variable | Description |
+| ------ | ------ |
+| [simulationVersions](variables/simulationVersions.md) | Copy these versions into new simulation documents. |
+
 ## Functions
 
 | Function | Description |
@@ -117,4 +129,5 @@ sidebar_position: 10
 | [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
 | [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |
 | [restoreRevision](functions/restoreRevision.md) | Recover an existing bulk revision without rerunning its creation recipe. Supply organization IDs in the config. Use importBaseline for external CSV. Missing rows stay reserved but do not constitute proof of explicit deletion. |
+| [runSimulation](functions/runSimulation.md) | Replay a portable simulation without mutating any saved revision. |
 | [selectUsers](functions/selectUsers.md) | Inspect a group on a complete bulk roster without modifying the records. |

@@ -155,3 +155,35 @@ if (result.valid) console.log(result.data.changes);
 ```
 
 Replacement preserves the username, email and external identifiers. It updates family links, roles and enrollments, including ended assignments. The previous user row is retained for deletion in a delta and its ID stays reserved. A conflicting ID or an unsupported reference from an imported file such as demographics rejects the whole scenario. Receiver expectations remain part of the scenario for comparison with actual importer observations.
+
+### Portable roster simulations
+
+Use `simulationVersions` once when authoring the JSON. Keep the saved pins when replaying it. The generator checks the schema and the installed generator, CSV binding and Faker versions before creating records.
+
+```ts
+import { runSimulation, simulationVersions, type Simulation } from "@nicelion/oneroster-generator";
+
+const recipe: Simulation = {
+  schemaVersion: 1,
+  versions: simulationVersions,
+  start: { kind: "generate", config: { seed: 42, schoolCount: 2 } },
+  steps: [{
+    effectiveDate: "2025-10-02",
+    modifiedAt: "2025-10-02T12:00:00.000Z",
+    operations: [{
+      kind: "access", enabledUser: "false",
+      users: { role: "student", count: 2, seed: 7 }
+    }],
+    expect: { "users.csv": { updated: 2 } }
+  }]
+};
+
+const result = runSimulation(recipe);
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+console.log(result.data.steps[0]?.resolvedOperations, result.data.final.roster);
+```
+
+Pass the result of `JSON.parse` directly to `runSimulation` for a downloaded document. To branch from a saved revision, supply `start: { kind: "snapshot", snapshot: result.data.final }`. The snapshot includes effective settings, records and reserved IDs. Each step accepts a scenario, including settings changes, and optional per-file counts for `added`, `updated`, `removed` and `unchanged`. Only supplied counts are checked. An optional `expectRevisionId` checks the full snapshot digest. For group operations, include `users.resolvedIds` from the preview alongside the criteria to verify the exact ordered selection. The harness records both checks automatically.
+
+An invalid step returns diagnostics without partial state. A valid run exposes all previews and any assertion mismatches. Observations from the receiver stay in the harness. Retrieve saved ZIPs separately for byte-identical delivery.

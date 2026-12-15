@@ -189,8 +189,7 @@ export const actions: Actions = {
 				if (enabledUser !== 'true' && enabledUser !== 'false') {
 					throw new RosterInputError('Choose whether to enable or disable access.');
 				}
-				for (const userId of accessUserIds)
-					operations.push({ kind: 'access', userId, enabledUser });
+				operations.push({ kind: 'access', users: { ids: accessUserIds }, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
 			operations.push(...values.placements.map(classPlacementOperation));

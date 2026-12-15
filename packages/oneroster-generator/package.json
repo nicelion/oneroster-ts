@@ -24,7 +24,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --target node20 --dts --sourcemap --clean && node checks/package.mjs",
+    "build": "tsup src/index.ts --format esm,cjs --target node20.10 --dts --sourcemap --clean && node checks/package.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "pnpm typecheck && pnpm test && pnpm build",
