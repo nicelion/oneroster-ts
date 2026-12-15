@@ -1,3 +1,4 @@
+import type { DeletionFact } from "./deletion.js";
 import { createOneRoster, type AuthoredFileSet, type DataFilename } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2";
@@ -28,6 +29,8 @@ export interface Snapshot {
   readonly effectiveDate?: string;
   /** UTC modification time of the most recent scenario. */
   readonly modifiedAt?: string;
+  /** Explicit removals in this revision and all preceding revisions. */
+  readonly deletions?: DeletionFact[];
   /** Last changed UTC timestamp by file and sourced ID. */
   readonly modifications?: Partial<Record<DataFilename, Record<string, string>>>;
 }
@@ -89,6 +92,10 @@ const envelope = z.strictObject({
   ancestors: z.array(digest),
   effectiveDate: z.iso.date().optional(),
   modifiedAt: z.iso.datetime({ precision: 3 }).optional(),
+  deletions: z.array(z.strictObject({
+    file: z.enum(identitySpaces), sourcedId: z.string().min(1), row: z.object({ sourcedId: z.string() }),
+    modifiedAt: z.iso.datetime({ precision: 3 }), sourceRevisionId: digest
+  })).optional(),
   modifications: z.record(z.string(), z.record(z.string(), z.iso.datetime({ precision: 3 }))).optional(),
   reservations: z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1))),
   roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
