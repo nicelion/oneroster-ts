@@ -5,7 +5,13 @@ import { generateDistrictBaseline } from './district-roster';
 
 it('applies student ID settings saved through the district form', () => {
 	const data = new FormData();
-	for (const [key, value] of Object.entries(defaultCalendar)) data.set('calendar.' + key, value);
+	const { terms, ...year } = defaultCalendar;
+	for (const [key, value] of Object.entries(year)) data.set('calendar.' + key, value);
+	for (const term of terms) {
+		data.append('calendar.termTitle', term.title);
+		data.append('calendar.termStartDate', term.startDate);
+		data.append('calendar.termEndDate', term.endDate);
+	}
 	for (const [key, value] of Object.entries({
 		name: 'Lake',
 		seed: '42',
@@ -16,6 +22,7 @@ it('applies student ID settings saved through the district form', () => {
 		'school.0.adminsPerSchool': '0',
 		'school.0.teachersPerSchool': '0',
 		'school.0.parentsPerStudent': '0',
+		'email.student': '{sourcedId}@{domain}',
 		'format.student': 'sequence',
 		'padding.student': '4',
 		'start.student': '7'
@@ -23,5 +30,8 @@ it('applies student ID settings saved through the district form', () => {
 		data.set(key, value);
 	const { profile, error } = readDistrictProfileForm(data);
 	if (!profile) throw Error(error);
-	expect(generateDistrictBaseline(profile).users[0]?.sourcedId).toBe('0007');
+	expect(generateDistrictBaseline(profile).users[0]).toMatchObject({
+		sourcedId: '0007',
+		email: '0007@example.edu'
+	});
 });
