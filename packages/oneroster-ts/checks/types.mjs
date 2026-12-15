@@ -24,7 +24,7 @@ for (const browser of [false, true]) {
       assert.ok(symbol.getDocumentationComment(checker).length, name + " missing JSDoc for " + symbol.name);
     }
     const values = exports.filter((s) => s.flags & ts.SymbolFlags.Value);
-    assert.deepEqual(values.map((s) => s.name).sort(), ["createOneRoster", "generateOneRosterFileSet"]);
+    assert.deepEqual(values.map((s) => s.name).sort(), ["createOneRoster"]);
     const factory = values.find((s) => s.name === "createOneRoster");
     const binding = checker.getTypeOfSymbol(factory).getCallSignatures()[0].getReturnType();
     for (const fn of [...values, ...binding.getProperties()]) {

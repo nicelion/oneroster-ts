@@ -41,7 +41,8 @@ For classes and courses, pair each `subjects` entry with a `subjectCodes` entry 
 To assign a book, reference its OneRoster `sourcedId` on the assignment. Keep the vendor's identifier separate and unique within that vendor.
 
 ```ts
-import { createOneRoster, generateOneRosterFileSet } from "@nicelion/oneroster-ts";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
 
 const roster = generateOneRosterFileSet({ seed: 42 });
 const section = roster.files["classes.csv"]?.rows[0];

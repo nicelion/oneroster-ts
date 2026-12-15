@@ -23,6 +23,7 @@
 		"test:unit": "vitest --project server"
 	},
 	"dependencies": {
+		"@nicelion/oneroster-generator": "workspace:^",
 		"@nicelion/oneroster-ts": "workspace:^",
 		"@tanstack/svelte-table": "^9"
 	},

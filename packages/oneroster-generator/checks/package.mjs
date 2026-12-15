@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import * as esm from "@nicelion/oneroster-generator";
+
+const api = createOneRoster({ version: "1.2" });
+for (const entry of [esm, createRequire(import.meta.url)("@nicelion/oneroster-generator")]) {
+  assert.deepEqual(Object.keys(entry), ["generateOneRosterFileSet"]);
+  const roster = entry.generateOneRosterFileSet({ seed: 42, files: ["orgs"] });
+  const zip = api.write(roster, "zip");
+  assert.equal(zip.valid, true);
+  const parsed = api.parse(zip.data);
+  assert.equal(parsed.valid, true);
+  assert.equal(parsed.data.files["orgs.csv"].rows.length, 3);
+}

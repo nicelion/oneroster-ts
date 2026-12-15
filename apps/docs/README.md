@@ -8,11 +8,11 @@ pnpm --filter @nicelion/oneroster-docs dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-## Library API reference
+## Package API references
 
-Starting or building the site runs TypeDoc against the library’s public entry point. It writes the [API reference](../../packages/oneroster-ts/docs/api/index.md) to `packages/oneroster-ts/docs/api/`. TypeDoc replaces that directory on each run. Keep hand-written guides outside it.
+Starting or building the site runs TypeDoc against the public entry points of the CSV library and synthetic roster generator. Each package owns its guide and generated reference. TypeDoc replaces the [CSV library reference](../../packages/oneroster-ts/docs/api/index.md) and [generator reference](../../packages/oneroster-generator/docs/api/index.md) on each run. Keep hand-written guides outside each package’s `docs/api/` directory.
 
-Edit the JSDoc on the source declarations, then regenerate the pages from the workspace root with `pnpm --filter @nicelion/oneroster-ts docs:api`. Run this again after source changes while the dev server is running. Commit the generated Markdown with the source changes. The shared reference uses the Node signature and explains the browser difference on `createOneRoster`. Keep both entry points in sync.
+Edit the JSDoc on the source declarations, then regenerate the pages from the workspace root with `pnpm --filter @nicelion/oneroster-docs docs:api`. Run this again after source changes while the dev server is running. Commit the generated Markdown with the source changes. The CSV library reference uses the Node signature and explains the browser difference on `createOneRoster`. Keep both entry points in sync.
 
 ## Writing guides
 

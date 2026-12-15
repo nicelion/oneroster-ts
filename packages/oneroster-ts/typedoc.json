@@ -11,6 +11,6 @@
   "parametersFormat": "table",
   "validation": { "notDocumented": true },
   "requiredToBeDocumented": ["Function", "Interface", "TypeAlias", "Method", "Property"],
-  "intentionallyNotExported": ["HeaderFlags", "Selected", "ParseFlags", "schemas", "Metadata", "SupportedFile", "kinds", "GeneratedKind", "IdPrefixes"],
+  "intentionallyNotExported": ["HeaderFlags", "Selected", "ParseFlags", "schemas", "Metadata", "SupportedFile", "kinds"],
   "treatWarningsAsErrors": true
 }

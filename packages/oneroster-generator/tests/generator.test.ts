@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createOneRoster, generateOneRosterFileSet } from "../src/index.js";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import { generateOneRosterFileSet } from "../src/index.js";
 
 const binding = createOneRoster({ version: "1.2" });
 const smallConfig = {

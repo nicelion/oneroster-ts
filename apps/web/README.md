@@ -1,13 +1,13 @@
 # OneRoster web app
 
-This private SvelteKit app uses the public exports of the local `@nicelion/oneroster-ts` package. Run the following commands from the workspace root.
+This private SvelteKit app uses the public exports of the local `@nicelion/oneroster-ts` and `@nicelion/oneroster-generator` packages. Run the following commands from the workspace root.
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-Turbo builds the library first, then starts the app at `http://127.0.0.1:5173` by default. If you edit the library while the app is running, rebuild it with `pnpm --filter @nicelion/oneroster-ts build`.
+Turbo builds both packages first, then starts the app at `http://127.0.0.1:5173` by default. If you edit either package while the app is running, rebuild both with `pnpm --filter @nicelion/oneroster-generator... build`.
 
 ## District profiles
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { generateOneRosterFileSet } from '@nicelion/oneroster-ts';
+import { generateOneRosterFileSet } from '@nicelion/oneroster-generator';
 import { rosterRows, type Roster } from '#lib/roster.js';
 import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
 import { isStaffRole, staffEnrollmentRoles } from '#lib/staff-role.js';

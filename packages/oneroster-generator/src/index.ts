@@ -1,5 +1,5 @@
 import { faker } from "@faker-js/faker";
-import type { AuthoredFileSet, Mode } from "./binding/index.js";
+import type { AuthoredFileSet, Mode } from "@nicelion/oneroster-ts";
 
 type Row<F extends keyof AuthoredFileSet["files"]> = NonNullable<AuthoredFileSet["files"][F]>["rows"][number];
 type AcademicSessionRow = Row<"academicSessions.csv">;
@@ -15,12 +15,12 @@ type EnrollmentRow = Row<"enrollments.csv">;
  *
  * District and school names set minimum sizes. The generator fills any remaining
  * places using the requested counts. When both school lists contain an entry at
- * the same index, `schoolDefaults` takes precedence. See [generation](/library/generation)
+ * the same index, `schoolDefaults` takes precedence. See [generation](/generator)
  * for an example that also publishes a ZIP.
  *
  * @example
  * ```ts
- * import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-generator";
  *
  * const config: OneRosterGeneratorConfig = {
  *   seed: 17,
@@ -106,7 +106,7 @@ type GeneratedKind = "academicSessions" | "orgs" | "users" | "roles" | "courses"
  *
  * @example
  * ```ts
- * import { generateOneRosterFileSet, type GeneratedDataFile } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet, type GeneratedDataFile } from "@nicelion/oneroster-generator";
  *
  * const files: GeneratedDataFile[] = ["users", "enrollments.csv"];
  * const changes = generateOneRosterFileSet({ mode: "delta", files });
@@ -124,7 +124,7 @@ export type GeneratedDataFile = GeneratedKind | `${GeneratedKind}.csv`;
  *
  * @example
  * ```ts
- * import { generateOneRosterFileSet, type GeneratorCounts } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet, type GeneratorCounts } from "@nicelion/oneroster-generator";
  *
  * const counts: Partial<GeneratorCounts> = {
  *   schoolsPerDistrict: 1, studentsPerSchool: 3, teachersPerSchool: 1,
@@ -164,7 +164,7 @@ export interface GeneratorCounts {
  *
  * @example
  * ```ts
- * import type { SchoolCounts, SchoolGeneratorDefaults } from "@nicelion/oneroster-ts";
+ * import type { SchoolCounts, SchoolGeneratorDefaults } from "@nicelion/oneroster-generator";
  *
  * const counts: Partial<SchoolCounts> = { studentsPerSchool: 20, parentsPerStudent: 0 };
  * const school: SchoolGeneratorDefaults = { name: "East", counts };
@@ -181,7 +181,7 @@ export type SchoolCounts = Omit<GeneratorCounts, "districts" | "schoolsPerDistri
  *
  * @example
  * ```ts
- * import { generateOneRosterFileSet, type DistrictGeneratorDefaults } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet, type DistrictGeneratorDefaults } from "@nicelion/oneroster-generator";
  *
  * const district: DistrictGeneratorDefaults = { name: "Lake", sourcedId: "001" };
  * const roster = generateOneRosterFileSet({
@@ -207,7 +207,7 @@ export interface DistrictGeneratorDefaults {
  *
  * @example
  * ```ts
- * import { generateOneRosterFileSet, type SchoolGeneratorDefaults } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet, type SchoolGeneratorDefaults } from "@nicelion/oneroster-generator";
  *
  * const east: SchoolGeneratorDefaults = {
  *   name: "East",
@@ -337,7 +337,8 @@ const defaultCourseNames = [
  * @throws Error if a file selector is unsupported.
  * @example
  * ```ts
- * import { createOneRoster, generateOneRosterFileSet } from "@nicelion/oneroster-ts";
+ * import { createOneRoster } from "@nicelion/oneroster-ts";
+ * import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
  *
  * const roster = generateOneRosterFileSet({ seed: 42, schoolNames: ["East", "West"] });
  * const zip = createOneRoster({ version: "1.2" }).write(roster, "zip");

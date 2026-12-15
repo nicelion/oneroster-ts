@@ -1,4 +1,5 @@
-import { createOneRoster, generateOneRosterFileSet, type Diagnostic } from '@nicelion/oneroster-ts';
+import { generateOneRosterFileSet } from '@nicelion/oneroster-generator';
+import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import {
 	defaultSchoolGrades,

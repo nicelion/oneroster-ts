@@ -48,6 +48,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@nicelion/oneroster-generator':
+        specifier: workspace:^
+        version: link:../../packages/oneroster-generator
       '@nicelion/oneroster-ts':
         specifier: workspace:^
         version: link:../../packages/oneroster-ts
@@ -136,6 +139,9 @@ importers:
 
   packages/oneroster-cli:
     dependencies:
+      '@nicelion/oneroster-generator':
+        specifier: workspace:^
+        version: link:../oneroster-generator
       '@nicelion/oneroster-ts':
         specifier: workspace:^
         version: link:../oneroster-ts
@@ -159,11 +165,39 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.19.19)(lightningcss@1.33.0)(terser@5.51.4)
 
-  packages/oneroster-ts:
+  packages/oneroster-generator:
     dependencies:
       '@faker-js/faker':
         specifier: ^9.6.0
         version: 9.9.0
+      '@nicelion/oneroster-ts':
+        specifier: workspace:^
+        version: link:../oneroster-ts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.19.19
+      tsup:
+        specifier: ^8.3.5
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.34)(typescript@5.9.3)(yaml@2.9.1)
+      typedoc:
+        specifier: 0.28.20
+        version: 0.28.20(typescript@5.9.3)
+      typedoc-docusaurus-theme:
+        specifier: 1.4.3
+        version: 1.4.3(typedoc-plugin-markdown@4.14.1(typedoc@0.28.20(typescript@5.9.3)))(typedoc@0.28.20(typescript@5.9.3))
+      typedoc-plugin-markdown:
+        specifier: 4.14.1
+        version: 4.14.1(typedoc@0.28.20(typescript@5.9.3))
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.19.19)(lightningcss@1.33.0)(terser@5.51.4)
+
+  packages/oneroster-ts:
+    dependencies:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3

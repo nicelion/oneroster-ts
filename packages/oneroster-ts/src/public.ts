@@ -1,4 +1,3 @@
-export * from "./generator.js";
 export type {
   AuthoredFileSet,
   BindingOptions,

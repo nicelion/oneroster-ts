@@ -64,6 +64,6 @@ If you need the records, call `parse` directly. Both `parse` and `write` already
 
 - [Browse the API reference](./api/index.md) for function signatures, overloads, options, and exported types.
 - [Check a delta against receiver records](./deltas.md) when an upload refers to data already imported.
-- [Generate a synthetic roster](./generation.md) for repeatable integration tests.
+- [Generate a synthetic roster](../../oneroster-generator/docs/index.md) for repeatable integration tests.
 - [Find the supported files](./files.md) for Rostering, Resources, and Gradebook.
 - [Migrate an existing integration](./migration.md) from the earlier dataset API.

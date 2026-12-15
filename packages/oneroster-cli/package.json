@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@nicelion/oneroster-generator": "workspace:^",
     "@nicelion/oneroster-ts": "workspace:^"
   },
   "devDependencies": {

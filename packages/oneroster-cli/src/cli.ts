@@ -3,14 +3,12 @@ import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createOneRoster, type Diagnostic, type Mode } from "@nicelion/oneroster-ts";
 import {
-  createOneRoster,
   generateOneRosterFileSet,
-  type Diagnostic,
-  type Mode,
   type GeneratedDataFile,
   type OneRosterGeneratorConfig
-} from "@nicelion/oneroster-ts";
+} from "@nicelion/oneroster-generator";
 
 const oneRoster = createOneRoster({ version: "1.2" });
 

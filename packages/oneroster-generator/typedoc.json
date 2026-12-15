@@ -1,0 +1,19 @@
+{
+  "extends": "../oneroster-ts/typedoc.json",
+  "entryPoints": [
+    "src/index.ts"
+  ],
+  "tsconfig": "typedoc.tsconfig.json",
+  "out": "docs/api",
+  "name": "Generator API reference",
+  "intentionallyNotExported": [
+    "GeneratedKind",
+    "IdPrefixes"
+  ],
+  "externalSymbolLinkMappings": {
+    "@nicelion/oneroster-ts": {
+      "Mode": "/library/api/type-aliases/Mode",
+      "AuthoredFileSet": "/library/api/type-aliases/AuthoredFileSet"
+    }
+  }
+}

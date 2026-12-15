@@ -2,10 +2,11 @@
 
 A pnpm and Turborepo workspace for the OneRoster 1.2 CSV library and local ingestion test harness.
 
-- [`packages/oneroster-ts`](packages/oneroster-ts/README.md) is the publishable `@nicelion/oneroster-ts` library for parsing, validation, generation, and ZIP handling.
+- [`packages/oneroster-ts`](packages/oneroster-ts/README.md) is the publishable `@nicelion/oneroster-ts` library for parsing, validation, writing, and ZIP handling.
+- [`packages/oneroster-generator`](packages/oneroster-generator/README.md) generates seeded synthetic rosters with `@nicelion/oneroster-generator`.
 - [`packages/oneroster-cli`](packages/oneroster-cli/README.md) is the publishable `@nicelion/oneroster-cli` package that provides the `oneroster` command.
 - [`packages/sced-utils`](packages/sced-utils/README.md) is the publishable `@nicelion/sced-utils` package for SCED subject area and course title lookup.
-- [`apps/web`](apps/web) is the private SvelteKit app for the local ingestion test harness. It uses the local `@nicelion/oneroster-ts` package.
+- [`apps/web`](apps/web) is the private SvelteKit app for the local ingestion test harness. It uses both the CSV library and generator.
 - [`apps/docs`](apps/docs/README.md) is the private Docusaurus app for the project's user documentation.
 
 ## Development
@@ -28,8 +29,9 @@ Build and pack the workspace packages from the repository root.
 ```bash
 pnpm build
 pnpm --dir packages/oneroster-ts pack
+pnpm --dir packages/oneroster-generator pack
 pnpm --dir packages/oneroster-cli pack
 pnpm --dir packages/sced-utils pack
 ```
 
-Publish the library before the CLI so the CLI's library dependency is available to install.
+Publish the CSV library first, then the generator, then the CLI.

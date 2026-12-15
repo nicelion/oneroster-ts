@@ -80,8 +80,11 @@ Bulk references must resolve in the same file set. Delta rows use `active` or `t
 
 ## Generate a synthetic roster
 
+Install the separate generator with `pnpm add @nicelion/oneroster-generator`. The function and its configuration types now come from that package.
+
 ```ts
-import { createOneRoster, generateOneRosterFileSet } from "@nicelion/oneroster-ts";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
 
 const baseline = generateOneRosterFileSet({ seed: 42 });
 const delta = generateOneRosterFileSet({
