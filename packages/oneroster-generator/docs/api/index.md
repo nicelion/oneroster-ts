@@ -14,6 +14,7 @@ sidebar_position: 10
 | [AccessChange](interfaces/AccessChange.md) | Change access without changing roles or enrollments. |
 | [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
 | [ArrivalInput](interfaces/ArrivalInput.md) | Shared batch settings for all arrival groups. |
+| [BulkOmissionExport](interfaces/BulkOmissionExport.md) | A complete test exchange and its impact on the source roster. |
 | [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
 | [ClassEnrollmentChange](interfaces/ClassEnrollmentChange.md) | End one student enrollment and start another at the same school. |
 | [ClassPlacement](interfaces/ClassPlacement.md) | Add dated class assignments for an existing school membership. |
@@ -103,6 +104,7 @@ sidebar_position: 10
 | [createSchoolYear](functions/createSchoolYear.md) | Build a school year. |
 | [createTerm](functions/createTerm.md) | Build a term under an existing school year. |
 | [generateBaseline](functions/generateBaseline.md) | Generate and retain one complete district, ready for storage or independent sessions. |
+| [generateBulkOmission](functions/generateBulkOmission.md) | Omit one user from a detached bulk export. The caller verifies prior publication. |
 | [generateDelta](functions/generateDelta.md) | Build a detached exchange of net changes since the receiver's saved revision. |
 | [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
 | [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |

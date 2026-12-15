@@ -137,7 +137,7 @@ function buildBulkOmission(districtId: string, revision: number, userId: string)
 	if (!publishedUserIds(districtId).has(userId)) {
 		throw new RosterInputError('Choose a user included in a saved Bulk export.');
 	}
-	return omitUser(source.dataset, userId);
+	return { dataset: source.dataset, ...omitUser(source.snapshot, userId) };
 }
 
 export function previewBulkOmission(districtId: string, revision: number, userId: string) {
@@ -145,8 +145,8 @@ export function previewBulkOmission(districtId: string, revision: number, userId
 }
 
 export function saveBulkOmission(districtId: string, revision: number, userId: string) {
-	const { dataset, details } = buildBulkOmission(districtId, revision, userId);
-	return saveExportArchive(districtId, revision, dataset, { omission: details });
+	const { dataset, details, roster } = buildBulkOmission(districtId, revision, userId);
+	return saveExportArchive(districtId, revision, dataset, { omission: details, roster });
 }
 
 function saveExportArchive(
@@ -154,7 +154,7 @@ function saveExportArchive(
 	revision: number,
 	dataset: Roster,
 	test?:
-		| { omission: BulkOmission }
+		| { omission: BulkOmission; roster: AuthoredFileSet }
 		| { customFiles: true }
 		| { previousRevision: number; receiver: Snapshot; exchange: AuthoredFileSet }
 ) {
@@ -171,7 +171,7 @@ function saveExportArchive(
 		: binding;
 	const written = writer.write(
 		delta?.exchange ?? {
-			...bulkFiles(dataset),
+			...(test && 'omission' in test ? test.roster : bulkFiles(dataset)),
 			manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
 		},
 		'zip'

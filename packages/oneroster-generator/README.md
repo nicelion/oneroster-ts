@@ -108,6 +108,26 @@ Advancement moves each current grade one step through `defaults.grades` or the s
 
 Graduation and departure retain the person and their history, disable access, and end active roles and in-term enrollments on the effective date. Use `access` alone to preserve assignments. A departure conflicts with transfers, class changes, staff changes, advancement or enabling access for the same person.
 
+## Bulk omission tests
+
+Use `generateBulkOmission` to test how a receiver treats a user missing from one authoritative bulk package. First confirm the receiver has seen that ID. The harness checks saved ordinary bulk exports for the district. The generator checks that the selected snapshot contains the user and returns `unknown_record` if absent.
+
+```ts
+import { generateBulkOmission, type Snapshot } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function omissionZip(source: Snapshot, publishedUserId: string) {
+  const result = generateBulkOmission(source, publishedUserId);
+  if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+  const { roster, changes, summary } = result.data;
+  const zip = createOneRoster({ version: "1.2" }).write(roster, "zip");
+  if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
+  return { changes, summary, bytes: zip.data };
+}
+```
+
+Review the removed user, roles and enrollments and any repaired agent references in `changes`. The generator validates the complete copy and rejects dangling references. The source revision, reserved IDs, deletion history and subsequent deltas stay unchanged. Save the intended omissions, source revision and ZIP together for byte-identical retries.
+
 ## Staff role changes
 
 Use `staff-role-change` in a dated scenario. Supply the existing `userId`, the active school or district `sourceRoleId`, and a different staff `replacementRole`. The new role inherits the organization and scheduled end. Replacing a primary role demotes the ended row to secondary while preserving its ID. The user and their access stay unchanged.
