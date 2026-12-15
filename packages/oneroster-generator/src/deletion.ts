@@ -144,6 +144,10 @@ export function deleteRecord(context: OperationContext, operation: RecordDeletio
     }
     draft.settings = resolved.data;
   }
+  validateRepairs(context);
+}
+
+export function validateRepairs(context: OperationContext) {
   const checked = createOneRoster({ version: "1.2" }).validate(context.draft.roster);
   if (!checked.valid) {
     for (const issue of checked.diagnostics) context.diagnostics.push({ ...issue, operationIndex: context.index });
