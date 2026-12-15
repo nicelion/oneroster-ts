@@ -1,4 +1,4 @@
-import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
+import { createOneRoster, type AuthoredFileSet, type DataFilename } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex } from "@noble/hashes/utils";
@@ -24,6 +24,12 @@ export interface Snapshot {
   readonly parentId: string | null;
   /** Preceding revision IDs from baseline to parent. */
   readonly ancestors: string[];
+  /** Date of the most recent scenario, absent at generation. */
+  readonly effectiveDate?: string;
+  /** UTC modification time of the most recent scenario. */
+  readonly modifiedAt?: string;
+  /** Last changed UTC timestamp by file and sourced ID. */
+  readonly modifications?: Partial<Record<DataFilename, Record<string, string>>>;
 }
 
 export function observedIds(roster: AuthoredFileSet): IdReservations {
@@ -81,6 +87,9 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const envelope = z.strictObject({
   revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
   ancestors: z.array(digest),
+  effectiveDate: z.iso.date().optional(),
+  modifiedAt: z.iso.datetime({ precision: 3 }).optional(),
+  modifications: z.record(z.string(), z.record(z.string(), z.iso.datetime({ precision: 3 }))).optional(),
   reservations: z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1))),
   roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
   settings: z.object({}), config: z.object({})

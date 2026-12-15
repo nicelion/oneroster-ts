@@ -17,3 +17,5 @@ export {
 export type { ResolvedCourse } from "./courses.js";
 export { generateBaseline, type Snapshot } from "./snapshot.js";
 export { createDistrict, openDistrict, type District } from "./district.js";
+export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange } from "./scenario.js";
+export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";
