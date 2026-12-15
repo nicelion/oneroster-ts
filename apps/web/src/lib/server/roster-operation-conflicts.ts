@@ -16,6 +16,7 @@ export function validateRosterOperationConflicts(
 	for (const [operationIndex, operation] of operations.entries()) {
 		switch (operation.kind) {
 			case 'access':
+				if ('users' in operation) break;
 				requireUnclaimed(
 					accessUsers,
 					operation.userId,

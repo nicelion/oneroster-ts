@@ -61,3 +61,9 @@ pnpm --filter @nicelion/oneroster-web test:e2e
 ```
 
 The end-to-end suite builds the app and its library dependency through Turbo, then starts Vite preview on `127.0.0.1:4173` with a temporary database.
+
+### Download a reusable simulation
+
+Open **Roster changes**, select the desired saved revision and choose **Download simulation JSON**. The download includes the saved baseline, settings, allocation history and dated steps through the selected revision. For migrated history it starts at the last saved snapshot without complete replay metadata. Group access changes preserve the exact ordered user selection. Each step checks the saved per-file summary and snapshot digest.
+
+Run `oneroster replay simulation.json --out final.zip` or pass the parsed JSON to `runSimulation` in TypeScript. Replay checks synthetic records. Compare receiver observations separately in the harness and use **Download ZIP** on the original export when retrying identical bytes.

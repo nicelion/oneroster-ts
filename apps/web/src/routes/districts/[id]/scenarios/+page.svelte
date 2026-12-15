@@ -108,6 +108,13 @@
 					<p class="mt-1 text-sm text-slate-600">Baseline roster</p>
 				{/if}
 			</div>
+			<a
+				class="secondary-button"
+				download
+				href={resolve(`/districts/[id]/scenarios/simulation?revision=${revision}`, { id: data.id })}
+			>
+				Download simulation JSON
+			</a>
 			<form method="POST" action="?/export">
 				<input type="hidden" name="revision" value={revision} />
 				<button class="secondary-button">Create complete Bulk export</button>
@@ -197,7 +204,7 @@
 							Add enrollments for returning students or staff while keeping their previous
 							assignments.
 						</p>
-						{#each Array(placementCount) as _, i (i)}
+						{#each Array(placementCount).keys() as i (i)}
 							<fieldset class="mt-3 border-l-2 border-slate-200 pl-3">
 								<legend class="text-sm font-semibold">Placement {i + 1}</legend>
 								<input type="hidden" name="placement" value={i} />

@@ -1,4 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { runSimulation, type Simulation } from '@nicelion/oneroster-generator';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { parseRoster } from '../../tests/parse-roster';
 
@@ -758,15 +761,20 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	}
 });
 
-test('selects, previews, and saves an access-only change for multiple users', async ({ page }) => {
+test('selects, previews, and saves an access-only change for multiple users', async ({
+	page
+}, testInfo) => {
 	await page.goto('/districts/new');
 	await page.getByLabel('District name').fill('Cedar Valley Schools');
 	await page.getByLabel('District abbreviation').fill('cedar');
 	await page.getByLabel('School name').fill('Cedar Elementary');
 	await page.getByLabel('School abbreviation').fill('elementary');
 	await page.getByLabel('Students', { exact: true }).fill('60');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	await page.getByLabel('School name').nth(1).fill('Cedar Middle');
+	await page.getByLabel('School abbreviation').nth(1).fill('middle');
 	await page.getByRole('button', { name: 'Save district' }).click();
-	await page.getByRole('link', { name: 'Cedar Valley Schools 1 school' }).click();
+	await page.getByRole('link', { name: 'Cedar Valley Schools 2 schools' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
 	await expect(page.getByText('Roster revision 1 (baseline)')).toBeVisible();
@@ -852,6 +860,53 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await expect(page.getByRole('cell', { name: 'Disabled', exact: true })).toHaveCount(2);
 	await expect(page.getByText('student-1', { exact: true })).toBeVisible();
 	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
+
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download simulation JSON' }).click();
+	const path = testInfo.outputPath('simulation.json');
+	await (await download).saveAs(path);
+	const simulation = JSON.parse(await readFile(path, 'utf8')) as Simulation;
+	const replay = runSimulation(simulation);
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.data.mismatches).toEqual([]);
+	expect(replay.data.steps[0].resolvedOperations).toMatchObject([
+		{ users: { resolvedIds: ['student-1', 'student-2'] } }
+	]);
+	const zip = testInfo.outputPath('final.zip');
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[resolve('../../packages/oneroster-cli/dist/cli.js'), 'replay', path, '--out', zip],
+			{ encoding: 'utf8' }
+		);
+	const cli = run();
+	expect(cli.status, cli.stderr || cli.stdout).toBe(0);
+	expect(JSON.parse(cli.stdout)).toMatchObject({
+		passed: true,
+		revisionId: replay.data.final.revisionId,
+		steps: [
+			{
+				summary: replay.data.steps[0].summary,
+				resolvedOperations: replay.data.steps[0].resolvedOperations
+			}
+		]
+	});
+	simulation.steps[0].expect!['users.csv']!.updated = 3;
+	await writeFile(path, JSON.stringify(simulation));
+	const failed = run();
+	expect(failed.status).toBe(1);
+	expect(JSON.parse(failed.stdout)).toMatchObject({
+		valid: true,
+		passed: false,
+		mismatches: [{ code: 'assertion_mismatch' }]
+	});
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const bulk = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	expect(parseRoster(await readFile(zip))).toEqual(
+		parseRoster(await readFile(await (await bulk).path()))
+	);
+	await page.goBack();
 
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await expect(page.getByLabel('Receiver revision')).toHaveValue('1');
