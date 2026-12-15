@@ -103,4 +103,6 @@ This release replaces the previous dataset API and dedicated bulk path. Configur
 
 From the repository root, `pnpm check` runs the library tests against both the original ZIPs and the loose CSVs in [1EdTech’s OneRoster 1.2.1 reference set](https://www.1edtech.org/standards/oneroster/conformance-testing). The repository includes the original archive under `tests/fixtures/1edtech/`. The tests verify its checksum and run offline. The npm package excludes the test files.
 
+Run `pnpm --filter @nicelion/oneroster-ts test:compatibility` to check the eight global header configurations, required files, and per-column rules. These tests also run in `pnpm check`. The [coverage guide](../../docs/csv-conformance.md#configuration-compatibility) distinguishes the original files from supplemental cases built in memory.
+
 Run `pnpm --filter @nicelion/oneroster-ts test:conformance` for a strict comparison of the built package with the official labels. This command currently fails on 23 [documented disagreements](../../docs/csv-conformance.md). The regular tests fail if the set of disagreements changes.

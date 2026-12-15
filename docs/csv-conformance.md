@@ -35,6 +35,27 @@ Both input formats gave the same verdict for every case and the same typed recor
 
 All 317 accepted standalone file sets also wrote and reparsed successfully. This supplementary check establishes that the rewritten files remain valid. No standalone rejection turned into an acceptance with an empty receiver.
 
+## Configuration compatibility
+
+Run the [configuration suite](../packages/oneroster-ts/tests/configuration/) from the workspace root.
+
+```sh
+pnpm --filter @nicelion/oneroster-ts test:compatibility
+```
+
+These offline tests also run in `pnpm check`. They check the behavior of the library's configuration options separately from the strict comparison with 1EdTech labels.
+
+| Check | Inputs and expectations |
+| --- | --- |
+| Global header settings | All eight combinations of `allowUnorderedHeaders`, `ignoreUnknownHeaders`, and `allowMissingOptionalHeaders` run against all 1,347 original ZIPs and their loose CSV counterparts. That gives 21,552 comparisons with the default parser. |
+| Required files | Each of the 21 filenames is required independently against every original ZIP and loose CSV set. A missing file must add exactly one `required_file` error and leave other diagnostics unchanged. |
+| Header rules | One original package per file type supplies the header names. Tests exercise all four presence and parsing combinations for each of 76 optional columns and reject disabling either rule for all 129 mandatory columns. Counts include repeated names across file types. |
+| Field failures | 21 original invalid cases isolate malformed values, paired lists, and missing references. Skipping the affected column must produce a warning. A rule on a different file must leave its namesake's reference check active. |
+
+In this distribution, relaxing global header rules alone leaves every standalone verdict unchanged. Each input format yields 152 missing-column warnings when omissions are allowed and 45 ordering warnings when reordering is allowed. For example, `IRb387` and `IRd387` omit the optional `identifier` header but retain the extra cell in the data row. The parser must still report `invalid_width`.
+
+Supplemental tests edit copies in memory. They remove columns together with their cells, move complete columns, and add vendor fields to isolate each option in bulk and delta exchanges. They also check per-file overrides, retained values, previews, and ZIP re-exports. These derived cases have no official verdict and never change the checked-in archive. Individual rules and selected interactions are covered. The suite does not enumerate every possible multi-file and multi-column combination.
+
 ## [CSV binding](https://www.imsglobal.org/spec/oneroster/v1p2/bind/csv/) decisions
 
 Ten ValidFileSet rejections
