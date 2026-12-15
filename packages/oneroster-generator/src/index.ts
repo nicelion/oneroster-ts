@@ -4,8 +4,9 @@ export {
 } from "./engine.js";
 export {
   resolveConfig, type DistrictConfig, type SchoolConfig, type ResolvedDistrictConfig,
-  type Result, type GeneratorDiagnostic
+  type GenerationSettings, type Result, type GeneratorDiagnostic
 } from "./config.js";
+export type { SettingsChange } from "./settings.js";
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
 export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";

@@ -30,6 +30,7 @@ sidebar_position: 10
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
 | [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
+| [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
@@ -47,6 +48,7 @@ sidebar_position: 10
 | [ExportViolation](type-aliases/ExportViolation.md) | Target the original row by exact filename and ID. A duplicate appends a copy of the row. |
 | [FileSetConfig](type-aliases/FileSetConfig.md) | A single district recipe or ordered recipes sharing an exchange. |
 | [GeneratedDataFile](type-aliases/GeneratedDataFile.md) | Selector for one of the seven files produced by the synthetic roster generator. |
+| [GenerationSettings](type-aliases/GenerationSettings.md) | Future generation conventions, with school overrides keyed by saved sourced ID. |
 | [IdFormats](type-aliases/IdFormats.md) | ID rules keyed by entity kind. Omitted kinds retain the familiar prefixed defaults. |
 | [IdKind](type-aliases/IdKind.md) | Entity kinds with independently configurable ID formats. |
 | [IdReservations](type-aliases/IdReservations.md) | All issued and retired IDs by CSV file, including one shared user namespace. |

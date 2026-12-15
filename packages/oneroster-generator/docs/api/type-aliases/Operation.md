@@ -6,6 +6,6 @@ sidebar_label: "Operation"
 
 # Type Alias: Operation
 
-> **Operation** = [`AccessChange`](../interfaces/AccessChange.md)
+> **Operation** = [`AccessChange`](../interfaces/AccessChange.md) \| [`SettingsChange`](../interfaces/SettingsChange.md)
 
 A serializable step within a roster scenario.

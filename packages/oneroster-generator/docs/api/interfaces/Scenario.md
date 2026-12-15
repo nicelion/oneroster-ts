@@ -28,6 +28,6 @@ UTC timestamp including milliseconds for changed records.
 
 ### operations
 
-> **operations**: readonly [`AccessChange`](AccessChange.md)[]
+> **operations**: readonly [`Operation`](../type-aliases/Operation.md)[]
 
 At least one step, applied in order.

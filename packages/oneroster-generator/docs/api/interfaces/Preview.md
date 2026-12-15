@@ -28,7 +28,7 @@ Newly reserved IDs by operation index and filename.
 
 ### resolvedOperations
 
-> **resolvedOperations**: [`AccessChange`](AccessChange.md)[]
+> **resolvedOperations**: [`Operation`](../type-aliases/Operation.md)[]
 
 Operations with selections and references resolved in order.
 
