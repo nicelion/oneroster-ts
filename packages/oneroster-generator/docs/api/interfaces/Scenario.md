@@ -8,6 +8,10 @@ sidebar_label: "Scenario"
 
 An ordered, atomic batch against one district revision.
 
+## Extended by
+
+- [`SimulationStep`](SimulationStep.md)
+
 ## Properties
 
 ### effectiveDate

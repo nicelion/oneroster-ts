@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createOneRoster, type Diagnostic, type Mode } from "@nicelion/oneroster-ts";
 import {
+  runSimulation,
   generateOneRosterFileSet,
   generateFileSet,
   type FileSetConfig,
@@ -33,6 +34,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<number> {
   const parsed = parseArgs(argv);
 
   try {
+    if (parsed.command === "replay") return await runReplay(parsed);
     if (parsed.command === "generate") {
       return await runGenerate(parsed);
     }
@@ -45,6 +47,50 @@ export async function runCli(argv = process.argv.slice(2)): Promise<number> {
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
+}
+
+async function runReplay(parsed: ParsedArgs): Promise<number> {
+  const fail = (code: string, message: string) => {
+    console.log(JSON.stringify({ valid: false, passed: false, diagnostics: [{ severity: "error", code, message }] }));
+    return 1;
+  };
+  const [path] = parsed.positional;
+  const out = stringFlag(parsed, "out");
+  if (!path || parsed.positional.length !== 1 || ("out" in parsed.flags && !out))
+    return fail("invalid_arguments", "Use replay <simulation.json> [--out final.zip].");
+  let input: unknown;
+  try {
+    input = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    return error instanceof SyntaxError
+      ? fail("invalid_json", "Supply a JSON simulation.")
+      : fail("read_failed", "Could not read the simulation.");
+  }
+  const result = runSimulation(input);
+  if (!result.valid) {
+    console.log(JSON.stringify({ ...result, passed: false }));
+    return 1;
+  }
+  const { steps, final, mismatches } = result.data;
+  const passed = mismatches.length === 0;
+  if (out && passed) {
+    const zip = oneRoster.write(final.roster, "zip");
+    if (!zip.valid) {
+      console.log(JSON.stringify({ valid: false, passed: false, diagnostics: zip.diagnostics }));
+      return 1;
+    }
+    try {
+      await mkdir(dirname(out), { recursive: true });
+      await writeFile(out, zip.data);
+    } catch {
+      return fail("write_failed", "Could not save the final ZIP.");
+    }
+  }
+  console.log(JSON.stringify({
+    valid: true, passed, diagnostics: result.diagnostics, mismatches, revisionId: final.revisionId,
+    steps: steps.map(({ summary, resolvedOperations }) => ({ summary, resolvedOperations }))
+  }));
+  return passed ? 0 : 1;
 }
 
 async function runGenerate(parsed: ParsedArgs): Promise<number> {
@@ -237,6 +283,7 @@ function printUsage() {
   console.log(`Usage:
   oneroster generate --out ./oneroster.zip [--config ./oneroster.config.json]
   oneroster validate <zip-or-directory>
+  oneroster replay <simulation.json> [--out ./final.zip]
 
 Common generate flags:
   --mode bulk|delta

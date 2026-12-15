@@ -82,7 +82,7 @@ export interface OperationContext {
   fail(code: string, message: string, path?: string): void;
 }
 
-const envelope = z.strictObject({
+export const scenarioEnvelope = z.strictObject({
   effectiveDate: z.iso.date(),
   modifiedAt: z.iso.datetime({ precision: 3 }),
   operations: z.array(z.looseObject({ kind: z.string() })).min(1)
@@ -158,7 +158,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const checked = validateSnapshot(input);
   if (!checked.valid) return checked;
   const source = checked.data;
-  const parsed = envelope.safeParse(scenario);
+  const parsed = scenarioEnvelope.safeParse(scenario);
   if (!parsed.success) return { valid: false, diagnostics: parsed.error.issues.map(issue => ({
     severity: "error", code: "invalid_scenario", message: "Supply valid dates and ordered operations.",
     path: issue.path.join("."), operationIndex: typeof issue.path[1] === "number" ? issue.path[1] : undefined
