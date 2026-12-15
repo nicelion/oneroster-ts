@@ -10,8 +10,8 @@ export interface TemporaryReference {
 }
 
 const name = z.string().trim().min(1);
-const reference = z.strictObject({ ref: name });
-type Kind = "school" | "schoolYear" | "term" | "student" | "staff" | "parent";
+export const reference = z.strictObject({ ref: name });
+type Kind = "school" | "schoolYear" | "term";
 
 export class References {
   private readonly bindings = new Map<string, { kind: Kind, id: string }>();

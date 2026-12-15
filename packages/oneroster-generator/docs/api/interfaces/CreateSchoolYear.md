@@ -26,6 +26,14 @@ Add a calendar without changing the prior schedule.
 
 ***
 
+### ref?
+
+> `optional` **ref?**: `string`
+
+Temporary name scoped to this scenario.
+
+***
+
 ### startDate
 
 > **startDate**: `string`

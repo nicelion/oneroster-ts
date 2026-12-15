@@ -460,3 +460,35 @@ Save `replay` with the source revision and resulting snapshot. Each selection co
 Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
 
 Sampling for access excludes users already at the requested setting. Eligible IDs are sorted by UTF-16 code units, then ranked by ascending SHA-256 digest of UTF-8 `JSON.stringify(["oneroster-selection-v1", seed, id])`. Take the first `count` people without replacement. Duplicate IDs, ineligible explicit choices and insufficient candidates fail the whole scenario.
+
+### Create a school and admit five students
+
+Use a temporary name to reference the new school before you know its sourced ID.
+
+```ts
+import { createDistrict, generateStudents, openDistrict, type Result } from "@nicelion/oneroster-generator";
+
+function unwrap<T>(result: Result<T>) {
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  return result.data;
+}
+
+const district = unwrap(createDistrict({ defaults: { counts: { parentsPerStudent: 0 } } }));
+const preview = unwrap(district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [
+    { kind: "create-school", ref: "newWest", name: "West Annex", abbreviation: "WA" },
+    generateStudents({ school: { ref: "newWest" }, count: 5 })
+  ]
+}));
+console.log(preview.summary, preview.resolvedOperations, preview.createdIds);
+const saved = unwrap(district.commit(preview));
+const resumed = unwrap(openDistrict(JSON.parse(JSON.stringify(saved))));
+```
+
+The new school belongs to the current district and inherits its defaults. Supply an abbreviation if templates need one. Omit `sourcedId` for automatic allocation. This scenario adds five users and five dated student roles without generating a class schedule. The resolved school operation and arrivals carry the permanent school ID. Keep the original scenario for commit and the resolved operations for replay against the same source.
+
+A string identifies a saved record. A `{ ref: "name" }` object identifies one earlier creation in this batch. Arrival schools and transfer destinations accept school references. In `create-school-year`, set `ref` on the year or individual terms. A `copy-class-schedule` destination with `kind: "created"` accepts an optional `yearId: { ref: "next" }` and named terms such as `destinationTerms: [{ ref: "fall" }]` alongside zero-based indexes.
+
+Names share one namespace and expire at the end of the scenario. Missing or forward references produce `unknown_reference`, repeated declarations produce `duplicate_reference`, and an incompatible entity produces `wrong_reference_kind`. All three reject the entire batch.

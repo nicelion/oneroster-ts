@@ -43,3 +43,48 @@ it("opens a new school and admits five students in one replayable revision", () 
     });
   }
 });
+
+const calendar = {
+  kind: "create-school-year", ref: "next", title: "Next", startDate: "2026-08-01", endDate: "2027-06-30",
+  terms: [{ ref: "fall", title: "Autumn", startDate: "2026-09-01", endDate: "2026-12-01" }]
+} as const;
+
+it("rejects unknown, forward, repeated and wrong-kind references without retaining names or consuming IDs", () => {
+  const district = unwrap(createDistrict({ schools: [{ sourcedId: "east" }] }));
+  const before = district.current;
+  for (const [operations, operationIndex, code] of [
+    [[students], 0, "unknown_reference"],
+    [[students, school], 0, "unknown_reference"],
+    [[school, school], 1, "duplicate_reference"],
+    [[school, { ...calendar, ref: school.ref }], 1, "duplicate_reference"],
+    [[calendar, generateStudents({ school: { ref: "fall" }, count: 1 })], 1, "wrong_reference_kind"]
+  ] as const) {
+    expect(district.apply({ ...dates, operations })).toMatchObject({
+      valid: false, diagnostics: [expect.objectContaining({ operationIndex, code })]
+    });
+    expect(district.current).toBe(before);
+  }
+  const saved = unwrap(district.apply({ ...dates, operations: [school] }));
+  expect(saved.settings.schools.at(-1)?.sourcedId).toBe("school-1");
+  expect(district.preview({ ...dates, operations: [students] })).toMatchObject({ valid: false });
+});
+
+it("copies classes to named terms and transfers a student to a newly named school", () => {
+  const district = unwrap(createDistrict({ schools: [{ sourcedId: "east", counts: { students: 1 } }] }));
+  const [source, term] = district.current.roster.files["academicSessions.csv"]!.rows;
+  const preview = unwrap(district.preview({ ...dates, operations: [
+    school, { kind: "school-transfer", userId: "student-1", sourceSchoolId: "east", destinationSchoolId: { ref: "newWest" } },
+    calendar, {
+      kind: "copy-class-schedule", sourceYearId: source!.sourcedId,
+      destination: { kind: "created", yearId: { ref: "next" }, termMappings: [
+        { sourceTermId: term!.sourcedId, destinationTerms: [{ ref: "fall" }] }
+      ] }
+    }
+  ] }));
+  const [yearId, termId] = preview.createdIds[2]!["academicSessions.csv"]!;
+  expect(preview.resolvedOperations[1]).toMatchObject({ destinationSchoolId: "school-1" });
+  expect(preview.resolvedOperations[3]).toMatchObject({
+    destination: { kind: "saved", yearId, termMappings: [{ destinationTerms: [termId] }] }
+  });
+  expect(JSON.stringify(preview.snapshot.roster)).not.toContain('"ref"');
+});

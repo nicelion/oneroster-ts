@@ -162,7 +162,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const references = new References();
   const calendar = {};
   const conflicts = new Set<string>();
-  const resolvedOperations = structuredClone([...scenario.operations]);
+  const resolvedOperations = scenario.operations.map(operation => structuredClone(operation));
   const createdIds: IdReservations[] = [];
   resolvedOperations.forEach((operation, index) => {
     const fail = (code: string, message: string, path?: string) => {

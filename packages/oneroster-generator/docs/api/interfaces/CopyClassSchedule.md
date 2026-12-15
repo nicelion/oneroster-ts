@@ -12,7 +12,7 @@ Copy selected sections to saved term IDs or zero-based indexes in the new year.
 
 ### destination
 
-> **destination**: \{ `kind`: `"created"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`number`\>[]; \} \| \{ `kind`: `"saved"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`string`\>[]; `yearId`: `string`; \}
+> **destination**: \{ `kind`: `"created"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`number` \| [`TemporaryReference`](TemporaryReference.md)\>[]; `yearId?`: [`TemporaryReference`](TemporaryReference.md); \} \| \{ `kind`: `"saved"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`string`\>[]; `yearId`: `string`; \}
 
 Map source terms to a previously created year in this scenario or to a saved year.
 
@@ -20,7 +20,7 @@ Map source terms to a previously created year in this scenario or to a saved yea
 
 ##### Type Literal
 
-\{ `kind`: `"created"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`number`\>[]; \}
+\{ `kind`: `"created"`; `termMappings`: readonly [`TermMapping`](TermMapping.md)\<`number` \| [`TemporaryReference`](TemporaryReference.md)\>[]; `yearId?`: [`TemporaryReference`](TemporaryReference.md); \}
 
 ##### kind
 
@@ -30,9 +30,15 @@ Use the year added earlier in the same scenario.
 
 ##### termMappings
 
-> **termMappings**: readonly [`TermMapping`](TermMapping.md)\<`number`\>[]
+> **termMappings**: readonly [`TermMapping`](TermMapping.md)\<`number` \| [`TemporaryReference`](TemporaryReference.md)\>[]
 
-Select new terms by zero-based index.
+Select new terms by temporary name or zero-based index.
+
+##### yearId?
+
+> `optional` **yearId?**: [`TemporaryReference`](TemporaryReference.md)
+
+Optionally identify the new year by its temporary name.
 
 ***
 

@@ -64,9 +64,9 @@ New parents per student. Defaults to the school setting.
 
 ### school
 
-> **school**: `string`
+> **school**: `string` \| [`TemporaryReference`](TemporaryReference.md)
 
-Existing school sourcedId.
+Existing school sourcedId or a temporary school name in a scenario.
 
 #### Inherited from
 
