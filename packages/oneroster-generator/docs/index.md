@@ -27,6 +27,29 @@ const zip = createOneRoster({ version: "1.2" }).write(reopened.data.current.rost
 
 The snapshot keeps explicit overrides in `config`, effective values in `settings` and issued IDs in `reservations`. Previewing an ID consumes no reservation. Revision zero has no parent. Use `revisionId` to identify a revision across branches. This SHA-256 checksum covers the saved state, including the parent and ordered ancestor IDs. It detects accidental changes and provides no authentication. Nested values are frozen. Use `structuredClone` for a mutable export copy.
 
+## Import an existing bulk district
+
+Pass a successful parse or an authored file set to [importBaseline](./api/functions/importBaseline.md). Supply explicit generation settings for future records. Use `{}` to choose the defaults. School overrides use existing sourced IDs.
+
+```ts
+import { importBaseline, openDistrict } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function resume(bytes: Uint8Array) {
+  const parsed = createOneRoster({ version: "1.2" }).parse(bytes);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  const baseline = importBaseline(parsed.data, {
+    seed: 17, schools: { "002": { domain: "east.example.org" } }
+  }, { "users.csv": ["student-9"] });
+  if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+  return openDistrict(baseline.data);
+}
+```
+
+Import validates all bulk references and requires one district with at least one school. Each school must trace its parent chain to that district. Manifest-only, delta, mixed-mode and incomplete inputs fail without a snapshot. The snapshot preserves existing records, additional supported files, metadata and publisher name and code. The writer rebuilds file declarations. Import cannot recover columns discarded during parsing.
+
+The optional third argument lists previously issued IDs by filename, including retired IDs. The generator combines this history with live IDs. Omit it when the history is unknown. The result then includes an `incomplete_id_history` warning and the snapshot retains `incompleteIdHistory: true`. Earlier deletions cannot be inferred from the current records.
+
 ## Share a district configuration
 
 Use the same JSON with the CLI and TypeScript. The web harness maps the district editor into this shape before generating the baseline. From the repository root, run `pnpm --dir packages/oneroster-cli exec node dist/cli.js generate --config ../oneroster-generator/examples/two-schools.json --out /tmp/cedar.zip` after building the workspace.

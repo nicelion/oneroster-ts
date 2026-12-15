@@ -89,6 +89,7 @@ sidebar_position: 10
 | [generateParents](functions/generateParents.md) | Build a request to link each new parent to the listed students. |
 | [generateStaff](functions/generateStaff.md) | Build an arrival with a specific staff role. |
 | [generateStudents](functions/generateStudents.md) | Build a student arrival. Overrides use zero-based positions in this request. |
+| [importBaseline](functions/importBaseline.md) | Start a district from complete bulk records and explicit conventions for future generation. |
 | [openDistrict](functions/openDistrict.md) | Resume saved records or branch from a snapshot without regenerating the district. |
 | [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
 | [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
