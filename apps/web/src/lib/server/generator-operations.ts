@@ -26,6 +26,7 @@ export function generatorOperation(operation: RosterScenario['operations'][numbe
 		case 'settings':
 		case 'school-transfer':
 		case 'class-enrollment-change':
+		case 'staff-role-change':
 		case 'class-placement':
 		case 'create-school-year':
 		case 'copy-class-schedule':

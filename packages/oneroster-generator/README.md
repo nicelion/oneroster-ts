@@ -87,6 +87,7 @@ The course list fixes the course count. A school list replaces the complete dist
 
 Blank or omitted titles in a course list become `Course 1`, `Course 2` and so on. Omit the list to use the standard catalog. Omitted subjects default to the course title. Each class inherits its course's terms, then the school's or district's selection when omitted. A single calendar term is selected automatically.
 
+
 ## Grades and departures
 
 Use these operations in a dated scenario. Each selection uses active memberships on the source snapshot. A transfer or staff change in the same scenario cannot silently change who leaves.
@@ -106,3 +107,9 @@ const proposal = district.preview({
 Advancement moves each current grade one step through `defaults.grades` or the supplied `gradeOrder`. Use distinct labels in progression order with numeric grades ascending. An unknown grade fails the scenario. A student in the final grade requires an explicit choice. Select them for graduation or leave them out of advancement. Graduation samples only active students in the final grade.
 
 Graduation and departure retain the person and their history, disable access, and end active roles and in-term enrollments on the effective date. Use `access` alone to preserve assignments. A departure conflicts with transfers, class changes, staff changes, advancement or enabling access for the same person.
+
+## Staff role changes
+
+Use `staff-role-change` in a dated scenario. Supply the existing `userId`, the active school or district `sourceRoleId`, and a different staff `replacementRole`. The new role inherits the organization and scheduled end. Replacing a primary role demotes the ended row to secondary while preserving its ID. The user and their access stay unchanged.
+
+Include a `teachingAssignments` entry such as `{ enrollmentId: "assignment-1", action: "continue" }` for every active teacher enrollment across the person's schools, or an empty array if none are active. Both enrollment and class term must be active on the effective date. A teacher becoming a principal can keep selected classes. Use `"end"` for each assignment that should end on that date. The generator rejects missing or duplicate decisions, overlapping replacement roles, and attempts to end an assignment on its start date.

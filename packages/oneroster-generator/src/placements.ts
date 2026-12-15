@@ -1,3 +1,4 @@
+import type { TemporaryReference } from "./references.js";
 import type { EntityFields } from "./entities.js";
 import { enrollmentRoles } from "./creation.js";
 import { z } from "zod";
@@ -14,7 +15,7 @@ export interface SchoolTransfer {
   /** School with an active student role. */
   sourceSchoolId: string;
   /** Different school in the same district. */
-  destinationSchoolId: string;
+  destinationSchoolId: string | TemporaryReference;
   /** Classes at the new school. Omit for membership only. */
   destinationClassIds?: readonly string[];
 }
@@ -49,6 +50,9 @@ function place(context: OperationContext, schoolId: string, userId: string, clas
 
 export function transferStudent(context: OperationContext, operation: SchoolTransfer) {
   const { draft: { roster }, effectiveDate: date, fail } = context;
+  const destination = context.references.resolve(context, operation.destinationSchoolId, "school", "destinationSchoolId");
+  if (destination === undefined) return;
+  operation.destinationSchoolId = destination;
   if (!transfer.safeParse(operation).success) return fail("invalid_operation", "Invalid school transfer.");
   const { userId, sourceSchoolId, destinationSchoolId, destinationClassIds = [] } = operation;
   if (context.conflicts.has("transfer:" + userId) || context.conflicts.has("departure:" + userId))

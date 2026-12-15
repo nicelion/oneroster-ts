@@ -1,4 +1,6 @@
 import { progress, type GradeAdvancement, type Graduation, type DistrictDeparture } from "./progression.js";
+import { changeStaffRole, type StaffRoleChange } from "./staff-role.js";
+import { addSchool, References, type SchoolCreation } from "./references.js";
 import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
 import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
 import { appendArrivals, type CreationOperation } from "./creation.js";
@@ -33,7 +35,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = GradeAdvancement | Graduation | DistrictDeparture | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
+export type Operation = GradeAdvancement | Graduation | DistrictDeparture | StaffRoleChange | SchoolCreation | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -69,6 +71,7 @@ export interface OperationContext {
   source: Snapshot;
   draft: { -readonly [K in keyof Snapshot]: Snapshot[K] };
   ids: IdAllocator;
+  references: References;
   effectiveDate: string;
   modifiedAt: string;
   index: number;
@@ -94,12 +97,17 @@ function execute(context: OperationContext, operation: Operation) {
     case "graduation":
     case "departure":
     case "advance-grade": return progress(context, operation);
+    case "staff-role-change": return changeStaffRole(context, operation);
+    case "create-school": return addSchool(context, operation);
     case "class-placement": return placeInClasses(context, operation);
     case "class-enrollment-change": return changeEnrollment(context, operation);
     case "school-transfer": return transferStudent(context, operation);
     case "copy-class-schedule": return copySchedule(context, operation);
     case "create-school-year": return addSchoolYear(context, operation);
     case "arrival": {
+      const school = context.references.resolve(context, operation.school, "school", "school");
+      if (school === undefined) return;
+      operation.school = school;
       const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
       for (const diagnostic of result.diagnostics) {
         const path = "operations[" + context.index + "]" + (diagnostic.path ? "." + diagnostic.path : "");
@@ -160,9 +168,10 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const draft = structuredClone(source) as OperationContext["draft"];
   const ids = new IdAllocator(source.reservations);
   const diagnostics: GeneratorDiagnostic[] = [];
+  const references = new References();
   const calendar = {};
   const conflicts = new Set<string>();
-  const resolvedOperations = structuredClone([...scenario.operations]);
+  const resolvedOperations = scenario.operations.map(operation => structuredClone(operation));
   const createdIds: IdReservations[] = [];
   resolvedOperations.forEach((operation, index) => {
     const fail = (code: string, message: string, path?: string) => {
@@ -170,7 +179,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
         path: "operations[" + index + "]" + (path ? "." + path : "") });
     };
     try {
-      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, calendar, fail }, operation);
+      execute({ source, draft, ids, references, effectiveDate, modifiedAt, index, diagnostics, conflicts, calendar, fail }, operation);
     } catch (error) {
       if (!(error instanceof IdError)) throw error;
       diagnostics.push({ ...error.diagnostic, operationIndex: index });

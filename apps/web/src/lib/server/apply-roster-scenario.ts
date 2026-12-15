@@ -9,7 +9,6 @@ import { dependencyOrder, generatorOperation } from './generator-operations';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenario.js';
-import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
@@ -61,11 +60,7 @@ export function applyRosterScenario(
 			config = proposal.snapshot.config;
 			continue;
 		}
-		switch (operation.kind) {
-			case 'staff-role-change':
-				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);
-				break;
-		}
+		throw new RosterInputError(`Unsupported operation ${operation.kind}.`);
 	}
 
 	return { dataset, snapshot: collect(), operations };
