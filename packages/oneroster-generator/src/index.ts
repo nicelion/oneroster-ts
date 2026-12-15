@@ -8,3 +8,4 @@ export {
 } from "./config.js";
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
 export * from "./invalid-export.js";
+export type { IdKind, IdFormats, IdReservations } from "./identity.js";

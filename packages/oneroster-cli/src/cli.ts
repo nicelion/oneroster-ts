@@ -57,7 +57,7 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   const config = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
   const legacyKeys = ["mode", "files", "counts", "districtDefaults", "districtNames", "schoolNames",
     "schoolDefaults", "schoolYear", "gradeBands", "courseNames"];
-  const canonical = ["district", "districts", "defaults", "schools", "schoolCount", "calendar"];
+  const canonical = ["idFormats", "district", "districts", "defaults", "schools", "schoolCount", "calendar"];
   const legacy = !configPath || (config && !canonical.some(key => Object.hasOwn(config, key))
     && legacyKeys.some(key => Object.hasOwn(config, key)));
   const flags = mergeConfigWithFlags({}, parsed.flags);
