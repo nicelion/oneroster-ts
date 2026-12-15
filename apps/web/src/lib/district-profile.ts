@@ -1,3 +1,5 @@
+import type { IdFormats } from '@nicelion/oneroster-generator';
+
 export const rosterCounts = {
 	studentsPerSchool: { label: 'Students', defaultValue: 100 },
 	teachersPerSchool: { label: 'Teachers', defaultValue: 10 },
@@ -108,6 +110,7 @@ export type DistrictProfile<Value extends number | string = number> = {
 	sourcedId: string;
 	schools: SchoolProfile<Value>[];
 	calendar: AcademicCalendar;
+	idFormats?: IdFormats;
 	idPrefixes: Partial<Record<PrefixKey, string>>;
 	emailTemplates: Partial<Record<EmailRole, string>>;
 };

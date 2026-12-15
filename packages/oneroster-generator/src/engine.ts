@@ -1,3 +1,5 @@
+import type { IdAllocator, IdKind } from "./identity.js";
+import type { ResolvedDistrictConfig } from "./config.js";
 import { Faker, en } from "@faker-js/faker";
 import type { AuthoredFileSet, Mode } from "@nicelion/oneroster-ts";
 
@@ -350,7 +352,7 @@ export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}):
   return buildRoster(config);
 }
 
-export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: string): AuthoredFileSet {
+export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: string, generation?: { ids: IdAllocator; plan: ResolvedDistrictConfig; path: string }): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };
   const prefixes = { ...defaultPrefixes, ...config.idPrefixes };
   const mode = config.mode ?? "bulk";
@@ -363,8 +365,21 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
 
   const schoolYearTitle = config.schoolYear?.title ?? "2025-2026";
   const schoolYear = config.schoolYear?.year ?? "2026";
-  const schoolYearId = `${prefixes.schoolYear}-${schoolYear}`;
-  const termId = `${prefixes.term}-${schoolYear}-fall`;
+  function allocate(kind: IdKind, fallback: string, schoolIndex?: number) {
+    if (!generation) return fallback;
+    const { ids, plan, path } = generation;
+    const school = schoolIndex === undefined ? undefined : plan.schools[schoolIndex];
+    const scope = school?.idFormats?.[kind] && school.idFormats[kind] !== plan.idFormats?.[kind]
+      ? `schools[${schoolIndex}].` : "";
+    return ids.allocate(kind, fallback, {
+      seed, year: schoolYear, idFormats: school?.idFormats ?? plan.idFormats,
+      districtAbbreviation: plan.district?.abbreviation,
+      schoolAbbreviation: school?.abbreviation,
+      path: path + scope + "idFormats." + kind
+    });
+  }
+  const schoolYearId = allocate("schoolYear", `${prefixes.schoolYear}-${schoolYear}`);
+  const termId = allocate("term", `${prefixes.term}-${schoolYear}-fall`);
   const gradeBands = config.gradeBands ?? ["09", "10", "11", "12"];
   const courseNames = config.courseNames ?? defaultCourseNames;
   const schoolDefaults = config.schoolDefaults ?? [];
@@ -420,7 +435,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
   for (let districtIndex = 0; districtIndex < totalDistricts; districtIndex += 1) {
     const districtOrdinal = districtIndex + 1;
     const districtPlan = districtPlans[districtIndex];
-    const districtId = fixedDistrictId ?? districtPlan?.sourcedId ?? `${prefixes.district}-${districtOrdinal}`;
+    const districtId = fixedDistrictId ?? districtPlan?.sourcedId ?? allocate("district", `${prefixes.district}-${districtOrdinal}`);
     const districtName = districtPlan?.name ?? `${faker.location.city()} Unified District`;
     districtIdByName.set(districtName, districtId);
     districtIds.push(districtId);
@@ -438,13 +453,13 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
   for (let schoolIndex = 0; schoolIndex < totalSchools; schoolIndex += 1) {
     const schoolDefault = schoolDefaults[schoolIndex];
     const schoolOrdinal = schoolIndex + 1;
-    const schoolId = schoolDefault?.sourcedId ?? `${prefixes.school}-${schoolOrdinal}`;
+    const schoolId = schoolDefault?.sourcedId ?? allocate("school", `${prefixes.school}-${schoolOrdinal}`, schoolIndex);
     const schoolName =
       schoolDefault?.name ?? config.schoolNames?.[schoolIndex] ?? `${faker.location.street()} School`;
     const districtId =
       (schoolDefault?.districtName ? districtIdByName.get(schoolDefault.districtName) : undefined) ??
       districtIds[schoolIndex % totalDistricts] ??
-      `${prefixes.district}-${(schoolIndex % totalDistricts) + 1}`;
+      allocate("district", `${prefixes.district}-${(schoolIndex % totalDistricts) + 1}`);
     const schoolCounts = resolveSchoolCounts(counts, schoolDefault?.counts);
     const school: GeneratedSchool = {
       sourcedId: schoolId,
@@ -482,15 +497,16 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
   // Global ordinals keep sourcedIds unique even when each school has custom counts.
   for (const [schoolIndex, school] of schools.entries()) {
     const schoolOrdinal = schoolIndex + 1;
+    const roleId = (userId: string) => allocate("role", `${prefixes.role}-${userId}`, schoolIndex);
 
     for (let studentIndex = 0; studentIndex < school.counts.studentsPerSchool; studentIndex += 1) {
       studentOrdinal += 1;
-      const studentId = `${prefixes.student}-${studentOrdinal}`;
+      const studentId = allocate("student", `${prefixes.student}-${studentOrdinal}`, schoolIndex);
       const parentIds: string[] = [];
 
       for (let parentIndex = 0; parentIndex < school.counts.parentsPerStudent; parentIndex += 1) {
         parentOrdinal += 1;
-        const parentId = `${prefixes.parent}-${parentOrdinal}`;
+        const parentId = allocate("parent", `${prefixes.parent}-${parentOrdinal}`, schoolIndex);
         parentIds.push(parentId);
         const parent = createUser(faker, {
           id: parentId,
@@ -502,7 +518,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
           agentSourcedIds: [studentId]
         });
         users.push(parent);
-        roles.push(createRole(parentId, "parent", school.sourcedId, status, dateLastModified, prefixes));
+        roles.push(createRole(parentId, "parent", school.sourcedId, status, dateLastModified, roleId));
       }
 
       const grade = school.gradeBands[studentIndex % school.gradeBands.length] ?? "09";
@@ -517,12 +533,12 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       });
       school.students.push(student);
       users.push(student);
-      roles.push(createRole(studentId, "student", school.sourcedId, status, dateLastModified, prefixes));
+      roles.push(createRole(studentId, "student", school.sourcedId, status, dateLastModified, roleId));
     }
 
     for (let teacherIndex = 0; teacherIndex < school.counts.teachersPerSchool; teacherIndex += 1) {
       teacherOrdinal += 1;
-      const teacherId = `${prefixes.teacher}-${teacherOrdinal}`;
+      const teacherId = allocate("teacher", `${prefixes.teacher}-${teacherOrdinal}`, schoolIndex);
       const teacher = createUser(faker, {
         id: teacherId,
         orgId: school.sourcedId,
@@ -534,12 +550,12 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       });
       school.teachers.push(teacher);
       users.push(teacher);
-      roles.push(createRole(teacherId, "teacher", school.sourcedId, status, dateLastModified, prefixes));
+      roles.push(createRole(teacherId, "teacher", school.sourcedId, status, dateLastModified, roleId));
     }
 
     for (let adminIndex = 0; adminIndex < school.counts.adminsPerSchool; adminIndex += 1) {
       adminOrdinal += 1;
-      const adminId = `${prefixes.admin}-${adminOrdinal}`;
+      const adminId = allocate("admin", `${prefixes.admin}-${adminOrdinal}`, schoolIndex);
       const admin = createUser(faker, {
         id: adminId,
         orgId: school.sourcedId,
@@ -551,14 +567,14 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       });
       users.push(admin);
       roles.push(
-        createRole(adminId, "siteAdministrator", school.sourcedId, status, dateLastModified, prefixes)
+        createRole(adminId, "siteAdministrator", school.sourcedId, status, dateLastModified, roleId)
       );
     }
 
     for (let courseIndex = 0; courseIndex < school.counts.coursesPerSchool; courseIndex += 1) {
       courseOrdinal += 1;
       const title = school.courseNames[courseIndex % school.courseNames.length] ?? `Course ${courseOrdinal}`;
-      const courseId = `${prefixes.course}-${schoolOrdinal}-${courseIndex + 1}`;
+      const courseId = allocate("course", `${prefixes.course}-${schoolOrdinal}-${courseIndex + 1}`, schoolIndex);
       const subjects = school.subjectsPerCourse?.[courseIndex] ?? [title];
       const course: CourseRow = {
         sourcedId: courseId,
@@ -579,7 +595,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
     let classIndex = 0;
     for (const course of coursesForClasses(school)) {
       classOrdinal += 1;
-      const classId = `${prefixes.class}-${schoolOrdinal}-${classIndex + 1}`;
+      const classId = allocate("class", `${prefixes.class}-${schoolOrdinal}-${classIndex + 1}`, schoolIndex);
       const classRow: ClassRow = {
         sourcedId: classId,
         status,
@@ -602,7 +618,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       if (teacher) {
         enrollments.push(
           createEnrollment(
-            `${prefixes.enrollment}-${classId}-${teacher.sourcedId}`,
+            allocate("enrollment", `${prefixes.enrollment}-${classId}-${teacher.sourcedId}`, schoolIndex),
             classId,
             school.sourcedId,
             teacher.sourcedId,
@@ -617,7 +633,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       for (const student of school.students) {
         enrollments.push(
           createEnrollment(
-            `${prefixes.enrollment}-${classId}-${student.sourcedId}`,
+            allocate("enrollment", `${prefixes.enrollment}-${classId}-${student.sourcedId}`, schoolIndex),
             classId,
             school.sourcedId,
             student.sourcedId,
@@ -722,10 +738,10 @@ function createRole(
   orgSourcedId: string,
   status: RowStatus,
   dateLastModified: string | undefined,
-  prefixes: IdPrefixes
+  roleId: (userId: string) => string
 ): RoleRow {
   return {
-    sourcedId: `${prefixes.role}-${userSourcedId}`,
+    sourcedId: roleId(userSourcedId),
     status,
     dateLastModified,
     userSourcedId,

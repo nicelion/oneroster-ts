@@ -63,6 +63,7 @@ export function readDistrictProfileForm(formData: FormData, savedSchools: School
 				courseDetails: savedSchool?.courseDetails
 			};
 		}),
+		idFormats: readIdFormats(read),
 		idPrefixes: readOptional('prefix', prefixKeys, read),
 		emailTemplates: readOptional('email', emailRoleKeys, read)
 	};
@@ -152,4 +153,26 @@ function readOptional<Key extends string>(
 		if (value) result[key] = value;
 	}
 	return result;
+}
+
+function readIdFormats(read: (field: string) => string) {
+	const formats: NonNullable<DistrictProfile['idFormats']> = {};
+	for (const key of prefixKeys) {
+		const kind = read('format.' + key);
+		if (!kind || kind === 'default') continue;
+		if (kind === 'uuid') {
+			formats[key] = { kind };
+			continue;
+		}
+		const range = {};
+		for (const field of ['start', 'end', 'padding']) {
+			const value = read(field + '.' + key);
+			if (value) Object.assign(range, { [field]: Number(value) });
+		}
+		formats[key] =
+			kind === 'sequence'
+				? { kind, prefix: read('sequencePrefix.' + key), ...range }
+				: { kind: 'template', template: read('template.' + key), ...range };
+	}
+	return formats;
 }
