@@ -1,0 +1,148 @@
+import { z } from "zod";
+import type { DataFilename } from "@nicelion/oneroster-ts";
+import { compareRosters, type ChangeCounts, type RecordChange } from "./changes.js";
+import type { GeneratorDiagnostic, Result } from "./config.js";
+import { IdError, IdAllocator, identitySpaces, type IdReservations } from "./identity.js";
+import { sealSnapshot, validateSnapshot, type Snapshot } from "./snapshot.js";
+
+/** Change access without changing roles or enrollments. */
+export interface AccessChange {
+  /** Access-only operation. */
+  kind: "access";
+  /** Existing user sourced ID. */
+  userId: string;
+  /** Requested access setting. */
+  enabledUser: "true" | "false";
+}
+
+/** A serializable step within a roster scenario. */
+export type Operation = AccessChange;
+
+/** An ordered, atomic batch against one district revision. */
+export interface Scenario {
+  /** Inclusive date on which the changes take effect. */
+  effectiveDate: string;
+  /** UTC timestamp including milliseconds for changed records. */
+  modifiedAt: string;
+  /** At least one step, applied in order. */
+  operations: readonly Operation[];
+}
+
+/** Reviewable proposal for a single child revision. */
+export interface Preview {
+  /** Number of the starting revision on its branch. */
+  sourceRevision: number;
+  /** Content identity of the starting snapshot. */
+  sourceRevisionId: string;
+  /** Submitted scenario retained for replay at commit. */
+  scenario: Scenario;
+  /** Proposed immutable child revision. */
+  snapshot: Snapshot;
+  /** Operations with selections and references resolved in order. */
+  resolvedOperations: Operation[];
+  /** Newly reserved IDs by operation index and filename. */
+  createdIds: IdReservations[];
+  /** All affected rows with previous and proposed values. */
+  changes: RecordChange[];
+  /** Counts for every file present in either revision. */
+  summary: Partial<Record<DataFilename, ChangeCounts>>;
+}
+
+export interface OperationContext {
+  source: Snapshot;
+  draft: { -readonly [K in keyof Snapshot]: Snapshot[K] };
+  ids: IdAllocator;
+  effectiveDate: string;
+  modifiedAt: string;
+  index: number;
+  diagnostics: GeneratorDiagnostic[];
+  conflicts: Set<string>;
+  fail(code: string, message: string, path?: string): void;
+}
+
+const envelope = z.strictObject({
+  effectiveDate: z.iso.date(),
+  modifiedAt: z.iso.datetime({ precision: 3 }),
+  operations: z.array(z.looseObject({ kind: z.string() })).min(1)
+});
+const access = z.strictObject({
+  kind: z.literal("access"), userId: z.string().min(1), enabledUser: z.enum(["true", "false"])
+});
+
+function execute(context: OperationContext, operation: Operation) {
+  switch (operation.kind) {
+    case "access": {
+      if (!access.safeParse(operation).success) return context.fail("invalid_operation", "Invalid access change.");
+      const key = "access:" + operation.userId;
+      if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose access only once per user.");
+      context.conflicts.add(key);
+      const user = context.draft.roster.files["users.csv"]?.rows.find(row => row.sourcedId === operation.userId);
+      if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");
+      const enabled = operation.enabledUser === "true";
+      if (user.enabledUser === enabled) return context.fail("access_unchanged", "Access is already set.");
+      user.enabledUser = enabled;
+      return;
+    }
+    default: context.fail("invalid_operation", "Unsupported scenario operation.", "kind");
+  }
+}
+
+/** Preview an ordered scenario without consuming IDs or advancing a session. */
+export function applyScenario(input: Snapshot, scenario: Scenario): Result<Preview> {
+  const checked = validateSnapshot(input);
+  if (!checked.valid) return checked;
+  const source = checked.data;
+  const parsed = envelope.safeParse(scenario);
+  if (!parsed.success) return { valid: false, diagnostics: parsed.error.issues.map(issue => ({
+    severity: "error", code: "invalid_scenario", message: "Supply valid dates and ordered operations.",
+    path: issue.path.join("."), operationIndex: typeof issue.path[1] === "number" ? issue.path[1] : undefined
+  })) };
+  const { effectiveDate, modifiedAt } = scenario;
+  for (const key of ["effectiveDate", "modifiedAt"] as const) {
+    if (source[key] && scenario[key] < source[key]) return { valid: false, diagnostics: [{
+      severity: "error", code: "earlier_scenario", message: "Scenario dates cannot precede the source.", path: key
+    }] };
+  }
+  const draft = structuredClone(source) as OperationContext["draft"];
+  const ids = new IdAllocator(source.reservations);
+  const diagnostics: GeneratorDiagnostic[] = [];
+  const conflicts = new Set<string>();
+  const resolvedOperations = structuredClone([...scenario.operations]);
+  const createdIds: IdReservations[] = [];
+  resolvedOperations.forEach((operation, index) => {
+    const fail = (code: string, message: string, path?: string) => {
+      diagnostics.push({ severity: "error", code, message, operationIndex: index,
+        path: "operations[" + index + "]" + (path ? "." + path : "") });
+    };
+    try {
+      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, fail }, operation);
+    } catch (error) {
+      if (!(error instanceof IdError)) throw error;
+      diagnostics.push({ ...error.diagnostic, operationIndex: index });
+    }
+    const reservations = ids.snapshot();
+    const created: IdReservations = {};
+    for (const file of identitySpaces) {
+      const added = reservations[file]?.slice(draft.reservations[file]?.length ?? 0);
+      if (added?.length) created[file] = added;
+    }
+    createdIds.push(created);
+    draft.reservations = reservations;
+  });
+  if (diagnostics.some(item => item.severity === "error")) return { valid: false, diagnostics };
+  const { changes, summary } = compareRosters(source.roster, draft.roster);
+  const modifications = draft.modifications ??= {};
+  for (const { file, sourcedId } of changes) {
+    const times = modifications[file] ??= {};
+    Object.defineProperty(times, sourcedId, { value: modifiedAt, enumerable: true, configurable: true });
+  }
+  const proposed = validateSnapshot(sealSnapshot({
+    ...draft, effectiveDate, modifiedAt, revision: source.revision + 1,
+    parentId: source.revisionId, ancestors: [...source.ancestors, source.revisionId]
+  }));
+  if (!proposed.valid) return proposed;
+  return { valid: true, diagnostics: diagnostics.concat(proposed.diagnostics), data: {
+    sourceRevision: source.revision, sourceRevisionId: source.revisionId,
+    scenario: structuredClone(scenario), snapshot: proposed.data, resolvedOperations, createdIds, changes, summary
+  } };
+}

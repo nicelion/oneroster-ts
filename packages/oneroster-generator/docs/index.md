@@ -211,3 +211,30 @@ Target a row by filename and exact `sourcedId`. Choose `duplicateId` to append a
 For deltas, pass `{ receiverSnapshot }` as the third argument to check references against a receiver. A missing target produces a `missing_reference` error. Standalone delta checks produce an `unresolved_reference` warning instead. An existing warning at that location cannot establish a new failure.
 
 A successful result means fixture setup succeeded. Store `data.artifact` separately with its source revision and `data.violations` for repeat delivery. An invalid source yields `invalid_fixture_source`. Missing, conflicting or ineffective targets yield `fixture_setup_failed` without an artifact. If rechecking missed a requested diagnostic, compare `expected` and `observed` on the failed result.
+
+## Review and commit an access change
+
+```ts
+import { createDistrict, type Result } from "@nicelion/oneroster-generator";
+
+function unwrap<T>(result: Result<T>): T {
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  return result.data;
+}
+
+const session = unwrap(createDistrict());
+const userId = session.current.roster.files["users.csv"]!.rows[0]!.sourcedId;
+const proposal = unwrap(session.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{ kind: "access", userId, enabledUser: "false" }]
+}));
+console.log(proposal.changes, proposal.summary["users.csv"]);
+const saved = unwrap(session.commit(proposal));
+```
+
+Use `applyScenario(snapshot, scenario)` for the same preview without a session. Discarding it has no effect. An access change preserves roles and enrollments. Choose an existing user and a different setting only once per batch. Supply a calendar date and a UTC timestamp with milliseconds. Neither can precede the corresponding value on the source revision.
+
+Each preview includes resolved operations and newly reserved IDs in input order. Counts include unchanged records. Comparison ignores object key order and preserves list order. The proposed snapshot retains each changed row's latest timestamp separately from the bulk data.
+
+Commit replays the entire scenario against the exact source revision and checks the complete proposal. A different branch can have the same revision number and still cause `stale_preview`. An inconsistent proposal causes `altered_preview`. Use `session.apply(scenario)` for immediate commit. Any failed operation or full roster validation leaves the session, settings and ID reservations unchanged.

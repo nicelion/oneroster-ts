@@ -11,7 +11,9 @@ sidebar_position: 10
 
 | Interface | Description |
 | ------ | ------ |
+| [AccessChange](interfaces/AccessChange.md) | Change access without changing roles or enrollments. |
 | [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
+| [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
@@ -19,6 +21,9 @@ sidebar_position: 10
 | [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
 | [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
+| [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
+| [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
+| [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
 
@@ -34,8 +39,10 @@ sidebar_position: 10
 | [IdKind](type-aliases/IdKind.md) | Entity kinds with independently configurable ID formats. |
 | [IdReservations](type-aliases/IdReservations.md) | All issued and retired IDs by CSV file, including one shared user namespace. |
 | [InvalidExportResult](type-aliases/InvalidExportResult.md) | Outcome of fixture setup. Only a successful setup returns an artifact. |
+| [Operation](type-aliases/Operation.md) | A serializable step within a roster scenario. |
 | [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
 | [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
+| [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
 | [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
 
@@ -43,6 +50,7 @@ sidebar_position: 10
 
 | Function | Description |
 | ------ | ------ |
+| [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
 | [createDistrict](functions/createDistrict.md) | Start a new session from generated records. |
 | [createInvalidExport](functions/createInvalidExport.md) | Test only. Check serialized CSVs or ZIP bytes, change the parsed CSV cell preview, then check the new artifact with the same reference policy. Save the returned artifact separately for retries. A failed setup exposes no artifact. |
 | [generateBaseline](functions/generateBaseline.md) | Generate and retain one complete district, ready for storage or independent sessions. |

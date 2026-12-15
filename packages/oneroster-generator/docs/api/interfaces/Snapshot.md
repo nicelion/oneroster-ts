@@ -26,6 +26,30 @@ Explicit overrides with organization IDs bound to the saved rows.
 
 ***
 
+### effectiveDate?
+
+> `readonly` `optional` **effectiveDate?**: `string`
+
+Date of the most recent scenario, absent at generation.
+
+***
+
+### modifications?
+
+> `readonly` `optional` **modifications?**: `Partial`\<`Record`\<`"orgs.csv"` \| `"academicSessions.csv"` \| `"users.csv"` \| `"courses.csv"` \| `"classes.csv"` \| `"enrollments.csv"` \| `"roles.csv"` \| `"categories.csv"` \| `"classResources.csv"` \| `"courseResources.csv"` \| `"demographics.csv"` \| `"lineItemLearningObjectiveIds.csv"` \| `"lineItems.csv"` \| `"lineItemScoreScales.csv"` \| `"resources.csv"` \| `"resultLearningObjectiveIds.csv"` \| `"results.csv"` \| `"resultScoreScales.csv"` \| `"scoreScales.csv"` \| `"userProfiles.csv"` \| `"userResources.csv"`, `Record`\<`string`, `string`\>\>\>
+
+Last changed UTC timestamp by file and sourced ID.
+
+***
+
+### modifiedAt?
+
+> `readonly` `optional` **modifiedAt?**: `string`
+
+UTC modification time of the most recent scenario.
+
+***
+
 ### parentId
 
 > `readonly` **parentId**: `string` \| `null`
