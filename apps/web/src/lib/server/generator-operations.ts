@@ -21,6 +21,8 @@ export function generatorOperation(operation: RosterOperation): Operation | unde
 		case 'school-transfer':
 		case 'class-enrollment-change':
 		case 'class-placement':
+		case 'create-school-year':
+		case 'copy-class-schedule':
 		case 'access':
 			return operation;
 	}

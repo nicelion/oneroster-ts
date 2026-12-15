@@ -1,4 +1,5 @@
 import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
+import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
 import { appendArrivals, type CreationOperation } from "./creation.js";
 import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
@@ -31,7 +32,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = CreationOperation | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
+export type Operation = CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -72,6 +73,7 @@ export interface OperationContext {
   index: number;
   diagnostics: GeneratorDiagnostic[];
   conflicts: Set<string>;
+  calendar: { yearId?: string };
   fail(code: string, message: string, path?: string): void;
 }
 
@@ -91,6 +93,8 @@ function execute(context: OperationContext, operation: Operation) {
     case "class-placement": return placeInClasses(context, operation);
     case "class-enrollment-change": return changeEnrollment(context, operation);
     case "school-transfer": return transferStudent(context, operation);
+    case "copy-class-schedule": return copySchedule(context, operation);
+    case "create-school-year": return addSchoolYear(context, operation);
     case "arrival": {
       const result = appendArrivals(context.draft, operation, context.ids, context.effectiveDate);
       for (const diagnostic of result.diagnostics) {
@@ -149,6 +153,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
   const draft = structuredClone(source) as OperationContext["draft"];
   const ids = new IdAllocator(source.reservations);
   const diagnostics: GeneratorDiagnostic[] = [];
+  const calendar = {};
   const conflicts = new Set<string>();
   const resolvedOperations = structuredClone([...scenario.operations]);
   const createdIds: IdReservations[] = [];
@@ -158,7 +163,7 @@ export function applyScenario(input: Snapshot, scenario: Scenario): Result<Previ
         path: "operations[" + index + "]" + (path ? "." + path : "") });
     };
     try {
-      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, fail }, operation);
+      execute({ source, draft, ids, effectiveDate, modifiedAt, index, diagnostics, conflicts, calendar, fail }, operation);
     } catch (error) {
       if (!(error instanceof IdError)) throw error;
       diagnostics.push({ ...error.diagnostic, operationIndex: index });

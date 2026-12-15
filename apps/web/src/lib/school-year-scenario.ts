@@ -1,26 +1,10 @@
+import type { TermMapping } from '@nicelion/oneroster-generator';
+export type { CopyClassSchedule, CreateSchoolYear } from '@nicelion/oneroster-generator';
+
 export type SessionDates = {
 	title: string;
 	startDate: string;
 	endDate: string;
-};
-
-export type CreateSchoolYear = SessionDates & {
-	kind: 'create-school-year';
-	terms: readonly SessionDates[];
-};
-
-type TermMapping<Reference> = {
-	sourceTermId: string;
-	destinationTerms: readonly Reference[];
-};
-
-export type CopyClassSchedule = {
-	kind: 'copy-class-schedule';
-	sourceYearId: string;
-	destination:
-		| { kind: 'saved'; yearId: string; termMappings: readonly TermMapping<string>[] }
-		/** For a year created in this run, destination terms use zero-based indexes. */
-		| { kind: 'created'; termMappings: readonly TermMapping<number>[] };
 };
 
 export type SchoolYearOption = {

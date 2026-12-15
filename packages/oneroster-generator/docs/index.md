@@ -177,6 +177,35 @@ The preview shows the calendar, the inherited Spring assignment for Art and the 
 
 Dates use YYYY-MM-DD, with inclusive starts and exclusive ends. The year and each term must start before they end. Terms must fit within the year (`invalid_calendar`). The four-digit `calendar.year` defaults to the year of the end date, here `"2028"`. Omitting the calendar retains August 1, 2025 through June 30, 2026 with Fall Term ending December 20, 2025, both end dates exclusive. Supply term dates when moving the year outside that range.
 
+### Copy a schedule into a new year
+
+Use `create-school-year` alone to append a year and its terms. To copy classes in the same revision, put the calendar first and select destination terms by zero-based index. For example, given a district with one school year and a scheduled first term, copy those sections to the following autumn.
+
+```ts
+const [source, term] = district.current.roster.files["academicSessions.csv"]!.rows;
+const proposal = district.preview({
+  effectiveDate: "2026-07-01", modifiedAt: "2026-07-01T12:00:00.000Z",
+  operations: [
+    {
+      kind: "create-school-year", title: "2026–27", startDate: "2026-08-01", endDate: "2027-07-01",
+      terms: [{ title: "Autumn", startDate: "2026-08-01", endDate: "2026-12-20" }]
+    },
+    {
+      kind: "copy-class-schedule", sourceYearId: source!.sourcedId,
+      destination: {
+        kind: "created",
+        termMappings: [{ sourceTermId: term!.sourcedId, destinationTerms: [0] }]
+      }
+    }
+  ]
+});
+if (proposal.valid) district.commit(proposal.data);
+```
+
+For a saved year use `destination: { kind: "saved", yearId, termMappings }` with destination term IDs. The preview records this form in `resolvedOperations` for either route. The harness orders legacy schedule-first submissions before calling the generator.
+
+A scenario can add one calendar. Source and destination years must differ. Each mapping must connect terms of those years and the selection must include at least one class. Only mapped sections and their courses receive fresh IDs. A section mapped to several terms stays one section. Subjects, school links and earlier schedules remain intact. Placement and grade advancement are separate operations.
+
 ## Generate records in memory
 
 ```sh

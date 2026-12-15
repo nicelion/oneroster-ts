@@ -17,6 +17,8 @@ sidebar_position: 10
 | [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
 | [ClassEnrollmentChange](interfaces/ClassEnrollmentChange.md) | End one student enrollment and start another at the same school. |
 | [ClassPlacement](interfaces/ClassPlacement.md) | Add dated class assignments for an existing school membership. |
+| [CopyClassSchedule](interfaces/CopyClassSchedule.md) | Copy selected sections to saved term IDs or zero-based indexes in the new year. |
+| [CreateSchoolYear](interfaces/CreateSchoolYear.md) | Append a dated school year and its terms. The year number comes from the end date. |
 | [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
 | [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
@@ -42,6 +44,7 @@ sidebar_position: 10
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
 | [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
 | [StudentOverride](interfaces/StudentOverride.md) | Student-specific values. |
+| [TermMapping](interfaces/TermMapping.md) | Assign classes in one source term to one or more destination terms. |
 | [UserCriteria](interfaces/UserCriteria.md) | Select people with an active role on the effective date. |
 
 ## Type Aliases
