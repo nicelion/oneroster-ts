@@ -1,7 +1,7 @@
 import type { Roster } from '#lib/roster.js';
 import type { RosterScenarioInput } from '#lib/roster-scenario.js';
 import { selectDistrictDepartures } from './apply-district-departure';
-import { selectGraduates } from './apply-grade-progression';
+import { checkAdvancement, selectGraduates } from './apply-grade-progression';
 import { RosterInputError } from './district-roster';
 
 export function planRosterDepartures(
@@ -25,6 +25,7 @@ export function planRosterDepartures(
 			register(selectedUserIds, 'District departure');
 			return { ...operation, selectedUserIds };
 		}
+		if (operation.kind === 'advance-grade') checkAdvancement(source, operation, effectiveDate);
 		if (operation.kind === 'graduation') {
 			register(selectGraduates(source, operation, effectiveDate), 'Graduation');
 		}
@@ -42,7 +43,7 @@ export function planRosterDepartures(
 			);
 		}
 	}
-	return { operations, departingUserIds: [...departing.keys()] };
+	return operations;
 }
 
 function conflictingWithDeparture(operation: RosterScenarioInput['operations'][number]) {

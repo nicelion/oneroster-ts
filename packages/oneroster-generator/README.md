@@ -86,3 +86,23 @@ if (plan.valid) {
 The course list fixes the course count. A school list replaces the complete district list in `defaults.courses`. The generator distributes five classes across two courses as three and two. Setting the second course to four replaces only its share. Zero sections keeps the course without classes. An empty course list requires a zero class target.
 
 Blank or omitted titles in a course list become `Course 1`, `Course 2` and so on. Omit the list to use the standard catalog. Omitted subjects default to the course title. Each class inherits its course's terms, then the school's or district's selection when omitted. A single calendar term is selected automatically.
+
+## Grades and departures
+
+Use these operations in a dated scenario. Each selection uses active memberships on the source snapshot. A transfer or staff change in the same scenario cannot silently change who leaves.
+
+```ts
+const proposal = district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [
+    { kind: "advance-grade", users: { ids: ["student-1", "student-3"] } },
+    { kind: "graduation", users: { ids: ["student-4"] } },
+    { kind: "departure", users: { role: "teacher", count: 1, seed: 42 } }
+  ]
+});
+```
+
+Advancement moves each current grade one step through `defaults.grades` or the supplied `gradeOrder`. Use distinct labels in progression order with numeric grades ascending. An unknown grade fails the scenario. A student in the final grade requires an explicit choice. Select them for graduation or leave them out of advancement. Graduation samples only active students in the final grade.
+
+Graduation and departure retain the person and their history, disable access, and end active roles and in-term enrollments on the effective date. Use `access` alone to preserve assignments. A departure conflicts with transfers, class changes, staff changes, advancement or enabling access for the same person.

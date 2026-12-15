@@ -1,7 +1,7 @@
 import type { Roster } from '#lib/roster.js';
 import { type DistrictDeparture } from '#lib/district-departure.js';
 import { isStaffRole } from '#lib/staff-role.js';
-import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
+import { isActiveOn } from '#lib/assignment-dates.js';
 import { RosterInputError } from './district-roster';
 
 export function selectDistrictDepartures(
@@ -47,29 +47,4 @@ export function selectDistrictDepartures(
 	}
 
 	return eligible.slice(0, operation.count);
-}
-
-export function applyDistrictDeparture(
-	dataset: Roster,
-	userIds: readonly string[],
-	effectiveDate: string
-) {
-	const departing = new Set(userIds);
-	const terms = classTermDates(dataset);
-	for (const user of dataset.users) {
-		if (departing.has(user.sourcedId)) user.enabledUser = false;
-	}
-	for (const role of dataset.roles) {
-		if (departing.has(role.userSourcedId) && isActiveOn(role, effectiveDate)) {
-			role.endDate = effectiveDate;
-		}
-	}
-	for (const enrollment of dataset.enrollments) {
-		if (
-			departing.has(enrollment.userSourcedId) &&
-			isEnrollmentActiveOn(enrollment, effectiveDate, terms)
-		) {
-			enrollment.endDate = effectiveDate;
-		}
-	}
 }

@@ -1,7 +1,6 @@
 import type { Roster } from '#lib/roster.js';
 import {
 	isStudentActiveOn,
-	nextDistrictGrades,
 	terminalGrade,
 	type GradeAdvancement,
 	type GradeStudent,
@@ -45,29 +44,13 @@ function selectedActiveStudents(
 	return students;
 }
 
-export function advanceGrades(
-	source: Roster,
-	dataset: Roster,
-	operation: GradeAdvancement,
-	effectiveDate: string
-) {
-	const students = selectedActiveStudents(source, operation, effectiveDate);
-	const newGrades = new Map(
-		students.map(({ sourcedId, grades }) => {
-			const next = nextDistrictGrades(grades);
-			if (!next) {
-				throw new RosterInputError(
-					grades.includes(terminalGrade)
-						? `Grade ${terminalGrade} requires an explicit Graduation choice for ${sourcedId}.`
-						: `No next district grade is available for ${sourcedId}.`
-				);
-			}
-			return [sourcedId, next];
-		})
-	);
-	for (const user of dataset.users) {
-		const grades = newGrades.get(user.sourcedId);
-		if (grades) user.grades = grades;
+export function checkAdvancement(source: Roster, operation: GradeAdvancement, effectiveDate: string) {
+	const terminal = selectedActiveStudents(source, operation, effectiveDate)
+		.find(({ grades }) => grades.includes(terminalGrade));
+	if (terminal) {
+		throw new RosterInputError(
+			`Grade ${terminalGrade} requires an explicit Graduation choice for ${terminal.sourcedId}.`
+		);
 	}
 }
 

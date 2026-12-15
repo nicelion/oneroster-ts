@@ -1,3 +1,4 @@
+import { progress, type GradeAdvancement, type Graduation, type DistrictDeparture } from "./progression.js";
 import { transferStudent, changeEnrollment, placeInClasses, type ClassPlacement, type ClassEnrollmentChange, type SchoolTransfer } from "./placements.js";
 import { addSchoolYear, copySchedule, type CopyClassSchedule, type CreateSchoolYear } from "./schedule.js";
 import { appendArrivals, type CreationOperation } from "./creation.js";
@@ -32,7 +33,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
+export type Operation = GradeAdvancement | Graduation | DistrictDeparture | CreationOperation | CreateSchoolYear | CopyClassSchedule | AccessChange | GroupAccessChange | SettingsChange | SchoolTransfer | ClassPlacement | ClassEnrollmentChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -90,6 +91,9 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "graduation":
+    case "departure":
+    case "advance-grade": return progress(context, operation);
     case "class-placement": return placeInClasses(context, operation);
     case "class-enrollment-change": return changeEnrollment(context, operation);
     case "school-transfer": return transferStudent(context, operation);
@@ -120,6 +124,9 @@ function execute(context: OperationContext, operation: Operation) {
         const path = "users" in operation
           ? ("ids" in operation.users ? "users.ids[" : "users.resolvedIds[") + index + "]"
           : "userId";
+        if (enabled && context.conflicts.has("departure:" + id))
+          return context.fail("operation_conflict", "Cannot enable access on departure.", path);
+        if (enabled) context.conflicts.add("enable:" + id);
         const key = "access:" + id;
         if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose access only once per user.", path);
         context.conflicts.add(key);

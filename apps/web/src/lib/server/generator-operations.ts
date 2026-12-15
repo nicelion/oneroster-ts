@@ -1,8 +1,14 @@
 import { generateStaff, generateStudents, type Operation } from '@nicelion/oneroster-generator';
-import type { RosterOperation } from '#lib/roster-scenario.js';
+import { districtGradeSequence } from '#lib/grade-progression.js';
+import type { RosterOperation, RosterScenario } from '#lib/roster-scenario.js';
 
-export function generatorOperation(operation: RosterOperation): Operation | undefined {
+export function generatorOperation(operation: RosterScenario['operations'][number]): Operation | undefined {
 	switch (operation.kind) {
+		case 'advance-grade':
+		case 'graduation':
+			return { kind: operation.kind, users: { ids: operation.userIds }, gradeOrder: districtGradeSequence };
+		case 'departure':
+			return { kind: 'departure', users: { ids: operation.selectedUserIds } };
 		case 'arrival': {
 			const batch = {
 				school: operation.schoolId,
