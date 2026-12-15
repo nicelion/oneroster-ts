@@ -11,3 +11,5 @@ export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";
 export type { IdKind, IdFormats, IdReservations } from "./identity.js";
 export type { ResolvedCourse } from "./courses.js";
+export { generateBaseline, type Snapshot } from "./snapshot.js";
+export { createDistrict, openDistrict, type District } from "./district.js";
