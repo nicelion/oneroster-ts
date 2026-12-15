@@ -1,7 +1,8 @@
+import { generateBulkOmission, type Snapshot } from '@nicelion/oneroster-generator';
 import type { Roster } from '#lib/roster.js';
-import { RosterInputError } from './district-roster';
+import { requireResult, RosterInputError } from './district-roster';
 
-type User = Roster['users'][number];
+type User = Pick<Roster['users'][number], 'sourcedId' | 'givenName' | 'familyName'>;
 
 export function omissionUser({ sourcedId, givenName, familyName }: User) {
 	return { sourcedId: String(sourcedId), name: `${givenName} ${familyName}` };
@@ -13,41 +14,35 @@ export type BulkOmission = {
 	agentReferences: { sourcedId: string; before: string[]; after: string[] }[];
 };
 
-export function omitUser(source: Roster, userId: string) {
-	const user = source.users.find(({ sourcedId }) => sourcedId === userId);
+export function omitUser(source: Snapshot, userId: string) {
+	const user = source.roster.files['users.csv']?.rows.find(({ sourcedId }) => sourcedId === userId);
 	if (!user) throw new RosterInputError('The user is absent from this Roster snapshot.');
+	const { roster, changes } = requireResult(generateBulkOmission(source, userId));
 	const details: BulkOmission = {
 		user: omissionUser(user),
-		omitted: [{ file: 'users', sourcedId: userId }],
+		omitted: [],
 		agentReferences: []
 	};
-	const users = source.users
-		.filter(({ sourcedId }) => sourcedId !== userId)
-		.map((retained) => {
-			const after = retained.agentSourcedIds.filter((sourcedId) => sourcedId !== userId);
-			if (after.length === retained.agentSourcedIds.length) return retained;
-			details.agentReferences.push({
-				sourcedId: retained.sourcedId,
-				before: retained.agentSourcedIds,
-				after
-			});
-			return { ...retained, agentSourcedIds: after };
-		});
-
-	function keepAssignment(file: 'roles' | 'enrollments', userSourcedId: string, sourcedId: string) {
-		if (userSourcedId !== userId) return true;
-		details.omitted.push({ file, sourcedId });
-		return false;
+	for (const file of ['users', 'roles', 'enrollments'] as const) {
+		for (const change of changes) {
+			if (change.file === file + '.csv' && !change.after)
+				details.omitted.push({ file, sourcedId: change.sourcedId });
+		}
 	}
-	const dataset = {
-		...source,
-		users,
-		roles: source.roles.filter(({ userSourcedId, sourcedId }) =>
-			keepAssignment('roles', userSourcedId, sourcedId)
-		),
-		enrollments: source.enrollments.filter(({ userSourcedId, sourcedId }) =>
-			keepAssignment('enrollments', userSourcedId, sourcedId)
-		)
-	};
-	return { dataset, details };
+	for (const { file, sourcedId, before, after } of changes) {
+		if (
+			file === 'users.csv' &&
+			before &&
+			'agentSourcedIds' in before &&
+			after &&
+			'agentSourcedIds' in after
+		) {
+			details.agentReferences.push({
+				sourcedId,
+				before: before.agentSourcedIds ?? [],
+				after: after.agentSourcedIds ?? []
+			});
+		}
+	}
+	return { roster, details };
 }

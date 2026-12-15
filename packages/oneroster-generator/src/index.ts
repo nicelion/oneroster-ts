@@ -38,3 +38,4 @@ export type { GradeAdvancement, Graduation, DistrictDeparture } from "./progress
 export type { StaffRoleChange } from "./staff-role.js";
 export type { EmailChange, UsernameChange, UserIdReplacement } from "./user-identity.js";
 export * from "./simulation.js";
+export { generateBulkOmission, type BulkOmissionExport } from "./omission.js";
