@@ -61,6 +61,34 @@ Specify either an exact `schools` list (including an empty list) or `schoolCount
 
 Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
 
+## Change conventions for future records
+
+Apply a [settings operation](./api/interfaces/SettingsChange.md) to a saved district. The example changes the default email domain and gives one school its own domain. Use the saved school `sourcedId` as the key, including leading zeroes.
+
+```ts
+import { createDistrict, openDistrict } from "@nicelion/oneroster-generator";
+
+const session = createDistrict({ schools: [{ sourcedId: "002" }, { sourcedId: "001" }] });
+if (!session.valid) throw Error(JSON.stringify(session.diagnostics));
+const before = session.data.current;
+const edit = session.data.apply({
+  effectiveDate: "2025-11-01",
+  modifiedAt: "2025-11-01T00:00:00.000Z",
+  operations: [{
+    kind: "settings",
+    settings: {
+      defaults: { domain: "new.test", emails: { student: "{sourcedId}@{domain}" } },
+      schools: { "001": { domain: "west.test" } }
+    }
+  }]
+});
+if (!edit.valid) throw Error(JSON.stringify(edit.diagnostics));
+console.log(edit.data.settings.schools.map(s => s.domain)); // ["new.test", "west.test"]
+const original = openDistrict(before);
+```
+
+The new revision keeps every roster row, modification fact and ID reservation. Pass that snapshot to `createRecords` for future arrivals. Opening the earlier snapshot restores its previous conventions. Omitted settings keep their values, keyed counts, templates and ID rules merge by key, and lists replace previous lists. Explicit school preferences continue to override district defaults. Unknown schools and invalid settings fail the whole scenario.
+
 ## Plan an academic calendar
 
 Pass this JSON to `resolveConfig` or save it as `calendar.json` and run `oneroster generate --config calendar.json --out year.zip`.

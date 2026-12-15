@@ -1,3 +1,4 @@
+import { updateSettings, type SettingsChange } from "./settings.js";
 import { z } from "zod";
 import type { DataFilename } from "@nicelion/oneroster-ts";
 import { compareRosters, type ChangeCounts, type RecordChange } from "./changes.js";
@@ -16,7 +17,7 @@ export interface AccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange;
+export type Operation = AccessChange | SettingsChange;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -71,6 +72,7 @@ const access = z.strictObject({
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "settings": return updateSettings(context, operation);
     case "access": {
       if (!access.safeParse(operation).success) return context.fail("invalid_operation", "Invalid access change.");
       const key = "access:" + operation.userId;
