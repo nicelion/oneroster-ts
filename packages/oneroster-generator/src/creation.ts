@@ -1,3 +1,4 @@
+import { appendEntity, type EntityOperation } from "./entities.js";
 import { Faker, en } from "@faker-js/faker";
 import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { AddressRegistry } from "./addresses.js";
 import { checkOverrides, invalidConfig, personOverride, studentOverride, type GeneratorDiagnostic, type ResolvedDistrictConfig, type Result } from "./config.js";
 import { createEnrollment, createRole, createUser, defaultPrefixes } from "./engine.js";
 import { userAddress } from "./generate.js";
-import { IdAllocator, IdError, type IdKind, type IdReservations } from "./identity.js";
+import { identitySpaces, IdAllocator, IdError, type IdKind, type IdReservations } from "./identity.js";
 
 /** Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. */
 export interface CreationContext {
@@ -143,18 +144,19 @@ function failure(path: string, code = "invalid_reference"): Result<never> {
 
 function allocator({ roster, reservations }: CreationContext) {
   const history = { ...reservations };
-  for (const file of ["users.csv", "roles.csv", "enrollments.csv"] as const) {
+  for (const file of identitySpaces) {
     history[file] = [...history[file] ?? [], ...roster.files[file]?.rows.map(row => row.sourcedId) ?? []];
   }
   return new IdAllocator(history);
 }
 
 /** Add records to a detached copy, validating all references against the complete resulting roster. */
-export function createRecords(context: CreationContext, operation: CreationOperation, effectiveDate?: string): Result<Required<CreationContext>> {
+export function createRecords(context: CreationContext, operation: CreationOperation | EntityOperation, effectiveDate?: string): Result<Required<CreationContext>> {
+  if (operation?.kind !== "arrival" && operation?.fields) return appendEntity(context, operation, allocator(context));
   const parsed = arrival.safeParse(operation);
   if (!parsed.success) return invalidConfig(parsed.error);
   const op = parsed.data;
-  const { settings } = context;
+  const settings = structuredClone(context.settings);
   const roster = structuredClone(context.roster);
   const { files } = roster;
   const schoolIndex = settings.schools.findIndex(s => s.sourcedId === op.school);
@@ -167,9 +169,18 @@ export function createRecords(context: CreationContext, operation: CreationOpera
   const classes = op.group === "parent" ? [] : op.classIds ?? [];
   const enrollmentRole = op.group === "staff" ? enrollmentRoles[op.role] : "student";
   if (classes.length && !enrollmentRole) return failure("role", "invalid_role");
+  const endDates = new Map<string, string>();
   for (const [i, classId] of classes.entries()) {
-    if (classes.indexOf(classId) !== i || !files["classes.csv"]?.rows.some(row =>
-      row.sourcedId === classId && row.schoolSourcedId === op.school)) return failure(`classIds[${i}]`);
+    const section = files["classes.csv"]?.rows.find(row => row.sourcedId === classId && row.schoolSourcedId === op.school);
+    if (classes.indexOf(classId) !== i || !section) return failure(`classIds[${i}]`);
+    if (effectiveDate) {
+      const ends = files["academicSessions.csv"]?.rows.filter(term =>
+        section.termSourcedIds.includes(term.sourcedId) && term.startDate <= effectiveDate && effectiveDate < term.endDate
+      ).map(term => term.endDate);
+      const end = ends?.sort().at(-1);
+      if (!end) return failure(`classIds[${i}]`, "outside_term");
+      endDates.set(classId, end);
+    }
   }
   const ids = allocator(context);
   const users = [...files["users.csv"]?.rows ?? []];
@@ -230,7 +241,7 @@ export function createRecords(context: CreationContext, operation: CreationOpera
       for (const classId of classes) {
         const enrollmentId = allocate("enrollment", classId + "-" + user);
         enrollments.push({ ...createEnrollment(enrollmentId, classId, op.school, user, enrollmentRole!, undefined, undefined, undefined),
-          beginDate: effectiveDate });
+          beginDate: effectiveDate, endDate: endDates.get(classId) });
       }
     }
   } catch (error) {

@@ -17,3 +17,7 @@ export {
 export type { ResolvedCourse } from "./courses.js";
 export { generateBaseline, type Snapshot } from "./snapshot.js";
 export { createDistrict, openDistrict, type District } from "./district.js";
+export {
+  createOrganization, createSchool, createSchoolYear, createTerm, createCourse, createClass, createRole, createEnrollment,
+  type EntityKind, type EntityOperation, type EntityFields
+} from "./entities.js";

@@ -8,6 +8,7 @@
   "name": "Generator API reference",
   "intentionallyNotExported": [
     "GeneratedKind",
+    "Row",
     "idFormats",
     "files",
     "Space",
