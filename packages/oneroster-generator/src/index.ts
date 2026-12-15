@@ -16,6 +16,7 @@ export {
   type PersonOverride, type StudentOverride, type ArrivalInput, type StudentInput, type ParentInput, type StaffInput, type CreationOperation, type StudentArrival, type ParentArrival, type StaffArrival
 } from "./creation.js";
 export type { ResolvedCourse } from "./courses.js";
+export { importBaseline } from "./import.js";
 export { generateBaseline, type Snapshot } from "./snapshot.js";
 export { createDistrict, openDistrict, type District } from "./district.js";
 export {
