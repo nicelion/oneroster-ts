@@ -138,13 +138,15 @@ console.log(edit.data.settings.schools.map(s => s.domain)); // ["new.test", "wes
 const original = openDistrict(before);
 ```
 
-The new revision keeps every roster row, modification fact and ID reservation. Use `generateStudents`, `generateParents` or `generateStaff` directly in a scenario to preview and save arrivals under the revised conventions. For example, a district with a school named by ID `east` offering grade 10 can preview a student and linked parent without assigning any classes.
+The new revision keeps every roster row, modification fact and ID reservation. Use `generateStudents`, `generateParents` or `generateStaff` directly in a scenario to preview and save arrivals under the revised conventions. Continue the example by previewing one student and a linked parent at school `001` without assigning any classes.
 
 ```ts
-const proposed = district.preview({
+import { generateStudents } from "@nicelion/oneroster-generator";
+
+const proposed = session.data.preview({
   effectiveDate: "2025-11-12",
   modifiedAt: "2025-11-12T12:00:00.000Z",
-  operations: [generateStudents({ school: "east", count: 1, grade: "10", parentsPerStudent: 1 })]
+  operations: [generateStudents({ school: "001", count: 1, grade: "10", parentsPerStudent: 1 })]
 });
 if (proposed.valid) console.log(proposed.data.createdIds, proposed.data.changes);
 ```

@@ -12,6 +12,7 @@
 	import StaffRoleChangeFields from '#lib/StaffRoleChangeFields.svelte';
 	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import TeachingAssignmentChoices from '#lib/TeachingAssignmentChoices.svelte';
+	import type { RosterOperation } from '#lib/roster-scenario.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -46,6 +47,19 @@
 		showCopiedOptions = Boolean(form?.copiedOptions);
 	});
 </script>
+
+{#snippet settingsChanges(operations: readonly RosterOperation[])}
+	{#each operations as operation, i (i)}
+		{#if operation.kind === 'settings'}
+			<h3 class="mt-3 text-sm font-semibold">Generation settings changes</h3>
+			<pre class="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-3 text-sm">{JSON.stringify(
+					operation.settings,
+					null,
+					2
+				)}</pre>
+		{/if}
+	{/each}
+{/snippet}
 
 <svelte:head><title>Roster changes | OneRoster</title></svelte:head>
 
@@ -98,16 +112,7 @@
 			</form>
 		</div>
 		{#if data.selected.scenario}
-			{#each data.selected.scenario.operations as operation, i (i)}
-				{#if operation.kind === 'settings'}
-					<h3 class="mt-3 text-sm font-semibold">Generation settings changes</h3>
-					<pre class="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-3 text-sm">{JSON.stringify(
-							operation.settings,
-							null,
-							2
-						)}</pre>
-				{/if}
-			{/each}
+			{@render settingsChanges(data.selected.scenario.operations)}
 			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
 			{#if data.assignmentRoster}
 				<TeachingAssignmentChoices
@@ -263,16 +268,7 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
-				{#each form.preview.operations as operation, i (i)}
-					{#if operation.kind === 'settings'}
-						<h3 class="mt-3 text-sm font-semibold">Generation settings changes</h3>
-						<pre class="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-3 text-sm">{JSON.stringify(
-								operation.settings,
-								null,
-								2
-							)}</pre>
-					{/if}
-				{/each}
+				{@render settingsChanges(form.preview.operations)}
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				{#if data.assignmentRoster}
 					<TeachingAssignmentChoices
