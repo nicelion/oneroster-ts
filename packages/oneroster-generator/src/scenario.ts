@@ -1,3 +1,4 @@
+import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
 import { z } from "zod";
 import type { DataFilename } from "@nicelion/oneroster-ts";
@@ -16,8 +17,18 @@ export interface AccessChange {
   enabledUser: "true" | "false";
 }
 
+/** Change access for a group with active memberships. */
+export interface GroupAccessChange {
+  /** Access-only operation. */
+  kind: "access";
+  /** Explicit IDs or sampling criteria. */
+  users: UserSelection;
+  /** Requested access setting. */
+  enabledUser: "true" | "false";
+}
+
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange | SettingsChange;
+export type Operation = AccessChange | GroupAccessChange | SettingsChange;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -70,19 +81,33 @@ const access = z.strictObject({
   kind: z.literal("access"), userId: z.string().min(1), enabledUser: z.enum(["true", "false"])
 });
 
+const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() });
+
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
     case "settings": return updateSettings(context, operation);
     case "access": {
-      if (!access.safeParse(operation).success) return context.fail("invalid_operation", "Invalid access change.");
-      const key = "access:" + operation.userId;
-      if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose access only once per user.");
-      context.conflicts.add(key);
-      const user = context.draft.roster.files["users.csv"]?.rows.find(row => row.sourcedId === operation.userId);
-      if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");
+      const schema = "users" in operation ? groupAccess : access;
+      if (!schema.safeParse(operation).success) return context.fail("invalid_operation", "Invalid access change.");
       const enabled = operation.enabledUser === "true";
-      if (user.enabledUser === enabled) return context.fail("access_unchanged", "Access is already set.");
-      user.enabledUser = enabled;
+      const ids = "users" in operation
+        ? resolveUsers(context, operation.users, "users", user =>
+          "ids" in operation.users || user.enabledUser !== enabled)
+        : [operation.userId];
+      if (!ids) return;
+      const users = new Map(context.draft.roster.files["users.csv"]?.rows.map(row => [row.sourcedId, row]));
+      for (const [index, id] of ids.entries()) {
+        const path = "users" in operation
+          ? ("ids" in operation.users ? "users.ids[" : "users.resolvedIds[") + index + "]"
+          : "userId";
+        const key = "access:" + id;
+        if (context.conflicts.has(key)) return context.fail("operation_conflict", "Choose access only once per user.", path);
+        context.conflicts.add(key);
+        const user = users.get(id);
+        if (!user) return context.fail("unknown_user", "Choose a user from this roster.", "userId");
+        if (user.enabledUser === enabled) return context.fail("access_unchanged", "Access is already set.", path);
+        user.enabledUser = enabled;
+      }
       return;
     }
     default: context.fail("invalid_operation", "Unsupported scenario operation.", "kind");
