@@ -59,3 +59,30 @@ Set `idFormats` for district, school, schoolYear, term, student, parent, teacher
 - `{"kind":"uuid"}` derives a UUIDv8 from the first 16 bytes of SHA-256 over UTF-8 compact JSON `["oneroster-id-v1",42,"student",1]` (version tag, seed, kind, one-based candidate). Set the version nibble to 8 and the variant bits to 10 binary. The first student for seed 42 is `391aee9f-3100-8374-90d9-6102e4c41f36`. Seed 7 gives `8459ddf3-d60c-831b-b2f2-a0ac7810b243`.
 
 Fixed district and school `sourcedId` strings reserve their values first. Duplicates fail with `conflicting_input`. Generated candidates skip reserved values within their CSV file across all districts before file selection. All user roles share one space. The generator allocates each student before their parents even though the parent rows appear first. Repeating a request starts with independent reservations.
+
+## Course plans
+
+Use the same JSON settings for `generate --config` or `generateFileSet`. In the harness, edit the class target and individual course rows in School details.
+
+```ts
+import { resolveConfig } from "@nicelion/oneroster-generator";
+
+const plan = resolveConfig({
+  schools: [{
+    counts: { classes: 5 },
+    courses: [
+      { title: "Drawing", subjects: ["Art"], terms: ["Fall Term"] },
+      { sections: 4 }
+    ]
+  }]
+});
+if (plan.valid) {
+  const school = plan.data.schools[0]!;
+  console.log(school.courses.map(course => course.sections)); // [3, 4]
+  console.log(school.counts.classes); // 7
+}
+```
+
+The course list fixes the course count. A school list replaces the complete district list in `defaults.courses`. The generator distributes five classes across two courses as three and two. Setting the second course to four replaces only its share. Zero sections keeps the course without classes. An empty course list requires a zero class target.
+
+Blank or omitted titles in a course list become `Course 1`, `Course 2` and so on. Omit the list to use the standard catalog. Omitted subjects default to the course title. Each class inherits its course's terms, then the school's or district's selection when omitted. A single calendar term is selected automatically.

@@ -805,7 +805,7 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
 });
 
-test('validates and reopens a multi-term calendar', async ({ page }) => {
+test('validates and reopens a multi-term calendar', async ({ page, request }) => {
 	await page.goto('/districts/new');
 	await page.getByLabel('District name').fill('Calendar District');
 	await page.getByLabel('School name').fill('Calendar School');
@@ -821,4 +821,31 @@ test('validates and reopens a multi-term calendar', async ({ page }) => {
 	await page.getByRole('link', { name: /Calendar District/ }).click();
 	await expect(page.getByLabel('Assign classes to Spring')).toBeChecked();
 	await expect(second.getByLabel('Term start')).toHaveValue('2027-01-10');
+	await page.getByRole('button', { name: 'School details for Calendar School' }).click();
+	for (const index of [6, 5, 4, 3]) {
+		await page.getByRole('button', { name: 'Remove course ' + index }).click();
+	}
+	await page.getByLabel('Class target').fill('5');
+	await expect(page.getByLabel('Classes for course 1')).toHaveAttribute('placeholder', '3');
+	await expect(page.getByLabel('Classes for course 2')).toHaveAttribute('placeholder', '2');
+	await page.getByLabel('Fall Term for course 1').check();
+	await page.getByLabel('Classes for course 2').fill('4');
+	await expect(page.getByText('7 classes planned')).toBeVisible();
+	await page.getByRole('button', { name: 'Save course plan' }).click();
+	await expect(page.getByLabel('Classes', { exact: true })).toHaveValue('7');
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const zip = await request.get(
+		(await page.getByRole('link', { name: 'Download ZIP' }).getAttribute('href'))!
+	);
+	const { courses, classes, academicSessions } = parseRoster(await zip.body());
+	expect(classes).toHaveLength(7);
+	const fall = academicSessions.find((row) => row.title === 'Fall Term')!;
+	const spring = academicSessions.find((row) => row.title === 'Spring')!;
+	for (const row of classes) {
+		expect(row.termSourcedIds).toEqual([
+			row.courseSourcedId === courses[0].sourcedId ? fall.sourcedId : spring.sourcedId
+		]);
+	}
 });

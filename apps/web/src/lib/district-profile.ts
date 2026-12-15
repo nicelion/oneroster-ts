@@ -1,4 +1,4 @@
-import type { IdFormats } from '@nicelion/oneroster-generator';
+import { resolveConfig, type IdFormats } from '@nicelion/oneroster-generator';
 
 export const rosterCounts = {
 	studentsPerSchool: { label: 'Students', defaultValue: 100 },
@@ -73,6 +73,7 @@ export type CourseDetails = {
 	title: string;
 	subjects?: string[];
 	sections?: number;
+	terms?: string[];
 };
 
 export function parseCourseSubjects(value: string): string[] {
@@ -114,21 +115,19 @@ export function mapRosterCounts<Value>(
 	>;
 }
 
-export function defaultSectionCount(classCount: number, courseCount: number, index: number) {
-	return Math.floor(classCount / courseCount) + Number(index < classCount % courseCount);
+export function previewClasses(classes: number, courses: { sections?: number }[]) {
+	const result = resolveConfig({
+		schools: [{ counts: { classes }, courses: courses.map(({ sections }) => ({ sections })) }]
+	});
+	return result.valid ? result.data.schools[0] : undefined;
 }
 
 export function coursePlanClassCount({ counts, courseDetails }: SchoolProfile<string>) {
-	const courseCount = Number(counts.coursesPerSchool);
-	const classCount = Number(counts.classesPerSchool);
-	if (courseCount === 0) return 0;
-
-	// Replace the default allotment for each course with an explicit section count.
-	return (courseDetails ?? []).slice(0, courseCount).reduce((total, { sections }, index) => {
-		return sections === undefined
-			? total
-			: total - defaultSectionCount(classCount, courseCount, index) + sections;
-	}, classCount);
+	const courses = Array.from(
+		{ length: Number(counts.coursesPerSchool) },
+		(_, i) => courseDetails?.[i] ?? {}
+	);
+	return previewClasses(Number(counts.classesPerSchool), courses)?.counts.classes;
 }
 
 export function blankSchool(): SchoolProfile<string> {
