@@ -9,14 +9,11 @@ import { dependencyOrder, generatorOperation } from './generator-operations';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterRecordChange, RosterScenarioInput } from '#lib/roster-scenario.js';
-import { applyClassPlacement } from './apply-class-placement';
 import { applyDistrictDeparture } from './apply-district-departure';
 import { advanceGrades } from './apply-grade-progression';
-import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
 import { applyStaffRoleChange } from './apply-staff-role-change';
 import { RosterInputError, requireResult } from './district-roster';
 import { planRosterDepartures } from './plan-roster-departures';
-import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
 import { validateRosterOperationConflicts } from './roster-operation-conflicts';
 
 export function applyRosterScenario(
@@ -50,16 +47,15 @@ export function applyRosterScenario(
 		requireResult(
 			restoreRevision({ ...previous.roster, ...bulkFiles(dataset) }, config, { previous, ...dates })
 		);
-	const legacy = ordered.filter((_, index) => !translated[index]);
-	const calendars = legacy.filter((operation) => operation.kind === 'create-school-year');
-	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
-	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
-	for (const operation of legacy) {
-		if (operation.kind === 'copy-class-schedule') {
-			copyClassSchedule(dataset, operation, createdCalendar);
-		}
+	const calendar = translated.filter(
+		(step) => step?.kind === 'create-school-year' || step?.kind === 'copy-class-schedule'
+	);
+	if (calendar.length) {
+		const proposal = requireResult(applyScenario(previous, { ...dates, operations: calendar }));
+		dataset = structuredClone(rosterRows(proposal.snapshot.roster));
 	}
 	for (const [index, operation] of ordered.entries()) {
+		if (index < calendar.length) continue;
 		const step = translated[index];
 		if (step) {
 			const proposal = requireResult(applyScenario(collect(), { ...dates, operations: [step] }));
@@ -68,20 +64,8 @@ export function applyRosterScenario(
 			continue;
 		}
 		switch (operation.kind) {
-			case 'create-school-year':
-			case 'copy-class-schedule':
 			case 'departure':
 			case 'graduation':
-				break;
-
-			case 'class-placement':
-				applyClassPlacement(source, dataset, operation, input.effectiveDate);
-				break;
-			case 'class-enrollment-change':
-				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
-				break;
-			case 'school-transfer':
-				applySchoolTransfer(dataset, operation, input.effectiveDate);
 				break;
 			case 'staff-role-change':
 				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);

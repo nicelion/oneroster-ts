@@ -6,6 +6,6 @@ sidebar_label: "Operation"
 
 # Type Alias: Operation
 
-> **Operation** = [`CreationOperation`](CreationOperation.md) \| [`AccessChange`](../interfaces/AccessChange.md) \| [`GroupAccessChange`](../interfaces/GroupAccessChange.md) \| [`SettingsChange`](../interfaces/SettingsChange.md) \| [`RecordDeletion`](../interfaces/RecordDeletion.md)
+> **Operation** = [`CreationOperation`](CreationOperation.md) \| [`CreateSchoolYear`](../interfaces/CreateSchoolYear.md) \| [`CopyClassSchedule`](../interfaces/CopyClassSchedule.md) \| [`AccessChange`](../interfaces/AccessChange.md) \| [`GroupAccessChange`](../interfaces/GroupAccessChange.md) \| [`SettingsChange`](../interfaces/SettingsChange.md) \| [`SchoolTransfer`](../interfaces/SchoolTransfer.md) \| [`ClassPlacement`](../interfaces/ClassPlacement.md) \| [`ClassEnrollmentChange`](../interfaces/ClassEnrollmentChange.md) \| [`RecordDeletion`](../interfaces/RecordDeletion.md)
 
 A serializable step within a roster scenario.

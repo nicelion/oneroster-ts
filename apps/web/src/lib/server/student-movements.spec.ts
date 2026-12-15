@@ -132,6 +132,11 @@ test('ends one class enrollment and starts an open section without changing the 
 	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([2, 1]);
 	expect(getRosterSnapshot(id, 1)?.dataset.enrollments).toEqual(baseline.enrollments);
 
+	expect(getRosterSnapshot(id, saved)?.generatorScenario).toEqual({
+		effectiveDate,
+		modifiedAt,
+		operations
+	});
 	const dataset = exportRevision(id, saved);
 	expect(dataset.users.find(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual(student);
 	expect(dataset.roles).toEqual(baseline.roles);
@@ -182,6 +187,11 @@ test('exports a transfer with one student, the new primary school, and historica
 	});
 
 	const saved = saveRosterScenario(id, preview.token);
+	expect(getRosterSnapshot(id, saved)?.generatorScenario).toEqual({
+		effectiveDate,
+		modifiedAt,
+		operations
+	});
 	const dataset = exportRevision(id, saved);
 	expect(dataset.users.filter(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual([
 		expect.objectContaining({ username: student.username, enabledUser: student.enabledUser })

@@ -18,6 +18,11 @@ export function generatorOperation(operation: RosterOperation): Operation | unde
 				: generateStaff({ ...batch, role: operation.role });
 		}
 		case 'settings':
+		case 'school-transfer':
+		case 'class-enrollment-change':
+		case 'class-placement':
+		case 'create-school-year':
+		case 'copy-class-schedule':
 		case 'access':
 			return operation;
 	}
