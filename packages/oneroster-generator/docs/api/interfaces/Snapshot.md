@@ -26,6 +26,14 @@ Explicit overrides with organization IDs bound to the saved rows.
 
 ***
 
+### deletions?
+
+> `readonly` `optional` **deletions?**: [`DeletionFact`](DeletionFact.md)[]
+
+Explicit removals in this revision and all preceding revisions.
+
+***
+
 ### effectiveDate?
 
 > `readonly` `optional` **effectiveDate?**: `string`

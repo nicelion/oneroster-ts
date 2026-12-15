@@ -1,3 +1,4 @@
+import type { DeletionFact } from "./deletion.js";
 import { createOneRoster, type AuthoredFileSet, type DataFilename } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2";
@@ -30,6 +31,8 @@ export interface Snapshot {
   readonly effectiveDate?: string;
   /** UTC modification time of the most recent scenario. */
   readonly modifiedAt?: string;
+  /** Explicit removals in this revision and all preceding revisions. */
+  readonly deletions?: DeletionFact[];
   /** Last changed UTC timestamp by file and sourced ID. */
   readonly modifications?: Partial<Record<DataFilename, Record<string, string>>>;
 }
@@ -93,6 +96,10 @@ export const snapshotEnvelope = z.strictObject({
   ancestors: z.array(digest),
   effectiveDate: z.iso.date().optional(),
   modifiedAt: z.iso.datetime({ precision: 3 }).optional(),
+  deletions: z.array(z.strictObject({
+    file: z.enum(identitySpaces), sourcedId: z.string().min(1), row: z.object({ sourcedId: z.string() }),
+    modifiedAt: z.iso.datetime({ precision: 3 }), sourceRevisionId: digest
+  })).optional(),
   modifications: z.record(z.string(), z.record(z.string(), z.iso.datetime({ precision: 3 }))).optional(),
   reservations: idReservations,
   roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
@@ -134,9 +141,20 @@ export function validateSnapshot(input: unknown): Result<Snapshot> {
     settings.schools.some(plan => !plan.sourcedId || !schools.has(plan.sourcedId))) return invalid("settings");
 
   const live = observedIds(roster);
+  const lineage = new Set(ancestors);
   for (const file of identitySpaces) {
     const history = reservations[file] ?? [];
     const ids = new Set(history);
+    const active = new Set(live[file]);
+    const retired = new Set<string>();
+    for (const fact of saved.deletions ?? []) {
+      if (fact.file !== file) continue;
+      const { sourcedId } = fact;
+      if (!lineage.has(fact.sourceRevisionId) || fact.row.sourcedId !== sourcedId ||
+          !ids.has(sourcedId) || active.has(sourcedId) || retired.has(sourcedId) ||
+          !saved.modifiedAt || fact.modifiedAt > saved.modifiedAt) return invalid("deletions");
+      retired.add(sourcedId);
+    }
     if (history.length !== ids.size || live[file]?.some(id => !ids.has(id))) return invalid("reservations." + file);
   }
   const snapshot = sealSnapshot(saved);
