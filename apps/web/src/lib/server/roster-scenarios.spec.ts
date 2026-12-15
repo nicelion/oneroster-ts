@@ -1,3 +1,4 @@
+import { createOneRoster } from '@nicelion/oneroster-ts';
 import { applyScenario, generateBaseline } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,15 @@ import {
 	listDistrictProfiles
 } from './district-profiles';
 import { generateDistrictBaseline, districtConfig } from './district-roster';
-import { getExportZip, readExportPreview, saveBaseline, saveBulkExport } from './roster-exports';
+import {
+	saveDeltaExport,
+	listExports,
+	getBulkOmissionUsers,
+	getExportZip,
+	readExportPreview,
+	saveBaseline,
+	saveBulkExport
+} from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
 
@@ -156,4 +165,34 @@ test('requires a refreshed preview and re-enables the same teacher without rewri
 	expect(downloadRoster(id, historical).dataset.users).toContainEqual(
 		expect.objectContaining({ sourcedId: teacher.sourcedId, enabledUser: false })
 	);
+});
+
+test('retains both delta revisions and the exact ZIP after later changes', () => {
+	const { id, baseline, teacher } = createBaseline();
+	function setAccess(day: number, userId: string, enabledUser: 'true' | 'false') {
+		const effectiveDate = '2026-10-0' + day;
+		const preview = previewRosterScenario(
+			id,
+			{ effectiveDate, operations: [{ kind: 'access', userId, enabledUser }] },
+			effectiveDate + 'T12:00:00.000Z'
+		);
+		saveRosterScenario(id, preview.token);
+	}
+	setAccess(1, teacher.sourcedId, 'false');
+	setAccess(2, 'student-1', 'false');
+	const exportId = saveDeltaExport(id, 1, 3);
+	const zip = getExportZip(id, exportId)!.zip;
+	const receiver = createOneRoster({ version: '1.2', receiverSnapshot: baseline.snapshot.roster });
+	const parsed = receiver.parse(zip);
+	if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+	expect(parsed.data.files['users.csv']?.rows).toHaveLength(2);
+	expect(getBulkOmissionUsers(id, 3)).toEqual([]);
+	setAccess(3, teacher.sourcedId, 'true');
+	expect(getExportZip(id, exportId)!.zip).toEqual(zip);
+	expect(listExports(id)).toMatchObject([{ id: exportId, previousRevision: 1, revision: 3 }]);
+	expect(readExportPreview(id, exportId, 'users.csv', 1, '')?.archive).toMatchObject({
+		previousRevision: 1,
+		revision: 3
+	});
+	expect(() => saveDeltaExport(id, 3, 2)).toThrow();
 });
