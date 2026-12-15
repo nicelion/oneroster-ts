@@ -1,3 +1,4 @@
+import { createSchool, createSchoolYear, createTerm, createCourse, createClass, createRole, createEnrollment, type CreationContext } from "../src/index.js";
 import { expect, it } from "vitest";
 import { createOneRoster } from "@nicelion/oneroster-ts";
 import { createRecords, generateStudents, generateParents, generateStaff, generateFileSet, resolveConfig, type Result } from "../src/index.js";
@@ -57,7 +58,7 @@ it("adds only requested students, parents and dated assignments to supplied reco
     { grades: ["10"], email: expect.stringMatching(/@east.test$/) }
   ]);
   expect(files["roles.csv"]!.rows[3]).toMatchObject({ userSourcedId: "0017", beginDate: "2025-10-01" });
-  expect(files["enrollments.csv"]!.rows[1]).toMatchObject({ userSourcedId: "0017", beginDate: "2025-10-01" });
+  expect(files["enrollments.csv"]!.rows[1]).toMatchObject({ userSourcedId: "0017", beginDate: "2025-10-01", endDate: "2025-12-20" });
   expect(result.reservations["users.csv"]).toContain("0017");
   for (const invalid of [{ school: "missing" }, { classIds: ["missing"] }]) {
     expect(createRecords(source, { ...operation, ...invalid })).toMatchObject({ valid: false });
@@ -78,4 +79,34 @@ it("links a new parent to an existing student and gives staff their requested sc
   expect(files["enrollments.csv"]!.rows[1]).toMatchObject({ role: "ext:aide" });
   expect(createRecords(source, { ...parent, studentIds: ["parent-1"] })).toMatchObject({ valid: false });
   expect(createRecords(source, { ...staff, role: "counselor" })).toMatchObject({ valid: false });
+});
+
+it("creates individual schedule and assignment records against the supplied organizations and users", () => {
+  const initial = context();
+  const operations = [
+    createSchool({ name: "West", parentSourcedId: "district-1", sourcedId: "west" }),
+    createSchoolYear({ title: "Next year", schoolYear: "2027", startDate: "2026-08-01", endDate: "2027-06-30", sourcedId: "next" }),
+    createTerm({ title: "Autumn", schoolYear: "2027", parentSourcedId: "next", startDate: "2026-08-01", endDate: "2026-12-20", sourcedId: "autumn" }),
+    createCourse({ orgSourcedId: "west", schoolYearSourcedId: "next", title: "Art", sourcedId: "art" }),
+    createClass({ schoolSourcedId: "west", courseSourcedId: "art", title: "Art 1", classType: "scheduled", termSourcedIds: ["autumn"], sourcedId: "art1" }),
+    createRole({ orgSourcedId: "west", userSourcedId: "student-1", role: "student", roleType: "primary" }),
+    createEnrollment({ schoolSourcedId: "west", userSourcedId: "student-1", classSourcedId: "art1", role: "student" })
+  ];
+  let current: CreationContext = initial;
+  for (const operation of operations) current = unwrap(createRecords(current, operation));
+  const files = unwrap(csv.parse(unwrap(csv.write(current.roster, "zip")))).files;
+  expect(files["users.csv"]!.rows).toHaveLength(2);
+  expect(files["enrollments.csv"]!.rows.at(-1)).toMatchObject({ classSourcedId: "art1", userSourcedId: "student-1",
+    sourcedId: "enrollment-art1-student-1" });
+  expect(createRecords(initial, operations[6]!)).toMatchObject({ valid: false });
+  expect(createRecords(current, operations[0]!)).toMatchObject({ valid: false });
+});
+
+it("refuses malformed entity requests and mismatched relationships", () => {
+  const initial = context();
+  const source = unwrap(createRecords(initial, createSchool({ name: "West", sourcedId: "west", parentSourcedId: "district-1" })));
+  const crossing = createEnrollment({ schoolSourcedId: "west", userSourcedId: "student-1", classSourcedId: "class-1-1", role: "student" });
+  expect(createRecords(source, crossing)).toMatchObject({ valid: false });
+  expect(createRecords(source, JSON.parse('{"kind":"oops","fields":{}}'))).toMatchObject({ valid: false });
+  expect(createRecords(source, generateStudents({ school: "west", count: 1 }))).toMatchObject({ valid: true });
 });

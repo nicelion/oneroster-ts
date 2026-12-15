@@ -3,7 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils";
 import { z } from "zod";
 import type { GeneratorDiagnostic } from "./config.js";
 
-const files = {
+export const files = {
   district: "orgs.csv", school: "orgs.csv",
   schoolYear: "academicSessions.csv", term: "academicSessions.csv",
   student: "users.csv", teacher: "users.csv", admin: "users.csv", parent: "users.csv",

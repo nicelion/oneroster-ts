@@ -6,8 +6,9 @@ export {
 } from "./engine.js";
 export {
   resolveConfig, type DistrictConfig, type SchoolConfig, type ResolvedDistrictConfig,
-  type Result, type GeneratorDiagnostic
+  type GenerationSettings, type Result, type GeneratorDiagnostic
 } from "./config.js";
+export type { SettingsChange } from "./settings.js";
 export { generateFileSet, type GenerationOptions, type FileSetConfig } from "./generate.js";
 export * from "./invalid-export.js";
 export { previewEmail, previewUsername, type AddressInput } from "./addresses.js";
@@ -19,5 +20,11 @@ export {
 export type { ResolvedCourse } from "./courses.js";
 export { generateBaseline, type Snapshot } from "./snapshot.js";
 export { createDistrict, openDistrict, type District } from "./district.js";
-export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange } from "./scenario.js";
+export {
+  createOrganization, createSchool, createSchoolYear, createTerm, createCourse, createClass, createRole, createEnrollment,
+  type EntityKind, type EntityOperation, type EntityFields
+} from "./entities.js";
+
+export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange, type GroupAccessChange } from "./scenario.js";
 export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";
+export { selectUsers, type UserCriteria, type UserSelection, type ResolvedSelection } from "./selection.js";

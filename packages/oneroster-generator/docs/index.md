@@ -61,6 +61,34 @@ Specify either an exact `schools` list (including an empty list) or `schoolCount
 
 Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics. Existing callers can continue using the legacy function and JSON shape below. Keep legacy fields such as `schoolDefaults` separate from the district configuration.
 
+## Change conventions for future records
+
+Apply a [settings operation](./api/interfaces/SettingsChange.md) to a saved district. The example changes the default email domain and gives one school its own domain. Use the saved school `sourcedId` as the key, including leading zeroes.
+
+```ts
+import { createDistrict, openDistrict } from "@nicelion/oneroster-generator";
+
+const session = createDistrict({ schools: [{ sourcedId: "002" }, { sourcedId: "001" }] });
+if (!session.valid) throw Error(JSON.stringify(session.diagnostics));
+const before = session.data.current;
+const edit = session.data.apply({
+  effectiveDate: "2025-11-01",
+  modifiedAt: "2025-11-01T00:00:00.000Z",
+  operations: [{
+    kind: "settings",
+    settings: {
+      defaults: { domain: "new.test", emails: { student: "{sourcedId}@{domain}" } },
+      schools: { "001": { domain: "west.test" } }
+    }
+  }]
+});
+if (!edit.valid) throw Error(JSON.stringify(edit.diagnostics));
+console.log(edit.data.settings.schools.map(s => s.domain)); // ["new.test", "west.test"]
+const original = openDistrict(before);
+```
+
+The new revision keeps every roster row, modification fact and ID reservation. Pass that snapshot to `createRecords` for future arrivals. Opening the earlier snapshot restores its previous conventions. Omitted settings keep their values, keyed counts, templates and ID rules merge by key, and lists replace previous lists. Explicit school preferences continue to override district defaults. Unknown schools and invalid settings fail the whole scenario.
+
 ## Plan an academic calendar
 
 Pass this JSON to `resolveConfig` or save it as `calendar.json` and run `oneroster generate --config calendar.json --out year.zip`.
@@ -212,6 +240,55 @@ For deltas, pass `{ receiverSnapshot }` as the third argument to check reference
 
 A successful result means fixture setup succeeded. Store `data.artifact` separately with its source revision and `data.violations` for repeat delivery. An invalid source yields `invalid_fixture_source`. Missing, conflicting or ineffective targets yield `fixture_setup_failed` without an artifact. If rechecking missed a requested diagnostic, compare `expected` and `observed` on the failed result.
 
+## Fix one student among 500
+
+School overrides use zero-based positions within the requested count. Parents are numbered in student order across the school. The following example fixes the 250th student and their parent. The generator fills in missing values and updates links to the chosen IDs.
+
+```ts
+import {
+  createRecords, generateBaseline, generateStudents, generateParents, generateStaff, createCourse
+} from "@nicelion/oneroster-generator";
+
+const baseline = generateBaseline({
+  schools: [{
+    sourcedId: "east",
+    counts: { students: 500, parentsPerStudent: 1 },
+    overrides: {
+      students: [{ index: 249, sourcedId: "0017", grade: "12",
+        givenName: "Alex", familyName: "Lee", email: "A.Lee@example.org" }],
+      parents: [{ index: 249, givenName: "Ada" }]
+    }
+  }]
+});
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+
+const student = generateStudents({
+  school: "east", count: 1, grade: "10", parentsPerStudent: 0,
+  classIds: ["class-1-1"], overrides: [{ index: 0, givenName: "Sam" }]
+});
+const arrival = createRecords(baseline.data, student, "2025-10-01");
+if (!arrival.valid) throw Error(JSON.stringify(arrival.diagnostics));
+
+const parent = generateParents({ school: "east", count: 1, studentIds: ["0017"] });
+const staff = generateStaff({ school: "east", count: 1, role: "aide" });
+const course = createCourse({ orgSourcedId: "east", title: "Studio Art" });
+for (const operation of [parent, staff, course]) {
+  // Each example starts from the same roster.
+  const result = createRecords(arrival.data, operation, "2025-10-02");
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+}
+```
+
+Use `students`, `parents`, `teachers`, and `admins` override lists for baseline generation. Each entry can fix the sourced ID, given and family names, email and username. Students also accept a grade offered by their school. Duplicate or out-of-range positions, conflicting IDs and rejected address collisions return diagnostics. Explicit addresses never receive an automatic suffix. Supplying a name still consumes its random draw, keeping the following names stable.
+
+## Create individual records
+
+`createRecords` accepts a snapshot or a complete bulk roster with effective settings and optional historical reservations. The settings identify schools by sourced ID. It returns a detached roster, settings and updated reservations. Pass that result to the next call to build on the same records. This low-level function does not commit a revision.
+
+Student arrivals use the school parent count unless overridden. Only requested classes receive enrollments. An effective date starts each new role and enrollment, and the latest active class term supplies the enrollment end date. A parent arrival links each new parent and each listed student in both directions. Student, parent and staff requests accept indexed overrides within their own count.
+
+For other entities use `createOrganization` for a district, `createSchool`, `createSchoolYear`, `createTerm`, `createCourse`, `createClass`, `createRole` or `createEnrollment`. Supply authored bulk fields, including existing references and any assignment dates. The builder determines the organization or session type. Omit `sourcedId` to allocate an ID. Each builder returns a JSON-serializable request. Applying it checks the complete file set before returning records.
+
 ## Review and commit an access change
 
 ```ts
@@ -238,3 +315,30 @@ Use `applyScenario(snapshot, scenario)` for the same preview without a session. 
 Each preview includes resolved operations and newly reserved IDs in input order. Counts include unchanged records. Comparison ignores object key order and preserves list order. The proposed snapshot retains each changed row's latest timestamp separately from the bulk data.
 
 Commit replays the entire scenario against the exact source revision and checks the complete proposal. A different branch can have the same revision number and still cause `stale_preview`. An inconsistent proposal causes `altered_preview`. Use `session.apply(scenario)` for immediate commit. Any failed operation or full roster validation leaves the session, settings and ID reservations unchanged.
+
+### Review and replay a group
+
+`selectUsers(roster, selection, effectiveDate)` resolves a group on a complete bulk roster. For a specific operation, use its preview to include operation eligibility and any earlier changes in the same scenario.
+
+```ts
+const district = unwrap(createDistrict({
+  schools: [{ sourcedId: "east", grades: ["09"], counts: { students: 10 } }]
+}));
+const group = unwrap(district.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{
+    kind: "access", enabledUser: "false",
+    users: { schoolId: "east", role: "student", grade: "09", count: 2, seed: 7 }
+  }]
+}));
+console.log(group.resolvedOperations, group.changes);
+const replay = { ...group.scenario, operations: group.resolvedOperations };
+const snapshot = unwrap(district.commit(group));
+```
+
+Save `replay` with the source revision and resulting snapshot. Each selection contains both the criteria and ordered `resolvedIds`. Applying it to the same starting records recomputes the selection and rejects any difference with `selection_mismatch`.
+
+Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
+
+Sampling for access excludes users already at the requested setting. Eligible IDs are sorted by UTF-16 code units, then ranked by ascending SHA-256 digest of UTF-8 `JSON.stringify(["oneroster-selection-v1", seed, id])`. Take the first `count` people without replacement. Duplicate IDs, ineligible explicit choices and insufficient candidates fail the whole scenario.
