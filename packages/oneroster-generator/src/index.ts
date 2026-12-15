@@ -21,3 +21,6 @@ export {
   createOrganization, createSchool, createSchoolYear, createTerm, createCourse, createClass, createRole, createEnrollment,
   type EntityKind, type EntityOperation, type EntityFields
 } from "./entities.js";
+
+export { applyScenario, type Scenario, type Preview, type Operation, type AccessChange } from "./scenario.js";
+export type { ChangeCounts, RecordChange, RosterRow } from "./changes.js";

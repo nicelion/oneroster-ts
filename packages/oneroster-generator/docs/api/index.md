@@ -11,8 +11,10 @@ sidebar_position: 10
 
 | Interface | Description |
 | ------ | ------ |
+| [AccessChange](interfaces/AccessChange.md) | Change access without changing roles or enrollments. |
 | [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
 | [ArrivalInput](interfaces/ArrivalInput.md) | Shared batch settings for all arrival groups. |
+| [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
 | [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
 | [District](interfaces/District.md) | An independent in-memory branch of one district. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
@@ -23,7 +25,10 @@ sidebar_position: 10
 | [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
 | [ParentInput](interfaces/ParentInput.md) | Link each new parent to existing students. |
 | [PersonOverride](interfaces/PersonOverride.md) | Values for one position within a batch. |
+| [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
+| [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
 | [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
+| [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
 | [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
 | [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
 | [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
@@ -46,9 +51,11 @@ sidebar_position: 10
 | [IdKind](type-aliases/IdKind.md) | Entity kinds with independently configurable ID formats. |
 | [IdReservations](type-aliases/IdReservations.md) | All issued and retired IDs by CSV file, including one shared user namespace. |
 | [InvalidExportResult](type-aliases/InvalidExportResult.md) | Outcome of fixture setup. Only a successful setup returns an artifact. |
+| [Operation](type-aliases/Operation.md) | A serializable step within a roster scenario. |
 | [ParentArrival](type-aliases/ParentArrival.md) | Serializable parent request. |
 | [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
 | [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
+| [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
 | [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
 | [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
 | [StaffArrival](type-aliases/StaffArrival.md) | Serializable staff request. |
@@ -58,6 +65,7 @@ sidebar_position: 10
 
 | Function | Description |
 | ------ | ------ |
+| [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
 | [createClass](functions/createClass.md) | Build a class for a course and terms. |
 | [createCourse](functions/createCourse.md) | Build a course at an existing organization. |
 | [createDistrict](functions/createDistrict.md) | Start a new session from generated records. |

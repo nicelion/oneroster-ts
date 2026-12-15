@@ -18,6 +18,60 @@ Immutable revision suitable for JSON persistence.
 
 ## Methods
 
+### apply()
+
+> **apply**(`scenario`): [`Result`](../type-aliases/Result.md)\<[`Snapshot`](Snapshot.md)\>
+
+Apply a scenario immediately and return the committed revision.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `scenario` | [`Scenario`](Scenario.md) |
+
+#### Returns
+
+[`Result`](../type-aliases/Result.md)\<[`Snapshot`](Snapshot.md)\>
+
+***
+
+### commit()
+
+> **commit**(`preview`): [`Result`](../type-aliases/Result.md)\<[`Snapshot`](Snapshot.md)\>
+
+Replay a reviewed proposal and advance only on an exact match.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `preview` | [`Preview`](Preview.md) |
+
+#### Returns
+
+[`Result`](../type-aliases/Result.md)\<[`Snapshot`](Snapshot.md)\>
+
+***
+
+### preview()
+
+> **preview**(`scenario`): [`Result`](../type-aliases/Result.md)\<[`Preview`](Preview.md)\>
+
+Propose a revision without advancing the session.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `scenario` | [`Scenario`](Scenario.md) |
+
+#### Returns
+
+[`Result`](../type-aliases/Result.md)\<[`Preview`](Preview.md)\>
+
+***
+
 ### previewUserId()
 
 > **previewUserId**(`kind`, `schoolId`): [`Result`](../type-aliases/Result.md)\<`string`\>
