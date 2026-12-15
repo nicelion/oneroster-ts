@@ -173,6 +173,9 @@ importers:
       '@nicelion/oneroster-ts':
         specifier: workspace:^
         version: link:../oneroster-ts
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
