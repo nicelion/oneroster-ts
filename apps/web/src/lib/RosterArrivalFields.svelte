@@ -2,7 +2,7 @@
 	import type { Roster } from '#lib/roster.js';
 	import { classTermDates, classTermEndOn } from '#lib/assignment-dates.js';
 	import { isStaffRole, staffRoleNames, staffEnrollmentRoles } from '#lib/staff-role.js';
-	import { districtGradeSequence } from '#lib/grade-progression.js';
+
 	import {
 		arrivalFieldPrefixes,
 		type ArrivalGroup,
@@ -12,10 +12,12 @@
 	let {
 		group,
 		roster,
+		schoolsConfig,
 		effectiveDate,
 		values
 	}: {
 		group: ArrivalGroup;
+		schoolsConfig?: { sourcedId?: string; grades: string[]; parentsPerStudent: number }[];
 		roster: Pick<Roster, 'orgs' | 'classes' | 'academicSessions'>;
 		effectiveDate: string;
 		values?: ArrivalFields;
@@ -28,8 +30,9 @@
 	const student = $derived(group === 'student');
 	const prefix = $derived(arrivalFieldPrefixes[group]);
 	const schools = $derived(roster.orgs.filter(({ type }) => type === 'school'));
+	const plan = $derived(schoolsConfig?.find((school) => school.sourcedId === schoolId));
 	const qualifications = $derived(
-		student ? districtGradeSequence.map((grade) => [grade, grade]) : Object.entries(staffRoleNames)
+		student ? (plan?.grades ?? []).map((grade) => [grade, grade]) : Object.entries(staffRoleNames)
 	);
 	const enrollmentRole = $derived(
 		student
@@ -72,7 +75,10 @@
 				name={`${prefix}.schoolId`}
 				class="form-input"
 				bind:value={schoolId}
-				onchange={() => (classIds = [])}
+				onchange={() => {
+					classIds = [];
+					if (student) qualification = '';
+				}}
 				required
 			>
 				<option value="" disabled>Choose a school</option>
@@ -108,6 +114,20 @@
 				required
 			/>
 		</label>
+		{#if student}
+			<label class="text-sm font-semibold">
+				Parents per arriving student
+				<input
+					type="number"
+					class="form-input"
+					min="0"
+					step="1"
+					name={`${prefix}.parentsPerStudent`}
+					value={values?.parentsPerStudent ?? ''}
+					placeholder={String(plan?.parentsPerStudent ?? 'School default')}
+				/>
+			</label>
+		{/if}
 	</div>
 	{#if schoolId && effectiveDate && (student || qualification)}
 		<fieldset class="mt-3 rounded-lg border border-slate-200 px-3 pb-3">

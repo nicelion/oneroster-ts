@@ -1,8 +1,23 @@
-import type { Operation } from '@nicelion/oneroster-generator';
+import { generateStaff, generateStudents, type Operation } from '@nicelion/oneroster-generator';
 import type { RosterOperation } from '#lib/roster-scenario.js';
 
 export function generatorOperation(operation: RosterOperation): Operation | undefined {
 	switch (operation.kind) {
+		case 'arrival': {
+			const batch = {
+				school: operation.schoolId,
+				count: operation.count,
+				classIds: [...operation.classIds]
+			};
+			return operation.group === 'student'
+				? generateStudents({
+						...batch,
+						grade: operation.grade,
+						parentsPerStudent: operation.parentsPerStudent
+					})
+				: generateStaff({ ...batch, role: operation.role });
+		}
+		case 'settings':
 		case 'school-transfer':
 		case 'class-enrollment-change':
 		case 'class-placement':

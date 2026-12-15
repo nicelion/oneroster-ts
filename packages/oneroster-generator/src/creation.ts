@@ -138,8 +138,8 @@ export function generateStaff(input: StaffInput): StaffArrival {
   return { ...input, kind: "arrival", group: "staff" };
 }
 
-function failure(path: string, code = "invalid_reference"): Result<never> {
-  return { valid: false, diagnostics: [{ severity: "error", code, path, message: "Choose an eligible value for this school." }] };
+function failure(path: string, code = "invalid_reference", message = "Choose an eligible value for this school."): Result<never> {
+  return { valid: false, diagnostics: [{ severity: "error", code, path, message }] };
 }
 
 function allocator({ roster, reservations }: CreationContext) {
@@ -153,8 +153,19 @@ function allocator({ roster, reservations }: CreationContext) {
 /** Add records to a detached copy, validating all references against the complete resulting roster. */
 export function createRecords(context: CreationContext, operation: CreationOperation | EntityOperation, effectiveDate?: string): Result<Required<CreationContext>> {
   if (operation?.kind !== "arrival" && operation?.fields) return appendEntity(context, operation, allocator(context));
+  return appendArrivals(context, operation, allocator(context), effectiveDate);
+}
+
+export function appendArrivals(context: CreationContext, operation: CreationOperation | EntityOperation,
+  ids: IdAllocator, effectiveDate?: string): Result<Required<CreationContext>> {
   const parsed = arrival.safeParse(operation);
-  if (!parsed.success) return invalidConfig(parsed.error);
+  if (!parsed.success) {
+    const result = invalidConfig(parsed.error);
+    for (const issue of result.diagnostics) {
+      if (issue.path === "count") issue.message = "Enter a positive whole-person arrival count.";
+    }
+    return result;
+  }
   const op = parsed.data;
   const settings = structuredClone(context.settings);
   const roster = structuredClone(context.roster);
@@ -165,24 +176,24 @@ export function createRecords(context: CreationContext, operation: CreationOpera
   const diagnostics: GeneratorDiagnostic[] = [];
   checkOverrides(op.overrides, op.count, school.grades, "overrides", diagnostics);
   if (diagnostics.length) return { valid: false, diagnostics };
-  if (op.group === "student" && op.grade && !school.grades.includes(op.grade)) return failure("grade", "invalid_grade");
+  if (op.group === "student" && op.grade && !school.grades.includes(op.grade)) return failure("grade", "invalid_grade", "Choose a grade offered at this school.");
   const classes = op.group === "parent" ? [] : op.classIds ?? [];
   const enrollmentRole = op.group === "staff" ? enrollmentRoles[op.role] : "student";
   if (classes.length && !enrollmentRole) return failure("role", "invalid_role");
   const endDates = new Map<string, string>();
   for (const [i, classId] of classes.entries()) {
     const section = files["classes.csv"]?.rows.find(row => row.sourcedId === classId && row.schoolSourcedId === op.school);
-    if (classes.indexOf(classId) !== i || !section) return failure(`classIds[${i}]`);
+    if (classes.indexOf(classId) !== i) return failure(`classIds[${i}]`, "duplicate_class", "Choose each initial class only once.");
+    if (!section) return failure(`classIds[${i}]`, "invalid_reference", "Choose initial classes at the selected school.");
     if (effectiveDate) {
       const ends = files["academicSessions.csv"]?.rows.filter(term =>
         section.termSourcedIds.includes(term.sourcedId) && term.startDate <= effectiveDate && effectiveDate < term.endDate
       ).map(term => term.endDate);
       const end = ends?.sort().at(-1);
-      if (!end) return failure(`classIds[${i}]`, "outside_term");
+      if (!end) return failure(`classIds[${i}]`, "outside_term", "The initial class has no term on the Effective date.");
       endDates.set(classId, end);
     }
   }
-  const ids = allocator(context);
   const users = [...files["users.csv"]?.rows ?? []];
   const roles = [...files["roles.csv"]?.rows ?? []];
   const enrollments = [...files["enrollments.csv"]?.rows ?? []];
@@ -240,7 +251,7 @@ export function createRecords(context: CreationContext, operation: CreationOpera
       }
       for (const classId of classes) {
         const enrollmentId = allocate("enrollment", classId + "-" + user);
-        enrollments.push({ ...createEnrollment(enrollmentId, classId, op.school, user, enrollmentRole!, undefined, undefined, undefined),
+        enrollments.push({ ...createEnrollment(enrollmentId, classId, op.school, user, enrollmentRole!, enrollmentRole === "teacher" ? false : undefined, undefined, undefined),
           beginDate: effectiveDate, endDate: endDates.get(classId) });
       }
     }
