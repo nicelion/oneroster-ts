@@ -1,3 +1,4 @@
+import { deleteRecord, type RecordDeletion } from "./deletion.js";
 import { resolveUsers, type UserSelection } from "./selection.js";
 import { updateSettings, type SettingsChange } from "./settings.js";
 import { z } from "zod";
@@ -28,7 +29,7 @@ export interface GroupAccessChange {
 }
 
 /** A serializable step within a roster scenario. */
-export type Operation = AccessChange | GroupAccessChange | SettingsChange;
+export type Operation = AccessChange | GroupAccessChange | SettingsChange | RecordDeletion;
 
 /** An ordered, atomic batch against one district revision. */
 export interface Scenario {
@@ -85,6 +86,7 @@ const groupAccess = access.omit({ userId: true }).extend({ users: z.unknown() })
 
 function execute(context: OperationContext, operation: Operation) {
   switch (operation.kind) {
+    case "delete": return deleteRecord(context, operation);
     case "settings": return updateSettings(context, operation);
     case "access": {
       const schema = "users" in operation ? groupAccess : access;
