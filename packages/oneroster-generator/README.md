@@ -113,3 +113,25 @@ Graduation and departure retain the person and their history, disable access, an
 Use `staff-role-change` in a dated scenario. Supply the existing `userId`, the active school or district `sourceRoleId`, and a different staff `replacementRole`. The new role inherits the organization and scheduled end. Replacing a primary role demotes the ended row to secondary while preserving its ID. The user and their access stay unchanged.
 
 Include a `teachingAssignments` entry such as `{ enrollmentId: "assignment-1", action: "continue" }` for every active teacher enrollment across the person's schools, or an empty array if none are active. Both enrollment and class term must be active on the effective date. A teacher becoming a principal can keep selected classes. Use `"end"` for each assignment that should end on that date. The generator rejects missing or duplicate decisions, overlapping replacement roles, and attempts to end an assignment on its start date.
+
+## Explicit user identity changes
+
+Use `{ kind: "change-email", userId, email }` or `{ kind: "change-username", userId, username }` for independent edits. Explicit values keep their spelling. Case-insensitive duplicates fail unless the user's primary school or district permits duplicates.
+
+To test how the receiver handles a new sourced ID, declare the expected behavior in the scenario. Review `changes` before committing.
+
+```ts
+const result = district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [{
+    kind: "replace-user-id",
+    userId: "student-1",
+    newSourcedId: "0007",
+    receiverExpectation: "Retire student-1 and link 0007 to the same parent."
+  }]
+});
+if (result.valid) console.log(result.data.changes);
+```
+
+Replacement preserves the username, email and external identifiers. It updates family links, roles and enrollments, including ended assignments. The previous user row is retained for deletion in a delta and its ID stays reserved. A conflicting ID or an unsupported reference from an imported file such as demographics rejects the whole scenario. Receiver expectations remain part of the scenario for comparison with actual importer observations.

@@ -68,15 +68,18 @@ export class IdAllocator {
     return Object.fromEntries(Array.from(this.used, ([file, ids]) => [file, [...ids]]));
   }
 
-  private space(kind: IdKind) {
-    const file = files[kind];
+  private space(file: Space) {
     const ids = this.used.get(file) ?? new Set<string>();
     this.used.set(file, ids);
     return ids;
   }
 
   reserve(kind: IdKind, id: string, path: string) {
-    const ids = this.space(kind);
+    this.reserveInSpace(files[kind], id, path);
+  }
+
+  reserveInSpace(file: Space, id: string, path: string) {
+    const ids = this.space(file);
     if (ids.has(id)) {
       throw new IdError({ severity: "error", code: "conflicting_input", path, message: "ID already reserved." });
     }
@@ -84,7 +87,7 @@ export class IdAllocator {
   }
 
   allocate(kind: IdKind, fallback: string, context: Context) {
-    const ids = this.space(kind);
+    const ids = this.space(files[kind]);
     const rule = context.idFormats?.[kind];
     if (rule?.kind === "uuid") {
       const key = JSON.stringify(["uuid", context.seed, kind]);
