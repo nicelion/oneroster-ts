@@ -479,6 +479,8 @@ Save `replay` with the source revision and resulting snapshot. Each selection co
 
 Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
 
+For the web departure picker, use `{ schoolId: "east", role: "student", grade: "09", count: 2, order: "sourcedId" }`. This selects the first two eligible IDs in ascending UTF-16 order. The submitted criteria and the resolved IDs survive replay. To sample instead, replace `order` with an integer `seed`.
+
 Sampling for access excludes users already at the requested setting. Eligible IDs are sorted by UTF-16 code units, then ranked by ascending SHA-256 digest of UTF-8 `JSON.stringify(["oneroster-selection-v1", seed, id])`. Take the first `count` people without replacement. Duplicate IDs, ineligible explicit choices and insufficient candidates fail the whole scenario.
 
 ### Create a school and admit five students

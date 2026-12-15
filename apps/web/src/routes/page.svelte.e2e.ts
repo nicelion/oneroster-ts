@@ -667,6 +667,29 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 		.first();
 	const placementClassId = (await placement.getAttribute('value'))!;
 	await placement.check();
+	const teacher = parsed.roles.find(
+		(row) => row.role === 'teacher' && row.orgSourcedId === firstClass.schoolSourcedId
+	)!;
+	await page.getByRole('button', { name: 'Add another placement' }).click();
+	const second = page.getByRole('group', { name: 'Placement 2', exact: true });
+	await second.getByLabel('Person to place').selectOption(teacher.userSourcedId);
+	await second.getByLabel('Placement school').selectOption(firstClass.schoolSourcedId);
+	await second.getByLabel('Placement role').selectOption('teacher');
+	await second.locator(`input[value="${placementClassId}"]`).check();
+
+	const graduate = parsed.users.find(
+		(user) => students.has(user.sourcedId) && user.grades.includes('12')
+	)!;
+	await page.getByRole('checkbox', { name: 'Advance grades' }).check();
+	await page
+		.getByRole('group', { name: 'Students to advance' })
+		.getByRole('checkbox', { name: new RegExp(returning.sourcedId + ' ·') })
+		.check();
+	await page.getByRole('checkbox', { name: 'Graduation', exact: true }).check();
+	await page
+		.getByRole('group', { name: 'Grade 12 students to graduate' })
+		.getByRole('checkbox', { name: new RegExp(graduate.sourcedId + '$') })
+		.check();
 
 	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
 	await page.getByLabel('Student arrival school').selectOption(firstClass.schoolSourcedId);
@@ -694,6 +717,9 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 		.check();
 
 	await page.getByRole('button', { name: 'Preview changes' }).click();
+	await expect(
+		preview.getByText('enrollments.csv · 4 added · 0 updated · 0 removed')
+	).toBeVisible();
 	await expect(preview.getByText('Effective 2027-08-01 · From revision 2')).toBeVisible();
 	await page.getByRole('button', { name: 'Save roster scenario' }).click();
 	await expect(page.getByRole('heading', { name: 'Roster revision 3' })).toBeVisible();
@@ -711,14 +737,18 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	expect(rollover.classes).toEqual(expect.arrayContaining(parsed.classes));
 	expect(rollover.enrollments).toEqual(expect.arrayContaining(downloaded.enrollments));
 	expect(rollover.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)).toEqual([
-		returning
+		{ ...returning, grades: ['10'] }
 	]);
+	expect(rollover.users.find((row) => row.sourcedId === graduate.sourcedId)?.enabledUser).toBe(
+		false
+	);
 	const placedEnrollments = rollover.enrollments.filter(
 		({ classSourcedId }) => classSourcedId === placementClassId
 	);
-	expect(placedEnrollments).toHaveLength(3);
+	expect(placedEnrollments).toHaveLength(4);
 	for (const userSourcedId of [
 		returning.sourcedId,
+		teacher.userSourcedId,
 		transferring.sourcedId,
 		rollover.users.at(-1)?.sourcedId
 	]) {

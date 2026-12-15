@@ -11,7 +11,6 @@ export type ClassPlacement = {
 };
 
 export type ClassPlacementFields = {
-	selected: boolean;
 	userId: string;
 	schoolId: string;
 	role: string;

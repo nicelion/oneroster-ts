@@ -18,6 +18,14 @@ Stable machine-readable reason.
 
 ***
 
+### eligibleCount?
+
+> `optional` **eligibleCount?**: `number`
+
+Available candidates when a group selection exceeds eligibility.
+
+***
+
 ### message
 
 > **message**: `string`

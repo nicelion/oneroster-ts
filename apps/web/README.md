@@ -33,7 +33,12 @@ Use **Change generation settings** to save a JSON patch with its own effective d
 
 The app validates the complete snapshot before saving a scenario. End assignments after their start date. For undated enrollments, choose an end date after the first day of the class term. When a new primary role supersedes an ended primary role at the same organization, the historical row keeps its ID and dates and becomes secondary. An aide has the standard `aide` staff role in `roles.csv` and the extended `ext:aide` enrollment role in `enrollments.csv`.
 
-Creating a school year and copying its classes do not assign people by themselves. Use **Class placement** to add enrollments for returning students or staff without replacing prior enrollments. To use copied classes in the same run, select **Preview copied classes** before choosing those classes for placements, arrivals, or transfers. Review the full scenario before saving.
+### Roll over a school year in one revision
+
+1. Choose an effective date in the new term. Create a school year, map the old terms to new ones, and select **Preview copied classes**. This gives you the new class IDs without saving a revision or copying enrollments.
+2. Select **Advance grades** for returning students and **Graduation** for students leaving their final grade. For a school transfer, select destination classes on the transfer itself.
+3. Use **Class placement** and **Add another placement** to enroll returning students and teachers in the copied classes. Assign each person to each class and role once.
+4. Select **Preview changes**. Review the combined counts by file and the individual records. **Save roster scenario** commits one revision. User IDs and prior years’ classes and enrollments stay intact. If a placement fails, no changes or IDs are saved. Correct the selection and repeat the preview against the same revision.
 
 ## Roster exports
 

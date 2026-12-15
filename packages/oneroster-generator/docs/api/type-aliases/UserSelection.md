@@ -6,6 +6,6 @@ sidebar_label: "UserSelection"
 
 # Type Alias: UserSelection
 
-> **UserSelection** = [`UserCriteria`](../interfaces/UserCriteria.md) & (\{ `ids`: readonly `string`[]; \} \| \{ `count`: `number`; `seed`: `number`; \})
+> **UserSelection** = [`UserCriteria`](../interfaces/UserCriteria.md) & (\{ `ids`: readonly `string`[]; \} \| \{ `count`: `number`; `seed`: `number`; \} \| \{ `count`: `number`; `order`: `"sourcedId"`; \})
 
 Select explicit people in order or take a deterministic sample.

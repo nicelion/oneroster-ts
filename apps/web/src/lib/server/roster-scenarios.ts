@@ -3,7 +3,7 @@ import { isCalendarDate } from '#lib/calendar-date.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterScenario, RosterScenarioInput } from '#lib/roster-scenario.js';
 import { graduationCandidates } from './apply-grade-progression';
-import { applyRosterScenario, rosterRecordChanges } from './apply-roster-scenario';
+import { applyRosterScenario } from './apply-roster-scenario';
 import { withDatabase } from './district-profiles';
 import { RosterInputError } from './district-roster';
 import { getRosterSnapshot, readRosterSnapshot } from './roster-snapshots';
@@ -64,7 +64,7 @@ export function previewRosterScenario(
 	validateDates(input.effectiveDate, modifiedAt, source.scenario?.effectiveDate);
 
 	const timestamp = new Date(modifiedAt).toISOString();
-	const { dataset, snapshot, operations, generatorScenario, resolvedOperations } =
+	const { summary, changes, snapshot, operations, generatorScenario, resolvedOperations } =
 		applyRosterScenario(source.snapshot, input, timestamp);
 	const scenario: RosterScenario = {
 		...input,
@@ -77,7 +77,8 @@ export function previewRosterScenario(
 		snapshot,
 		generatorScenario,
 		resolvedOperations,
-		changes: rosterRecordChanges(source.dataset, dataset),
+		changes,
+		summary,
 		graduationCandidates: operations.some(
 			({ kind }) => kind === 'advance-grade' || kind === 'graduation'
 		)
@@ -123,8 +124,8 @@ export function saveRosterScenario(districtId: string, token: string): number {
 				claim.effectiveDate,
 				claim.modifiedAt,
 				JSON.stringify(operations),
-				JSON.stringify(generatorScenario) ?? null,
-				JSON.stringify(resolvedOperations) ?? null
+				JSON.stringify(generatorScenario),
+				JSON.stringify(resolvedOperations)
 			);
 			db.exec('COMMIT');
 			return revision;
