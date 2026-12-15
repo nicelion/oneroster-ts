@@ -1,3 +1,5 @@
+import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
+import { generateDelta } from "./delta.js";
 import { applyScenario, type Preview, type Scenario } from "./scenario.js";
 import type { DistrictConfig, Result } from "./config.js";
 import { defaultPrefixes } from "./engine.js";
@@ -14,6 +16,8 @@ export interface District {
   commit(preview: Preview): Result<Snapshot>;
   /** Apply a scenario immediately and return the committed revision. */
   apply(scenario: Scenario): Result<Snapshot>;
+  /** Export net changes since an ancestor of this revision. */
+  deltaSince(previous: Snapshot): Result<AuthoredFileSet>;
   /** Inspect the next user ID for a school without reserving it. */
   previewUserId(kind: "student" | "parent" | "teacher" | "admin", schoolId: string): Result<string>;
 }
@@ -27,6 +31,7 @@ function session(start: Result<Snapshot>): Result<District> {
     return { valid: true, data: current, diagnostics: result.diagnostics };
   }
   const data: District = {
+    deltaSince(previous) { return generateDelta(previous, current); },
     apply(scenario) { return advance(applyScenario(current, scenario)); },
     commit(preview) {
       if (preview?.sourceRevisionId !== current.revisionId) return { valid: false, diagnostics: [{

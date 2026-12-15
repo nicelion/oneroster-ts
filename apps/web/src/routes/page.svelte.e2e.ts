@@ -769,6 +769,7 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await page.getByRole('link', { name: 'Cedar Valley Schools 1 school' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await expect(page.getByText('Roster revision 1 (baseline)')).toBeVisible();
 	await page.getByRole('link', { name: 'District settings' }).click();
 	await page.getByRole('link', { name: 'Roster changes' }).click();
 
@@ -851,6 +852,15 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await expect(page.getByRole('cell', { name: 'Disabled', exact: true })).toHaveCount(2);
 	await expect(page.getByText('student-1', { exact: true })).toBeVisible();
 	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await expect(page.getByLabel('Receiver revision')).toHaveValue('1');
+	await page.getByRole('button', { name: 'Create Delta export' }).click();
+	await expect(page.getByText('Delta from revision 1 to 2')).toBeVisible();
+	const files = page.getByRole('navigation', { name: 'Export files' });
+	await expect(files.getByRole('link')).toHaveCount(2);
+	await files.getByRole('link', { name: /users.csv/ }).click();
+	await expect(page.getByRole('cell', { name: 'active', exact: true })).toHaveCount(2);
 });
 
 test('validates and reopens a multi-term calendar', async ({ page, request }) => {
