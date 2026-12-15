@@ -184,8 +184,7 @@ test('advances and transfers the same student in one revision while retaining th
 	const newRole = {
 		userSourcedId: userId,
 		orgSourcedId: destinationSchoolId,
-		beginDate: effectiveDate,
-		endDate: undefined
+		beginDate: effectiveDate
 	};
 	const newEnrollment = {
 		userSourcedId: userId,
@@ -202,6 +201,8 @@ test('advances and transfers the same student in one revision while retaining th
 		{ file: 'enrollments', after: newEnrollment }
 	]);
 
+	const addedRole = preview.changes.find((row) => row.file === 'roles' && !row.before);
+	expect(addedRole?.file === 'roles' && addedRole.after?.endDate).toBeUndefined();
 	const exported = saveAndExport(id, preview);
 	expect(exported.users.filter(({ sourcedId }) => sourcedId === userId)).toMatchObject([student]);
 	expect(exported.users).toContainEqual(
@@ -209,7 +210,7 @@ test('advances and transfers the same student in one revision while retaining th
 	);
 	expect(exported.roles.filter(({ userSourcedId }) => userSourcedId === userId)).toMatchObject([
 		{ ...previousRole, endDate: effectiveDate },
-		newRole
+		{ ...newRole, endDate: undefined }
 	]);
 	expect(
 		exported.enrollments.filter(({ userSourcedId }) => userSourcedId === userId)

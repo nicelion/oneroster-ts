@@ -3,6 +3,9 @@ import type { RosterOperation } from '#lib/roster-scenario.js';
 
 export function generatorOperation(operation: RosterOperation): Operation | undefined {
 	switch (operation.kind) {
+		case 'school-transfer':
+		case 'class-enrollment-change':
+		case 'class-placement':
 		case 'access':
 			return operation;
 	}
