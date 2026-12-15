@@ -28,6 +28,12 @@ export interface ChangeCounts {
   unchanged: number;
 }
 
+// Both absent and empty list fields serialize as a blank CSV cell.
+function comparableRow(row: RosterRow) {
+  return canonicalJson(Object.fromEntries(Object.entries(row)
+    .filter(([, value]) => !Array.isArray(value) || value.length > 0)));
+}
+
 /** Compare bulk records by file and sourced ID, ignoring object property order. */
 export function compareRosters(before: AuthoredFileSet, after: AuthoredFileSet): {
   /** Before and after values for changed rows. */
@@ -48,7 +54,7 @@ export function compareRosters(before: AuthoredFileSet, after: AuthoredFileSet):
       if (!old) {
         counts.added++;
         changes.push({ file, sourcedId, after: row });
-      } else if (canonicalJson(old) !== canonicalJson(row)) {
+      } else if (comparableRow(old) !== comparableRow(row)) {
         counts.updated++;
         changes.push({ file, sourcedId, before: old, after: row });
       } else counts.unchanged++;

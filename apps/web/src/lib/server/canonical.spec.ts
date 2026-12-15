@@ -1,8 +1,8 @@
+import { rosterRows } from '#lib/roster.js';
 import { readDistrictProfileForm } from './district-profile-form';
 import { readFileSync } from 'node:fs';
 import { generateFileSet, resolveConfig } from '@nicelion/oneroster-generator';
 import { test, expect } from 'vitest';
-import { bulkFiles } from '#lib/roster.js';
 import { binding, districtConfig, generateDistrictBaseline } from './district-roster';
 
 test('publishes the two-school example with the same settings and parsed records as the API', () => {
@@ -40,7 +40,7 @@ test('publishes the two-school example with the same settings and parsed records
 	const generated = generateFileSet(example);
 	if (!generated.valid) throw Error(JSON.stringify(generated.diagnostics));
 	const csv = binding.write(generated.data);
-	const zip = binding.write(bulkFiles(generateDistrictBaseline(profile)), 'zip');
+	const zip = binding.write(generateDistrictBaseline(profile).roster, 'zip');
 	if (!csv.valid || !zip.valid) throw Error(JSON.stringify([csv.diagnostics, zip.diagnostics]));
 	expect(binding.parse(zip.data)).toEqual(binding.parse(csv.data));
 });
@@ -74,7 +74,7 @@ test('checks class term choices before saving a district and generates the chose
 	form.set('classTerm', '1');
 	const { profile } = readDistrictProfileForm(form);
 	expect(profile).toBeDefined();
-	const roster = generateDistrictBaseline(profile!);
+	const roster = rosterRows(generateDistrictBaseline(profile!).roster);
 	const last = roster.academicSessions.find((row) => row.title === 'Last')!;
 	expect(roster.classes[0].termSourcedIds).toEqual([last.sourcedId]);
 	form.set('calendar.endDate', '2027-06-01');

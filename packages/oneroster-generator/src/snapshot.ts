@@ -1,3 +1,4 @@
+import type { RecordChange } from "./changes.js";
 import type { DeletionFact } from "./deletion.js";
 import { createOneRoster, type AuthoredFileSet, type DataFilename } from "@nicelion/oneroster-ts";
 import { z } from "zod";
@@ -65,6 +66,20 @@ export function sealSnapshot(input: Omit<Snapshot, "revisionId">): Snapshot {
   // A spread from a previous snapshot may still include its ID.
   const json = canonicalJson({ ...input, revisionId: undefined });
   return freeze({ ...JSON.parse(json), revisionId: bytesToHex(sha256(json)) });
+}
+
+export function childSnapshot(previous: Snapshot, draft: Snapshot,
+  { effectiveDate, modifiedAt }: { effectiveDate: string; modifiedAt: string },
+  changes: readonly RecordChange[]): Result<Snapshot> {
+  const modifications = structuredClone(previous.modifications ?? {});
+  for (const { file, sourcedId } of changes) {
+    const times = modifications[file] ??= {};
+    Object.defineProperty(times, sourcedId, { value: modifiedAt, enumerable: true, configurable: true });
+  }
+  return validateSnapshot(sealSnapshot({
+    ...draft, effectiveDate, modifiedAt, modifications, revision: previous.revision + 1,
+    parentId: previous.revisionId, ancestors: [...previous.ancestors, previous.revisionId]
+  }));
 }
 
 /** Generate and retain one complete district, ready for storage or independent sessions. */

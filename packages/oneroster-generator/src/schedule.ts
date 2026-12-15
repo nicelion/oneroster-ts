@@ -36,9 +36,11 @@ export interface CreateSchoolYear {
 }
 
 function allocate({ draft: { settings }, ids }: OperationContext,
-  kind: "schoolYear" | "term" | "course" | "class", year: string, fallback: string, org?: string) {
+  kind: "schoolYear" | "term" | "course" | "class", year: string, defaultPrefix: string, ordinal?: number, org?: string) {
   const school = org ? settings.schools.find(row => row.sourcedId === org) : undefined;
-  return ids.allocate(kind, fallback, {
+  const prefix = settings.idPrefixes?.[kind];
+  const base = prefix ? prefix + "-" + year : defaultPrefix;
+  return ids.allocate(kind, ordinal ? base + "-" + ordinal : base, {
     seed: settings.seed, year, idFormats: school?.idFormats ?? settings.idFormats, schoolAbbreviation: school?.abbreviation,
     districtAbbreviation: settings.district?.abbreviation
   });
@@ -60,7 +62,7 @@ export function addSchoolYear(context: OperationContext, operation: CreateSchool
   rows.push({ title, startDate, endDate, type: "schoolYear", schoolYear, sourcedId });
   context.references.bind(context, operation.ref, "schoolYear", sourcedId);
   for (const [index, { ref, ...term }] of terms.entries()) {
-    const termId = allocate(context, "term", schoolYear, sourcedId + "-term-" + (index + 1));
+    const termId = allocate(context, "term", schoolYear, sourcedId + "-term", index + 1);
     context.references.bind(context, ref, "term", termId, `terms[${index}].ref`);
     rows.push({ ...term, type: "term", schoolYear, parentSourcedId: sourcedId,
       sourcedId: termId });
@@ -164,13 +166,13 @@ export function copySchedule(context: OperationContext, operation: CopyClassSche
   const selected = new Set(sections.map(({ row }) => row.courseSourcedId));
   const courseIds = new Map<string, string>();
   const copied = source.filter(row => selected.has(row.sourcedId)).map((row, i) => {
-    const sourcedId = allocate(context, "course", target.schoolYear, "copy-course-" + target.schoolYear + "-" + (i + 1), row.orgSourcedId);
+    const sourcedId = allocate(context, "course", target.schoolYear, "copy-course-" + target.schoolYear, i + 1, row.orgSourcedId);
     courseIds.set(row.sourcedId, sourcedId);
     return { ...row, sourcedId, schoolYearSourcedId: target.sourcedId };
   });
   const scheduled = sections.map(({ row, termSourcedIds }, i) => ({
     ...row, termSourcedIds, courseSourcedId: courseIds.get(row.courseSourcedId)!,
-    sourcedId: allocate(context, "class", target.schoolYear, "copy-class-" + target.schoolYear + "-" + (i + 1), row.schoolSourcedId)
+    sourcedId: allocate(context, "class", target.schoolYear, "copy-class-" + target.schoolYear, i + 1, row.schoolSourcedId)
   }));
   files["courses.csv"] = { mode: "bulk", rows: [...courses, ...copied] };
   files["classes.csv"] = { mode: "bulk", rows: [...classes, ...scheduled] };

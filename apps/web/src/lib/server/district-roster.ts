@@ -1,11 +1,11 @@
 import {
 	restoreRevision,
 	type Result,
-	generateFileSet,
+	generateBaseline,
 	type DistrictConfig
 } from '@nicelion/oneroster-generator';
 import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
-import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
+import { bulkFiles, type Roster } from '#lib/roster.js';
 import { defaultSchoolGrades, type DistrictProfile } from '#lib/district-profile.js';
 
 export class RosterInputError extends Error {}
@@ -60,8 +60,8 @@ export function districtConfig(profile: DistrictProfile): DistrictConfig {
 	};
 }
 
-export function generateDistrictBaseline(profile: DistrictProfile): Roster {
-	return rosterRows(requireResult(generateFileSet(districtConfig(profile))));
+export function generateDistrictBaseline(profile: DistrictProfile) {
+	return requireResult(generateBaseline(districtConfig(profile)));
 }
 
 export function requireResult<T>(result: Result<T>): T {

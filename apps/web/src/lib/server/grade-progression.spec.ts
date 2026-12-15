@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,8 +48,9 @@ function createBaseline() {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
-	saveBaseline(id, baseline);
+	const snapshot = generateDistrictBaseline(profile);
+	saveBaseline(id, snapshot);
+	const baseline = rosterRows(snapshot.roster);
 	return { id, baseline };
 }
 

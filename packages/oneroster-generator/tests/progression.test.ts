@@ -73,3 +73,35 @@ it("rejects competing changes in either order without resampling a different dep
   }
   expect(session.current.revision).toBe(0);
 });
+
+it("samples advancement only from students with a next grade", () => {
+  const session = district();
+  const users = { schoolId: "east", count: 1, seed: 5 };
+  const result = unwrap(session.preview(scenario({ kind: "advance-grade", users })));
+  expect(result.changes).toHaveLength(1);
+  expect(["student-1", "student-2", "student-3"]).toContain(result.changes[0]!.sourcedId);
+  expect(session.preview(scenario({ kind: "advance-grade", users: { ...users, count: 4 } })))
+    .toMatchObject({ valid: false, diagnostics: [{ code: "insufficient_candidates" }] });
+});
+
+it("rejects removing the selected user or active membership alongside progression in either order", () => {
+  const session = district();
+  const before = session.current;
+  const role = before.roster.files["roles.csv"]!.rows.find(row => row.userSourcedId === "student-1")!;
+  for (const removal of [
+    { kind: "delete", file: "users.csv", sourcedId: "student-1" },
+    { kind: "delete", file: "roles.csv", sourcedId: role.sourcedId }
+  ] as const) {
+    for (const change of [
+      { kind: "departure", users: { ids: ["student-1"] } },
+      { kind: "advance-grade", users: { schoolId: "east", grade: "09", count: 1, seed: 1 } }
+    ] as const) {
+      for (const ops of [[change, removal], [removal, change]]) {
+        expect(session.apply(scenario(...ops))).toMatchObject({
+          valid: false, diagnostics: expect.arrayContaining([expect.objectContaining({ code: "operation_conflict" })])
+        });
+        expect(session.current).toBe(before);
+      }
+    }
+  }
+});

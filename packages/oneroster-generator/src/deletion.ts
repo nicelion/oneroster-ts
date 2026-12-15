@@ -1,3 +1,4 @@
+import { activeOn } from "./assignments.js";
 import { createOneRoster, type AuthoredFileSet } from "@nicelion/oneroster-ts";
 import { z } from "zod";
 import type { RosterRow } from "./changes.js";
@@ -128,8 +129,20 @@ export function removeRecord(
 
 export function deleteRecord(context: OperationContext, operation: RecordDeletion) {
   if (!schema.safeParse(operation).success) return context.fail("invalid_operation", "Invalid record deletion.");
-  const result = removeRecord(context.draft.roster, operation.file, operation.sourcedId,
-    (file, row) => recordDeletion(context, file, row));
+  const { conflicts, effectiveDate, source } = context;
+  // A departure may already have ended the role in the draft. Check original eligibility.
+  const activeRoles = new Map(source.roster.files["roles.csv"]?.rows
+    .filter(role => activeOn(role, effectiveDate)).map(role => [role.sourcedId, role.userSourcedId]));
+  const result = removeRecord(context.draft.roster, operation.file, operation.sourcedId, (file, row) => {
+    const userId = file === "users.csv" ? row.sourcedId : file === "roles.csv" ? activeRoles.get(row.sourcedId) : undefined;
+    if (userId) {
+      const changes = conflicts.user(userId);
+      if (changes.has("departure") || changes.has("advance"))
+        return context.fail("operation_conflict", "Keep the selected user and active membership during progression.", "sourcedId");
+      changes.add(file === "users.csv" ? "deleted" : "membership-removed");
+    }
+    recordDeletion(context, file, row);
+  });
   if (!result.valid) {
     for (const { code, message, path } of result.diagnostics) context.fail(code, message, path);
     return;

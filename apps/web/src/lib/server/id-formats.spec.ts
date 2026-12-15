@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { expect, it } from 'vitest';
 import { defaultCalendar } from '#lib/district-profile.js';
 import { readDistrictProfileForm } from './district-profile-form';
@@ -30,7 +31,7 @@ it('applies student ID settings saved through the district form', () => {
 		data.set(key, value);
 	const { profile, error } = readDistrictProfileForm(data);
 	if (!profile) throw Error(error);
-	expect(generateDistrictBaseline(profile).users[0]).toMatchObject({
+	expect(rosterRows(generateDistrictBaseline(profile).roster).users[0]).toMatchObject({
 		sourcedId: '0007',
 		email: '0007@example.edu'
 	});

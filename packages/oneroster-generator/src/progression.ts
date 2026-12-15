@@ -30,10 +30,9 @@ export interface DistrictDeparture {
 function depart(context: OperationContext, ids: string[]) {
   const { draft: { roster }, effectiveDate } = context;
   for (const id of ids) {
-    if (["transfer", "placement", "enrollment-change", "staff-change", "advance", "departure", "enable", "replacement"]
-        .some(key => context.conflicts.has(key + ":" + id)))
+    if (context.conflicts.blocksDeparture(id))
       return context.fail("operation_conflict", "Cannot combine departure with another assignment or access change.", "users");
-    context.conflicts.add("departure:" + id);
+    context.conflicts.user(id).add("departure");
   }
   const departing = new Set(ids);
   const terms = classTerms(roster);
@@ -81,21 +80,23 @@ export function progress(context: OperationContext, operation: GradeAdvancement 
   const selection = { ...operation.users, role: "student" };
   const terminal = grades.at(-1)!;
   const ids = resolveUsers(context, selection, "users", user =>
-    operation.kind !== "graduation" || !!user.grades?.includes(terminal), context.source.roster);
+    operation.kind === "graduation" ? !!user.grades?.includes(terminal)
+      : "ids" in selection || !!nextGrades(user.grades ?? [], grades), context.source.roster);
   if (!ids) return;
   operation.users.resolvedIds = ids;
   const users = new Map(draft.roster.files["users.csv"]?.rows.map(row => [row.sourcedId, row]));
   for (const [index, id] of ids.entries()) {
     const user = users.get(id);
     const path = ("ids" in selection ? "users.ids[" : "users.resolvedIds[") + index + "]";
-    if (!user || context.conflicts.has("advance:" + id) || context.conflicts.has("departure:" + id))
+    const changes = context.conflicts.user(id);
+    if (!user || changes.has("advance") || changes.has("departure") || changes.has("membership-removed"))
       return fail("operation_conflict", "Choose one progression or departure per user.", path);
     if (!user.grades?.length || user.grades.some(grade => !grades.includes(grade)))
       return fail("unknown_grade", "Include each current grade in the district grade order.", path);
     if (operation.kind === "graduation") continue;
     if (user.grades.includes(terminal))
       return fail("graduation_required", "Terminal grade requires an explicit Graduation choice.", path);
-    context.conflicts.add("advance:" + id);
+    changes.add("advance");
     user.grades = nextGrades(user.grades, grades)!;
   }
   if (operation.kind === "graduation") depart(context, ids);
