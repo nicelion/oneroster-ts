@@ -13,4 +13,9 @@ for (const entry of [esm, createRequire(import.meta.url)("@nicelion/oneroster-ge
   const parsed = api.parse(zip.data);
   assert.equal(parsed.valid, true);
   assert.equal(parsed.data.files["orgs.csv"].rows.length, 3);
+  const fixture = entry.createInvalidExport(zip.data, [
+    { kind: "duplicateId", file: "orgs.csv", sourcedId: parsed.data.files["orgs.csv"].rows[0].sourcedId }
+  ]);
+  assert.equal(fixture.valid, true);
+  assert.equal(api.parse(fixture.data.artifact).valid, false);
 }

@@ -134,3 +134,37 @@ console.log(result.referenceCheck); // receiver
 Selection happens after ID allocation. You can use `"users"` or `"users.csv"`. The generator omits empty files and throws for unsupported selectors. A partial bulk selection can fail validation if you leave out referenced files.
 
 Generated deltas include **every generated row in the selected files**, marked `active` with the fixed timestamp `2026-01-01T00:00:00.000Z`. To model a real change, save the baseline and [author only the changed rows](../../oneroster-ts/docs/deltas.md) with their original IDs and actual modification times. Changing counts and regenerating can shift ordinal IDs.
+
+## Check a receiver's error handling
+
+Use [`createInvalidExport`](./api/functions/createInvalidExport.md) only for tests. Start with the named CSVs or ZIP bytes returned by a successful binding write. The generator checks that exchange, changes a separate copy of its serialized cells, and parses the new artifact with the same reference policy.
+
+```ts
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import { createInvalidExport } from "@nicelion/oneroster-generator";
+
+const binding = createOneRoster({ version: "1.2" });
+const zip = binding.write({
+  files: {
+    "orgs.csv": { mode: "bulk", rows: [
+      { sourcedId: "001", type: "district", name: "Lake" },
+      { sourcedId: "002", type: "school", name: "East", parentSourcedId: "001" }
+    ] }
+  }
+}, "zip");
+if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
+
+const fixture = createInvalidExport(zip.data, [{
+  kind: "missingReference", file: "orgs.csv", sourcedId: "002", field: "parentSourcedId"
+}]);
+if (!fixture.valid) throw new Error(JSON.stringify(fixture.diagnostics));
+console.log(fixture.data.expected, fixture.data.observed);
+console.log(binding.parse(fixture.data.artifact).valid); // false
+console.log(binding.parse(zip.data).valid); // true
+```
+
+Target a row by filename and exact `sourcedId`. Choose `duplicateId` to append a duplicate or `invalidRole` to replace its role. For `missingReference`, `missingRequiredField`, and `invalidDate`, also name the field. Each request must introduce a diagnostic at the expected file, record, field, severity and code. Additional diagnostics remain visible in `observed`.
+
+For deltas, pass `{ receiverSnapshot }` as the third argument to check references against a receiver. A missing target produces a `missing_reference` error. Standalone delta checks produce an `unresolved_reference` warning instead. An existing warning at that location cannot establish a new failure.
+
+A successful result means fixture setup succeeded. Store `data.artifact` separately with its source revision and `data.violations` for repeat delivery. An invalid source yields `invalid_fixture_source`. Missing, conflicting or ineffective targets yield `fixture_setup_failed` without an artifact. If rechecking missed a requested diagnostic, compare `expected` and `observed` on the failed result.
