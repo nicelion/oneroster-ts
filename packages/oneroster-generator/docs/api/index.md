@@ -11,6 +11,7 @@ sidebar_position: 10
 
 | Interface | Description |
 | ------ | ------ |
+| [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
 | [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
 | [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
 | [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
@@ -40,4 +41,6 @@ sidebar_position: 10
 | [createInvalidExport](functions/createInvalidExport.md) | Test only. Check serialized CSVs or ZIP bytes, change the parsed CSV cell preview, then check the new artifact with the same reference policy. Save the returned artifact separately for retries. A failed setup exposes no artifact. |
 | [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
 | [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
+| [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
+| [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
 | [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |

@@ -32,7 +32,7 @@ test('publishes the two-school example with the same settings and parsed records
 			termStartDate: '2025-08-01',
 			termEndDate: '2025-12-20'
 		},
-		emailTemplates: {},
+		emailTemplates: { student: '{role}.{sourcedId}@{domain}' },
 		idPrefixes: {}
 	};
 	const preview = resolveConfig(districtConfig(profile));

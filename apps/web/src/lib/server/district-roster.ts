@@ -1,8 +1,7 @@
 import { generateFileSet, type DistrictConfig } from '@nicelion/oneroster-generator';
 import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
 import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
-import { defaultSchoolGrades, type DistrictProfile, emailRoleKeys } from '#lib/district-profile.js';
-import { renderEmailTemplate } from '#lib/email-template.js';
+import { defaultSchoolGrades, type DistrictProfile } from '#lib/district-profile.js';
 
 export class RosterInputError extends Error {}
 
@@ -23,6 +22,7 @@ export function validationMessage(errors: Diagnostic[]): string {
 export function districtConfig(profile: DistrictProfile): DistrictConfig {
 	return {
 		seed: profile.seed,
+		defaults: { emails: profile.emailTemplates },
 		district: {
 			name: profile.name,
 			sourcedId: profile.sourcedId || undefined,
@@ -76,56 +76,5 @@ export function generateDistrictBaseline(profile: DistrictProfile): Roster {
 			generated.diagnostics.map((d) => [d.path, d.message].filter(Boolean).join(' · ')).join(' ')
 		);
 	}
-	const dataset = rosterRows(generated.data);
-
-	const schoolsByName = new Map(profile.schools.map((school) => [school.name, school]));
-	const schoolsById = new Map(
-		dataset.orgs.filter((org) => org.type === 'school').map((org) => [org.sourcedId, org.name])
-	);
-	const primaryRoles = new Map(
-		dataset.roles
-			.filter((row) => row.roleType === 'primary')
-			.map((row) => [row.userSourcedId, row.role])
-	);
-	for (const user of dataset.users) {
-		const primary = primaryRoles.get(user.sourcedId);
-		const role =
-			primary === 'siteAdministrator' ? 'admin' : emailRoleKeys.find((key) => key === primary);
-		const template = role && profile.emailTemplates[role];
-		if (!template) {
-			user.email = `${emailPart(user.username)}@example.edu`;
-			continue;
-		}
-		const school = schoolsByName.get(schoolsById.get(user.primaryOrgSourcedId ?? '') ?? '');
-		const { address, missing, unknown } = renderEmailTemplate(template, {
-			firstName: emailPart(user.givenName),
-			lastName: emailPart(user.familyName),
-			districtAbbreviation: profile.abbreviation,
-			schoolAbbreviation: school?.abbreviation
-		});
-		if (missing.length || unknown.length) {
-			throw new RosterInputError(
-				`Check the ${role} email template for ${school?.name ?? profile.name}. ` +
-					[
-						missing.length && `Missing values for ${missing.join(', ')}.`,
-						unknown.length && `Unknown variables ${unknown.join(', ')}.`
-					]
-						.filter(Boolean)
-						.join(' ')
-			);
-		}
-		user.email = address;
-	}
-	validateRoster(dataset);
-	return dataset;
-}
-
-function emailPart(value: string): string {
-	return value
-		.toLowerCase()
-		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.replace(/[^a-z0-9._'-]+/g, '-')
-		.replace(/\.{2,}/g, '.')
-		.replace(/^\.|\.$/g, '');
+	return rosterRows(generated.data);
 }

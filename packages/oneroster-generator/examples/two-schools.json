@@ -2,6 +2,7 @@
   "seed": 401,
   "district": { "name": "Cedar Schools", "sourcedId": "001" },
   "defaults": {
+    "emails": { "student": "{role}.{sourcedId}@{domain}" },
     "counts": { "students": 1, "teachers": 1, "admins": 0, "parentsPerStudent": 0, "courses": 1, "classes": 2 }
   },
   "schools": [

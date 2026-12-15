@@ -350,7 +350,9 @@ export function generateOneRosterFileSet(config: OneRosterGeneratorConfig = {}):
   return buildRoster(config);
 }
 
-export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: string): AuthoredFileSet {
+export type UserAddress = (schoolIndex: number, role: string, firstName: string, lastName: string, sourcedId: string) => Pick<UserRow, "username" | "email">;
+
+export function buildRoster(config: OneRosterGeneratorConfig & { address?: UserAddress }, fixedDistrictId?: string): AuthoredFileSet {
   const counts = { ...defaultCounts, ...config.counts };
   const prefixes = { ...defaultPrefixes, ...config.idPrefixes };
   const mode = config.mode ?? "bulk";
@@ -494,6 +496,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
         parentIds.push(parentId);
         const parent = createUser(faker, {
           id: parentId,
+          schoolIndex, role: "parent", address: config.address,
           orgId: school.sourcedId,
           domain: school.domain,
           status,
@@ -508,6 +511,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       const grade = school.gradeBands[studentIndex % school.gradeBands.length] ?? "09";
       const student = createUser(faker, {
         id: studentId,
+        schoolIndex, role: "student", address: config.address,
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -525,6 +529,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       const teacherId = `${prefixes.teacher}-${teacherOrdinal}`;
       const teacher = createUser(faker, {
         id: teacherId,
+        schoolIndex, role: "teacher", address: config.address,
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -542,6 +547,7 @@ export function buildRoster(config: OneRosterGeneratorConfig, fixedDistrictId?: 
       const adminId = `${prefixes.admin}-${adminOrdinal}`;
       const admin = createUser(faker, {
         id: adminId,
+        schoolIndex, role: "siteAdministrator", address: config.address,
         orgId: school.sourcedId,
         domain: school.domain,
         status,
@@ -689,6 +695,9 @@ function* coursesForClasses(school: GeneratedSchool): Generator<CourseRow> {
 }
 
 function createUser(faker: Faker, input: {
+  schoolIndex: number;
+  role: string;
+  address?: UserAddress;
   id: string;
   orgId: string;
   domain?: string;
@@ -699,18 +708,19 @@ function createUser(faker: Faker, input: {
 }): UserRow {
   const givenName = faker.person.firstName();
   const familyName = faker.person.lastName();
+  const address = input.address?.(input.schoolIndex, input.role, givenName, familyName, input.id);
   return {
     sourcedId: input.id,
     status: input.status,
     dateLastModified: input.dateLastModified,
     enabledUser: true,
     primaryOrgSourcedId: input.orgId,
-    username: `${givenName}.${familyName}.${input.id}`.toLowerCase(),
+    username: address?.username ?? `${givenName}.${familyName}.${input.id}`.toLowerCase(),
     userIds: [],
     givenName,
     familyName,
     identifier: input.id,
-    email: `${givenName}.${familyName}.${input.id}@${input.domain ?? "example.edu"}`.toLowerCase(),
+    email: address?.email ?? `${givenName}.${familyName}.${input.id}@${input.domain ?? "example.edu"}`.toLowerCase(),
     agentSourcedIds: input.agentSourcedIds,
     grades: input.grade ? [input.grade] : []
   };

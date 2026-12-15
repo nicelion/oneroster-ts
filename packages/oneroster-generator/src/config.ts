@@ -1,3 +1,4 @@
+import { previewEmail, previewUsername } from "./addresses.js";
 import { defaultPrefixes } from "./engine.js";
 import { z } from "zod";
 
@@ -45,10 +46,14 @@ const calendar = z.strictObject({
   title: text, year: text, startDate: text, endDate: text,
   termTitle: text, termStartDate: text, termEndDate: text
 }).partial();
+const templates = z.strictObject({ student: text, teacher: text, admin: text, parent: text }).partial();
 const settings = z.strictObject({
   counts: counts.partial().optional(),
   grades: z.array(text).min(1).optional(),
   courses: z.array(course).optional(),
+  collisionPolicy: z.enum(["suffix", "reject", "allow"]).optional(),
+  usernames: templates.optional(),
+  emails: templates.optional(),
   domain: text.optional()
 });
 const school = identity.extend(settings.shape);
@@ -68,7 +73,15 @@ const district = z.strictObject({
 export type DistrictConfig = z.infer<typeof district>;
 /** Organization identity and settings specific to a single school. */
 export type SchoolConfig = z.infer<typeof school>;
-type ResolvedSettings = { courses?: z.infer<typeof course>[]; counts: z.infer<typeof counts>; grades: string[]; domain: string };
+type ResolvedSettings = {
+  emails: z.infer<typeof templates>;
+  usernames: z.infer<typeof templates>;
+  collisionPolicy: "suffix" | "reject" | "allow";
+  courses?: z.infer<typeof course>[];
+  counts: z.infer<typeof counts>;
+  grades: string[];
+  domain: string;
+};
 /** The effective settings for every school in generation order. */
 export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schools" | "defaults"> & {
   /** Seed used for this district. */
@@ -82,8 +95,19 @@ export type ResolvedDistrictConfig = Omit<DistrictConfig, "schoolCount" | "schoo
 const base: ResolvedSettings = {
   counts: { students: 100, teachers: 10, admins: 2, parentsPerStudent: 2, courses: 6, classes: 12 },
   grades: ["09", "10", "11", "12"],
+  collisionPolicy: "suffix",
+  usernames: {},
+  emails: {},
   domain: "example.edu"
 };
+
+function inheritTemplates(parent: z.infer<typeof templates>, input: z.infer<typeof templates> = {}) {
+  const result = { ...parent };
+  for (const key of Object.keys(input) as (keyof typeof input)[]) {
+    if (input[key] !== undefined) result[key] = input[key];
+  }
+  return result;
+}
 
 function inherit(parent: ResolvedSettings, input: z.infer<typeof settings> = {}): ResolvedSettings {
   const courses = input.courses ?? parent.courses;
@@ -95,6 +119,9 @@ function inherit(parent: ResolvedSettings, input: z.infer<typeof settings> = {})
   return {
     counts, courses,
     grades: [...(input.grades ?? parent.grades)],
+    collisionPolicy: input.collisionPolicy ?? parent.collisionPolicy,
+    usernames: inheritTemplates(parent.usernames, input.usernames),
+    emails: inheritTemplates(parent.emails, input.emails),
     domain: input.domain ?? parent.domain
   };
 }
@@ -135,6 +162,23 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
   if (diagnostics.length) return { valid: false, diagnostics };
   const resolved = inherit(base, defaults);
   const plans: SchoolConfig[] = schools ?? Array.from({ length: schoolCount ?? 2 }, () => ({}));
+  const effective = plans.map(plan => ({ ...plan, ...inherit(resolved, plan) }));
+  function checkTemplates(school: ResolvedSettings, path: string, schoolAbbreviation?: string) {
+    for (const field of ["emails", "usernames"] as const) {
+      const preview = field === "emails" ? previewEmail : previewUsername;
+      for (const [role, template] of Object.entries(school[field])) {
+        const result = preview({ template, firstName: "Alex", lastName: "Rivera", sourcedId: "001", role,
+          schoolAbbreviation, districtAbbreviation: config.district?.abbreviation, domain: school.domain });
+        diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: `${path}.${field}.${role}` })));
+      }
+    }
+  }
+  // A default may refer to an abbreviation that is supplied only by individual schools.
+  checkTemplates(resolved, "defaults", "MS");
+  if (!diagnostics.length) {
+    effective.forEach((school, index) => checkTemplates(school, `schools[${index}]`, school.abbreviation));
+  }
+  if (diagnostics.length) return { valid: false, diagnostics };
   return {
     valid: true,
     diagnostics: [],
@@ -142,7 +186,7 @@ export function resolveConfig(input: unknown = {}): Result<ResolvedDistrictConfi
       ...config,
       seed: config.seed ?? 42,
       defaults: resolved,
-      schools: plans.map(plan => ({ ...plan, ...inherit(resolved, plan) }))
+      schools: effective
     }
   };
 }
