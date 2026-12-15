@@ -66,6 +66,12 @@
 	</p>
 {/if}
 
+{#if data.historicalSettingsUnknown}
+	<p class="mt-4 text-sm text-amber-800">
+		This revision predates saved generation settings. The original roster is preserved. Future
+		changes use the settings available at migration.
+	</p>
+{/if}
 {#if data.selected}
 	{@const revision = data.selected.revision}
 	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">

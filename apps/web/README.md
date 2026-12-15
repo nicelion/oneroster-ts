@@ -15,7 +15,13 @@ Select **New district** to name a district and add schools. The district and eac
 
 The **Email templates** section lists the variables you can use and previews each template with sample names and the selected school's abbreviation. For example, `{firstName}.{lastName}@{schoolAbbreviation}.{districtAbbreviation}.example.test` previews as `alex.rivera@middle.pv.example.test` when the school abbreviation is `middle` and the district abbreviation is `pv`.
 
-The app creates a SQLite database at `apps/web/.data/districts-v2.sqlite` on first use. The shared CSV contract changes stored snapshots. Older `districts.sqlite` files remain untouched. If you configured a legacy database, point `ONEROSTER_WEB_DB` at a new file. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
+## Reopening an existing database
+
+The default path stays `apps/web/.data/districts-v2.sqlite`. Set `ONEROSTER_WEB_DB` to an absolute path to use another file. On first access the app saves a complete SQLite backup alongside a version 2 database with the suffix `.v2-backup`, then upgrades it to version 3 in one transaction. Further attempts use unique suffixes. Keep enough space for the backup and transaction. Unversioned databases from before the shared CSV contract remain untouched.
+
+Migration checks revision links, row counts and complete bulk references before committing. It keeps saved IDs and records, binds schools by existing ID or matching name, and reserves all IDs observed in earlier revisions. Roster changes flags migrated revisions because only the last profile is available. The profile supplies prospective settings. Migration preserves the stored outcomes and orders calendar creation before schedule copying and placements, even when those operations were submitted in reverse. Existing ZIPs, source revision numbers and receiver observations stay intact.
+
+If migration fails, correct the reported problem in a copy of the old database and reopen that copy with `ONEROSTER_WEB_DB`. For recovery, stop the app and copy the backup to a fresh path. Use the previous app version to inspect the original format or the current app to retry migration.
 
 ## Roster changes
 
