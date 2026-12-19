@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { emailRoleKeys, emailRoles, type DistrictProfile } from './district-profile';
-	import { emailTemplateVariables, renderEmailTemplate } from './email-template';
+	import { previewEmail } from '@nicelion/oneroster-generator';
+	import { emailTemplateVariables } from './email-template';
 
 	let {
 		initial,
@@ -55,7 +56,9 @@
 	<div class="mt-4 grid gap-4 sm:grid-cols-2">
 		{#each emailRoleKeys as role (role)}
 			{@const template = templates[role]?.trim()}
-			{@const preview = template ? renderEmailTemplate(template, sample) : undefined}
+			{@const preview = template
+				? previewEmail({ template, ...sample, role, sourcedId: role + '-1', domain: 'example.edu' })
+				: undefined}
 			<div class="min-w-0">
 				<label class="block text-sm font-medium">
 					{emailRoles[role]} email template
@@ -72,14 +75,12 @@
 						class="mt-1.5 block text-sm wrap-anywhere text-slate-600"
 						aria-label="{emailRoles[role]} email preview"
 					>
-						{#if preview.unknown.length}
-							<span class="block">Unknown variables: {preview.unknown.join(', ')}</span>
-						{/if}
-						{#if preview.missing.length}
-							<span class="block">Enter values for {preview.missing.join(', ')}.</span>
-						{/if}
-						{#if !preview.missing.length && !preview.unknown.length}
-							Preview: <span class="font-mono text-xs">{preview.address}</span>
+						{#if preview.valid}
+							Preview: <span class="font-mono text-xs">{preview.data}</span>
+						{:else}
+							{#each preview.diagnostics as diagnostic}
+								<span class="block">{diagnostic.message}</span>
+							{/each}
 						{/if}
 					</output>
 				{/if}

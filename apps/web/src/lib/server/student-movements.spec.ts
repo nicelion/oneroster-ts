@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, savedBaseline } from './district-roster';
 import { getExportZip, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -49,7 +50,7 @@ function createBaseline() {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
+	const baseline = rosterRows(structuredClone(generateDistrictBaseline(profile).roster));
 	const student = baseline.users.find(
 		(user) => user.sourcedId === 'student-1' && user.primaryOrgSourcedId === sourceSchoolId
 	)!;
@@ -73,7 +74,7 @@ function createBaseline() {
 	};
 	baseline.academicSessions.push(priorTerm);
 	priorClass.termSourcedIds = [priorTerm.sourcedId];
-	saveBaseline(id, baseline);
+	saveBaseline(id, savedBaseline(profile, baseline));
 	const saved = getRosterSnapshot(id, 1)!.dataset;
 	return {
 		id,
@@ -132,6 +133,11 @@ test('ends one class enrollment and starts an open section without changing the 
 	expect(listRosterRevisions(id).map(({ revision }) => revision)).toEqual([2, 1]);
 	expect(getRosterSnapshot(id, 1)?.dataset.enrollments).toEqual(baseline.enrollments);
 
+	expect(getRosterSnapshot(id, saved)?.generatorScenario).toEqual({
+		effectiveDate,
+		modifiedAt,
+		operations
+	});
 	const dataset = exportRevision(id, saved);
 	expect(dataset.users.find(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual(student);
 	expect(dataset.roles).toEqual(baseline.roles);
@@ -182,6 +188,11 @@ test('exports a transfer with one student, the new primary school, and historica
 	});
 
 	const saved = saveRosterScenario(id, preview.token);
+	expect(getRosterSnapshot(id, saved)?.generatorScenario).toEqual({
+		effectiveDate,
+		modifiedAt,
+		operations
+	});
 	const dataset = exportRevision(id, saved);
 	expect(dataset.users.filter(({ sourcedId }) => sourcedId === student.sourcedId)).toEqual([
 		expect.objectContaining({ username: student.username, enabledUser: student.enabledUser })

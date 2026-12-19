@@ -1,14 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { migrateDistricts } from './migrate-districts';
 import { DatabaseSync } from 'node:sqlite';
 import {
 	defaultCalendar,
 	type DistrictProfile,
+	type AcademicCalendar,
+	type SessionDates,
 	type SchoolProfile
 } from '#lib/district-profile.js';
 
-type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools'> & {
+type StoredDistrictSettings = Omit<DistrictProfile, 'name' | 'schools' | 'calendar'> & {
+	calendar?:
+		| AcademicCalendar
+		| (SessionDates & { termTitle: string; termStartDate: string; termEndDate: string });
 	schools: (SchoolProfile & { courseTitles?: string[]; courses?: { title: string }[] })[];
 };
 
@@ -17,15 +23,20 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 	mkdirSync(dirname(filename), { recursive: true });
 	const database = new DatabaseSync(filename);
 	try {
-		const version = database.prepare('PRAGMA user_version').get()?.user_version;
-		if (version !== 2) {
-			if (version !== 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
-				throw new Error('Incompatible district database. Set ONEROSTER_WEB_DB to a fresh path.');
-			}
-			database.exec('PRAGMA user_version = 2');
-		}
-		database.exec(`
-			PRAGMA busy_timeout = 5000;
+		database.exec('PRAGMA busy_timeout = 5000');
+		if (database.prepare('PRAGMA user_version').get()?.user_version !== 4) {
+			database.exec('BEGIN IMMEDIATE');
+			try {
+				const version = database.prepare('PRAGMA user_version').get()?.user_version;
+				if (version === 2) migrateDistricts(database, filename, readDistrictProfile);
+				else if (
+					version !== 3 &&
+					version !== 4 &&
+					(version !== 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get())
+				) {
+					throw new Error('Incompatible district database. Set ONEROSTER_WEB_DB to a fresh path.');
+				}
+				database.exec(`
 			CREATE TABLE IF NOT EXISTS district_profiles (
 				id TEXT PRIMARY KEY NOT NULL,
 				name TEXT NOT NULL,
@@ -40,6 +51,7 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				district_id TEXT NOT NULL REFERENCES district_profiles(id),
 				revision INTEGER NOT NULL,
 				dataset TEXT NOT NULL CHECK (json_valid(dataset)),
+				historical_settings_unknown INTEGER NOT NULL DEFAULT 0,
 				file_counts TEXT NOT NULL CHECK (json_valid(file_counts)),
 				PRIMARY KEY (district_id, revision)
 			) STRICT;
@@ -49,6 +61,7 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				source_revision INTEGER NOT NULL CHECK (revision = source_revision + 1),
 				effective_date TEXT NOT NULL,
 				modified_at TEXT NOT NULL,
+				generator_scenario TEXT, resolved_operations TEXT,
 				operations TEXT NOT NULL CHECK (json_valid(operations)),
 				PRIMARY KEY (district_id, revision),
 				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision),
@@ -64,6 +77,12 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				FOREIGN KEY (district_id, source_revision) REFERENCES roster_snapshots(district_id, revision)
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS roster_exports_by_district ON roster_exports(district_id, created_at);
+			CREATE TABLE IF NOT EXISTS delta_exports (
+				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
+				district_id TEXT NOT NULL,
+				previous_revision INTEGER NOT NULL,
+				FOREIGN KEY (district_id, previous_revision) REFERENCES roster_snapshots(district_id, revision)
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS bulk_omission_tests (
 				export_id TEXT PRIMARY KEY NOT NULL REFERENCES roster_exports(id),
 				details TEXT NOT NULL CHECK (json_valid(details))
@@ -98,7 +117,14 @@ export function withDatabase<Result>(operation: (database: DatabaseSync) => Resu
 				duplicate_assignments TEXT NOT NULL
 			) STRICT;
 			CREATE INDEX IF NOT EXISTS receiver_observations_by_export ON receiver_observations(export_id);
+			PRAGMA user_version = 4;
+			COMMIT;
 		`);
+			} catch (cause) {
+				database.exec('ROLLBACK');
+				throw cause;
+			}
+		}
 		return operation(database);
 	} finally {
 		database.close();
@@ -121,30 +147,32 @@ export function listDistrictProfiles() {
 }
 
 export function getDistrictProfile(id: string): DistrictProfile | undefined {
-	return withDatabase((database) => {
-		const row = database
-			.prepare('SELECT name, settings FROM district_profiles WHERE id = ?')
-			.get(id);
-		if (!row) return undefined;
-		const settings = JSON.parse(String(row.settings)) as StoredDistrictSettings;
-		const schools = settings.schools.map(({ courses, courseTitles, ...school }) => {
-			if (school.courseDetails) return school;
-			if (courseTitles)
-				return { ...school, courseDetails: courseTitles.map((title) => ({ title })) };
-			if (!courses?.length) return school;
-			return {
-				...school,
-				counts: { ...school.counts, coursesPerSchool: courses.length },
-				courseDetails: courses.map(({ title }) => ({ title }))
-			};
-		});
+	return withDatabase((database) => readDistrictProfile(database, id));
+}
+
+export function readDistrictProfile(
+	database: DatabaseSync,
+	id: string
+): DistrictProfile | undefined {
+	const row = database.prepare('SELECT name, settings FROM district_profiles WHERE id = ?').get(id);
+	if (!row) return undefined;
+	const settings = JSON.parse(String(row.settings)) as StoredDistrictSettings;
+	const schools = settings.schools.map(({ courses, courseTitles, ...school }) => {
+		if (school.courseDetails) return school;
+		if (courseTitles) return { ...school, courseDetails: courseTitles.map((title) => ({ title })) };
+		if (!courses?.length) return school;
 		return {
-			...settings,
-			schools,
-			calendar: settings.calendar ?? defaultCalendar,
-			name: String(row.name)
+			...school,
+			counts: { ...school.counts, coursesPerSchool: courses.length },
+			courseDetails: courses.map(({ title }) => ({ title }))
 		};
 	});
+	return {
+		...settings,
+		schools,
+		calendar: readCalendar(settings.calendar),
+		name: String(row.name)
+	};
 }
 
 export function createDistrictProfile({ name, ...settings }: DistrictProfile): string {
@@ -173,6 +201,7 @@ export function deleteDistrictProfile(id: string): void {
 			for (const table of [
 				'receiver_observations',
 				'bulk_omission_tests',
+				'delta_exports',
 				'export_rows',
 				'export_files'
 			]) {
@@ -191,4 +220,11 @@ export function deleteDistrictProfile(id: string): void {
 			throw cause;
 		}
 	});
+}
+
+function readCalendar(calendar: StoredDistrictSettings['calendar']): AcademicCalendar {
+	if (!calendar) return defaultCalendar;
+	if ('terms' in calendar) return calendar;
+	const { termTitle, termStartDate, termEndDate, ...year } = calendar;
+	return { ...year, terms: [{ title: termTitle, startDate: termStartDate, endDate: termEndDate }] };
 }

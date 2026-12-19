@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import type { Roster } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, savedBaseline } from './district-roster';
 import { getExportZip, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -48,9 +49,9 @@ function createBaseline(configure?: (dataset: Roster) => void) {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
+	const baseline = rosterRows(structuredClone(generateDistrictBaseline(profile).roster));
 	configure?.(baseline);
-	saveBaseline(id, baseline);
+	saveBaseline(id, savedBaseline(profile, baseline));
 	return { id, baseline };
 }
 
@@ -102,6 +103,18 @@ test('previews and exports an exact count of district departures within one scho
 	expect(getRosterSnapshot(id, 1)?.dataset).toEqual(baseline);
 	const selectedOperations = [{ ...operations[0], selectedUserIds: selectedIds }];
 	expect(preview.operations).toEqual(selectedOperations);
+	const users = {
+		schoolId: 'pine-north',
+		role: 'student',
+		grade: '09',
+		count: 2,
+		order: 'sourcedId',
+		resolvedIds: selectedIds
+	};
+	expect(getRosterSnapshot(id)?.generatorScenario?.operations).toEqual([
+		{ kind: 'departure', users }
+	]);
+	expect(getRosterSnapshot(id)?.resolvedOperations).toEqual([{ kind: 'departure', users }]);
 	expect(getRosterSnapshot(id)?.scenario).toMatchObject({
 		operations: selectedOperations,
 		effectiveDate

@@ -8,7 +8,14 @@
   "name": "Generator API reference",
   "intentionallyNotExported": [
     "GeneratedKind",
-    "IdPrefixes"
+    "Row",
+    "idFormats",
+    "files",
+    "Space",
+    "district",
+    "school",
+    "ResolvedSettings",
+    "Dates"
   ],
   "externalSymbolLinkMappings": {
     "@nicelion/oneroster-ts": {

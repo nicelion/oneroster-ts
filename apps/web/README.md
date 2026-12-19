@@ -15,19 +15,36 @@ Select **New district** to name a district and add schools. The district and eac
 
 The **Email templates** section lists the variables you can use and previews each template with sample names and the selected school's abbreviation. For example, `{firstName}.{lastName}@{schoolAbbreviation}.{districtAbbreviation}.example.test` previews as `alex.rivera@middle.pv.example.test` when the school abbreviation is `middle` and the district abbreviation is `pv`.
 
-The app creates a SQLite database at `apps/web/.data/districts-v2.sqlite` on first use. The shared CSV contract changes stored snapshots. Older `districts.sqlite` files remain untouched. If you configured a legacy database, point `ONEROSTER_WEB_DB` at a new file. Profiles remain available after the server restarts. Set `ONEROSTER_WEB_DB` to an absolute path to use a different database. Saving a profile persists configuration only.
+## Reopening an existing database
+
+The default path stays `apps/web/.data/districts-v2.sqlite`. Set `ONEROSTER_WEB_DB` to an absolute path to use another file. On first access the app saves a complete SQLite backup alongside a version 2 database with the suffix `.v2-backup`, then upgrades it to version 4 in one transaction. Version 3 databases gain a table linking delta archives to receiver revisions on first use. Further attempts use unique suffixes. Keep enough space for the backup and transaction. Unversioned databases from before the shared CSV contract remain untouched.
+
+Migration checks revision links, row counts and complete bulk references before committing. It keeps saved IDs and records, binds schools by existing ID or matching name, and reserves all IDs observed in earlier revisions. Roster changes flags migrated revisions because only the last profile is available. The profile supplies prospective settings. Migration preserves the stored outcomes and orders calendar creation before schedule copying and placements, even when those operations were submitted in reverse. Existing ZIPs, source revision numbers and receiver observations stay intact.
+
+If migration fails, correct the reported problem in a copy of the old database and reopen that copy with `ONEROSTER_WEB_DB`. For recovery, stop the app and copy the backup to a fresh path. Use the previous app version to inspect the original format or the current app to retry migration.
 
 ## Roster changes
 
 Open **Roster changes** from the district settings after generating a baseline. Pick an Effective date and the operations to apply, then preview the changes before saving a revision.
 
+Use **Change generation settings** to save a JSON patch with its own effective date or apply it before arrivals in the same scenario. For example, `{"defaults":{"emails":{"student":"{sourcedId}@new.test"}}}` sets a new district student email template. School overrides still take precedence. Save grade changes first so the next grade picker shows the revised list. Review the patch in the preview and saved history. The original baseline and existing users stay intact.
+
+**Student arrivals** uses the selected school's parent count when the field is empty. Enter zero to skip parents. The preview shows both sides of each parent link in `agentSourcedIds`. Student and staff arrivals receive a dated school role even without a class. Select classes only for the enrollments you want to add.
+
 The app validates the complete snapshot before saving a scenario. End assignments after their start date. For undated enrollments, choose an end date after the first day of the class term. When a new primary role supersedes an ended primary role at the same organization, the historical row keeps its ID and dates and becomes secondary. An aide has the standard `aide` staff role in `roles.csv` and the extended `ext:aide` enrollment role in `enrollments.csv`.
 
-Creating a school year and copying its classes do not assign people by themselves. Use **Class placement** to add enrollments for returning students or staff without replacing prior enrollments. To use copied classes in the same run, select **Preview copied classes** before choosing those classes for placements, arrivals, or transfers. Review the full scenario before saving.
+### Roll over a school year in one revision
+
+1. Choose an effective date in the new term. Create a school year, map the old terms to new ones, and select **Preview copied classes**. This gives you the new class IDs without saving a revision or copying enrollments.
+2. Select **Advance grades** for returning students and **Graduation** for students leaving their final grade. For a school transfer, select destination classes on the transfer itself.
+3. Use **Class placement** and **Add another placement** to enroll returning students and teachers in the copied classes. Assign each person to each class and role once.
+4. Select **Preview changes**. Review the combined counts by file and the individual records. **Save roster scenario** commits one revision. User IDs and prior years’ classes and enrollments stay intact. If a placement fails, no changes or IDs are saved. Correct the selection and repeat the preview against the same revision.
 
 ## Roster exports
 
 Set the school year and term under **Academic calendar**, then save the district. Open **Roster exports** and select **Generate baseline** to save the district's roster records. Later edits to district settings leave that baseline intact.
+
+For a **Delta export**, open the target revision and select the earlier **Receiver revision** that matches the receiving system. Choose **Create Delta export** to save the changes, including dated active rows and explicit deletions. An unchanged roster produces only the manifest. Export history and preview show both revisions. Download the saved ZIP again for byte-identical delivery.
 
 Select **Create complete Bulk export** to include the full saved revision and its history. For a test that needs only certain CSVs, use **Custom file-selection test**. Its picker includes required files automatically, and the ZIP manifest reflects what ships. Open any included CSV to search or page through its rows. **Export history** keeps each ZIP available for preview and repeat download.
 
@@ -44,3 +61,9 @@ pnpm --filter @nicelion/oneroster-web test:e2e
 ```
 
 The end-to-end suite builds the app and its library dependency through Turbo, then starts Vite preview on `127.0.0.1:4173` with a temporary database.
+
+### Download a reusable simulation
+
+Open **Roster changes**, select the desired saved revision and choose **Download simulation JSON**. The download includes the saved baseline, settings, allocation history and dated steps through the selected revision. For migrated history it starts at the last saved snapshot without complete replay metadata. Group access changes preserve the exact ordered user selection. Each step checks the saved per-file summary and snapshot digest.
+
+Run `oneroster replay simulation.json --out final.zip` or pass the parsed JSON to `runSimulation` in TypeScript. Replay checks synthetic records. Compare receiver observations separately in the harness and use **Download ZIP** on the original export when retrying identical bytes.

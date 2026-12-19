@@ -1,0 +1,387 @@
+import type { GenerationOptions } from "./generate.js";
+import type { IdAllocator, IdKind } from "./identity.js";
+import type { ResolvedDistrictConfig, SchoolConfig } from "./config.js";
+import { Faker, en } from "@faker-js/faker";
+import type { AuthoredFileSet } from "@nicelion/oneroster-ts";
+
+type Row<F extends keyof AuthoredFileSet["files"]> = NonNullable<AuthoredFileSet["files"][F]>["rows"][number];
+type AcademicSessionRow = Row<"academicSessions.csv">;
+type OrgRow = Row<"orgs.csv">;
+type UserRow = Row<"users.csv">;
+type RoleRow = Row<"roles.csv">;
+type CourseRow = Row<"courses.csv">;
+type ClassRow = Row<"classes.csv">;
+type EnrollmentRow = Row<"enrollments.csv">;
+
+type GeneratedKind = "academicSessions" | "orgs" | "users" | "roles" | "courses" | "classes" | "enrollments";
+
+/**
+ * Selector for one of the seven files produced by the synthetic roster generator.
+ *
+ * Use `academicSessions`, `orgs`, `users`, `roles`, `courses`, `classes`, or `enrollments`
+ * with or without the `.csv` suffix. Selection preserves generated IDs but does
+ * not automatically include related files. A partial bulk roster may fail validation.
+ */
+export type GeneratedDataFile = GeneratedKind | `${GeneratedKind}.csv`;
+
+interface IdPrefixes {
+  district: string;
+  school: string;
+  student: string;
+  teacher: string;
+  admin: string;
+  parent: string;
+  course: string;
+  class: string;
+  enrollment: string;
+  role: string;
+  schoolYear: string;
+  term: string;
+}
+
+type RowStatus = "active" | undefined;
+
+interface GeneratedSchool {
+  sourcedId: string;
+  students: UserRow[];
+  teachers: UserRow[];
+}
+
+export const defaultPrefixes: IdPrefixes = {
+  district: "district",
+  school: "school",
+  student: "student",
+  teacher: "teacher",
+  admin: "admin",
+  parent: "parent",
+  course: "course",
+  class: "class",
+  enrollment: "enrollment",
+  role: "role",
+  schoolYear: "schoolYear",
+  term: "term"
+};
+
+type Override = NonNullable<NonNullable<SchoolConfig["overrides"]>["students"]>[number];
+export type UserAddress = (schoolIndex: number, role: string, firstName: string, lastName: string, sourcedId: string, override?: Override) => Pick<UserRow, "username" | "email">;
+
+export function buildRoster(plan: ResolvedDistrictConfig, options: GenerationOptions, ids: IdAllocator,
+  path: string, address: UserAddress): AuthoredFileSet {
+  const prefixes = { ...defaultPrefixes, ...plan.idPrefixes };
+  const { mode = "bulk" } = options;
+  const { seed, calendar: { year: schoolYear, terms } } = plan;
+  const now = "2026-01-01T00:00:00.000Z";
+  const status: RowStatus = mode === "bulk" ? undefined : "active";
+  const dateLastModified = mode === "bulk" ? undefined : now;
+
+  const faker = new Faker({ locale: [en], seed });
+
+  function allocate(kind: IdKind, fallback: string, schoolIndex?: number) {
+    const school = schoolIndex === undefined ? undefined : plan.schools[schoolIndex];
+    const scope = school?.idFormats?.[kind] && school.idFormats[kind] !== plan.idFormats?.[kind]
+      ? `schools[${schoolIndex}].` : "";
+    return ids.allocate(kind, fallback, {
+      seed, year: schoolYear, idFormats: school?.idFormats ?? plan.idFormats,
+      districtAbbreviation: plan.district?.abbreviation,
+      schoolAbbreviation: school?.abbreviation,
+      path: path + scope + "idFormats." + kind
+    });
+  }
+  const schoolYearId = allocate("schoolYear", `${prefixes.schoolYear}-${schoolYear}`);
+  const termIds = new Map(terms.map(({ title }, index) =>
+    [title, allocate("term", `${prefixes.term}-${schoolYear}-${index === 0 ? "fall" : index + 1}`)]
+  ));
+  const academicSessions: AcademicSessionRow[] = [
+    {
+      sourcedId: schoolYearId,
+      status,
+      dateLastModified,
+      title: plan.calendar.title,
+      type: "schoolYear",
+      startDate: plan.calendar.startDate,
+      endDate: plan.calendar.endDate,
+      schoolYear
+    },
+    ...terms.map((term): AcademicSessionRow => ({
+      ...term,
+      sourcedId: termIds.get(term.title)!,
+      status,
+      dateLastModified,
+      type: "term",
+      parentSourcedId: schoolYearId,
+      schoolYear
+    }))
+  ];
+
+  const orgs: OrgRow[] = [];
+  const users: UserRow[] = [];
+  const roles: RoleRow[] = [];
+  const courses: CourseRow[] = [];
+  const classes: ClassRow[] = [];
+  const enrollments: EnrollmentRow[] = [];
+  const schools: GeneratedSchool[] = [];
+
+  const districtId = plan.district?.sourcedId ?? allocate("district", prefixes.district + "-1");
+  orgs.push({
+    sourcedId: districtId, status, dateLastModified, type: "district", identifier: "D-001",
+    name: plan.district?.name ?? `${faker.location.city()} Unified District`
+  });
+
+  for (const [schoolIndex, school] of plan.schools.entries()) {
+    const schoolOrdinal = schoolIndex + 1;
+    const schoolId = school.sourcedId ?? allocate("school", `${prefixes.school}-${schoolOrdinal}`, schoolIndex);
+    const schoolName = school.name ?? `${faker.location.street()} School`;
+    schools.push({ sourcedId: schoolId, students: [], teachers: [] });
+    orgs.push({
+      sourcedId: schoolId,
+      status,
+      dateLastModified,
+      name: schoolName,
+      type: "school",
+      identifier: `S-${schoolOrdinal.toString().padStart(3, "0")}`,
+      parentSourcedId: districtId
+    });
+  }
+
+  let studentOrdinal = 0;
+  let parentOrdinal = 0;
+  let teacherOrdinal = 0;
+  let adminOrdinal = 0;
+  let courseOrdinal = 0;
+  let classOrdinal = 0;
+
+  // Global ordinals keep sourcedIds unique even when each school has custom counts.
+  for (const [schoolIndex, school] of schools.entries()) {
+    const schoolOrdinal = schoolIndex + 1;
+    const roleId = (userId: string) => allocate("role", `${prefixes.role}-${userId}`, schoolIndex);
+
+    const { overrides, grades, counts, courses: plannedCourses } = plan.schools[schoolIndex]!;
+    const indexed = (items?: Override[]) => new Map(items?.map(item => [item.index, item]));
+    const students = indexed(overrides?.students);
+    const parents = indexed(overrides?.parents);
+    const teachers = indexed(overrides?.teachers);
+    const admins = indexed(overrides?.admins);
+    function add(id: string, role: RoleRow["role"], override?: Override, agentSourcedIds: string[] = [], grade = "") {
+      const user = createUser(faker, {
+        id, schoolIndex, role, address, orgId: school.sourcedId,
+        status, dateLastModified, grade: override?.grade ?? grade, agentSourcedIds, override
+      });
+      users.push(user);
+      roles.push(createRole(id, role, school.sourcedId, status, dateLastModified, roleId));
+      return user;
+    }
+    let parentIndex = 0;
+    for (let i = 0; i < counts.students; i++) {
+      studentOrdinal++;
+      const override = students.get(i);
+      const id = override?.sourcedId ?? allocate("student", `${prefixes.student}-${studentOrdinal}`, schoolIndex);
+      const links: string[] = [];
+      for (let j = 0; j < counts.parentsPerStudent; j++) {
+        parentOrdinal++;
+        const parent = parents.get(parentIndex++);
+        const parentId = parent?.sourcedId ?? allocate("parent", `${prefixes.parent}-${parentOrdinal}`, schoolIndex);
+        links.push(parentId);
+        add(parentId, "parent", parent, [id]);
+      }
+      school.students.push(add(id, "student", override, links, grades[i % grades.length] ?? "09"));
+    }
+    for (let i = 0; i < counts.teachers; i++) {
+      teacherOrdinal++;
+      const teacher = teachers.get(i);
+      const id = teacher?.sourcedId ?? allocate("teacher", `${prefixes.teacher}-${teacherOrdinal}`, schoolIndex);
+      school.teachers.push(add(id, "teacher", teacher));
+    }
+    for (let i = 0; i < counts.admins; i++) {
+      adminOrdinal++;
+      const admin = admins.get(i);
+      const id = admin?.sourcedId ?? allocate("admin", `${prefixes.admin}-${adminOrdinal}`, schoolIndex);
+      add(id, "siteAdministrator", admin);
+    }
+
+    const allocations = plannedCourses.map(({ title, subjects, terms: choices, sections }, courseIndex) => {
+      courseOrdinal += 1;
+      const courseId = allocate("course", `${prefixes.course}-${schoolOrdinal}-${courseIndex + 1}`, schoolIndex);
+      const course: CourseRow = {
+        sourcedId: courseId,
+        status,
+        dateLastModified,
+        schoolYearSourcedId: schoolYearId,
+        title,
+        courseCode: `C-${courseOrdinal.toString().padStart(3, "0")}`,
+        grades,
+        orgSourcedId: school.sourcedId,
+        subjects: [...subjects],
+        subjectCodes: subjects.map((_, index) => `SUB-${courseOrdinal}-${index + 1}`)
+      };
+      courses.push(course);
+      return { course, sections, termIds: choices?.map(title => termIds.get(title)!) ?? [] };
+    });
+
+    let classIndex = 0;
+    for (const { course, termIds } of coursesForClasses(allocations)) {
+      classOrdinal += 1;
+      const classId = allocate("class", `${prefixes.class}-${schoolOrdinal}-${classIndex + 1}`, schoolIndex);
+      const classRow: ClassRow = {
+        sourcedId: classId,
+        status,
+        dateLastModified,
+        title: `${course.title} ${classIndex + 1}`,
+        grades: course.grades,
+        courseSourcedId: course.sourcedId,
+        classCode: `CLS-${classOrdinal.toString().padStart(4, "0")}`,
+        classType: "scheduled",
+        location: `Room ${100 + classIndex}`,
+        schoolSourcedId: school.sourcedId,
+        termSourcedIds: [...termIds],
+        subjects: course.subjects,
+        subjectCodes: course.subjectCodes,
+        periods: [`${(classIndex % 8) + 1}`]
+      };
+      classes.push(classRow);
+
+      const teacher = school.teachers[classIndex % Math.max(school.teachers.length, 1)];
+      if (teacher) {
+        enrollments.push(
+          createEnrollment(
+            allocate("enrollment", `${prefixes.enrollment}-${classId}-${teacher.sourcedId}`, schoolIndex),
+            classId,
+            school.sourcedId,
+            teacher.sourcedId,
+            "teacher",
+            true,
+            status,
+            dateLastModified
+          )
+        );
+      }
+
+      for (const student of school.students) {
+        enrollments.push(
+          createEnrollment(
+            allocate("enrollment", `${prefixes.enrollment}-${classId}-${student.sourcedId}`, schoolIndex),
+            classId,
+            school.sourcedId,
+            student.sourcedId,
+            "student",
+            undefined,
+            status,
+            dateLastModified
+          )
+        );
+      }
+      classIndex += 1;
+    }
+  }
+
+  // Select only after generation so partial Deltas keep the full roster's IDs.
+  const files: AuthoredFileSet["files"] = {
+    "academicSessions.csv": { mode, rows: academicSessions },
+    "orgs.csv": { mode, rows: orgs },
+    "courses.csv": { mode, rows: courses },
+    "classes.csv": { mode, rows: classes },
+    "users.csv": { mode, rows: users },
+    "roles.csv": { mode, rows: roles },
+    "enrollments.csv": { mode, rows: enrollments }
+  };
+  const selected = options.files?.map((file) => {
+    const name = file.endsWith(".csv") ? file : `${file}.csv`;
+    if (!Object.hasOwn(files, name)) throw new Error(`Unsupported OneRoster generated file: ${file}`);
+    return name;
+  });
+  return {
+    manifest: { "source.systemName": plan.systemName, "source.systemCode": plan.systemCode },
+    files: Object.fromEntries(
+      Object.entries(files).filter(
+        ([name, file]) => file.rows.length && (!selected || selected.includes(name))
+      )
+    )
+  };
+}
+
+// Visit each course in order until its resolved allocation is exhausted.
+function* coursesForClasses(allocations: { course: CourseRow; sections: number; termIds: string[] }[]) {
+  let remaining = allocations.filter(({ sections }) => sections > 0);
+  while (remaining.length) {
+    for (const allocation of remaining) {
+      yield allocation;
+      allocation.sections -= 1;
+    }
+    remaining = remaining.filter(({ sections }) => sections > 0);
+  }
+}
+
+export function createUser(faker: Faker, input: {
+  schoolIndex: number;
+  override?: Override;
+  role: string;
+  address: UserAddress;
+  id: string;
+  orgId: string;
+  status: RowStatus;
+  dateLastModified: string | undefined;
+  grade: string;
+  agentSourcedIds: string[];
+}): UserRow {
+  // Always consume both draws so overrides leave neighboring names unchanged.
+  const first = faker.person.firstName();
+  const last = faker.person.lastName();
+  const givenName = input.override?.givenName ?? first;
+  const familyName = input.override?.familyName ?? last;
+  const address = input.address(input.schoolIndex, input.role, givenName, familyName, input.id, input.override);
+  return {
+    sourcedId: input.id,
+    status: input.status,
+    dateLastModified: input.dateLastModified,
+    enabledUser: true,
+    primaryOrgSourcedId: input.orgId,
+    username: address.username,
+    userIds: [],
+    givenName,
+    familyName,
+    identifier: input.id,
+    email: address.email,
+    agentSourcedIds: input.agentSourcedIds,
+    grades: input.grade ? [input.grade] : []
+  };
+}
+
+export function createRole(
+  userSourcedId: string,
+  role: RoleRow["role"],
+  orgSourcedId: string,
+  status: RowStatus,
+  dateLastModified: string | undefined,
+  roleId: (userId: string) => string
+): RoleRow {
+  return {
+    sourcedId: roleId(userSourcedId),
+    status,
+    dateLastModified,
+    userSourcedId,
+    roleType: "primary",
+    role,
+    orgSourcedId
+  };
+}
+
+export function createEnrollment(
+  sourcedId: string,
+  classSourcedId: string,
+  schoolSourcedId: string,
+  userSourcedId: string,
+  role: EnrollmentRow["role"],
+  primary: EnrollmentRow["primary"],
+  status: RowStatus,
+  dateLastModified: string | undefined
+): EnrollmentRow {
+  return {
+    sourcedId,
+    status,
+    dateLastModified,
+    classSourcedId,
+    schoolSourcedId,
+    userSourcedId,
+    role,
+    primary
+  };
+}

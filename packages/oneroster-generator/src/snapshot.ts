@@ -1,0 +1,178 @@
+import type { RecordChange } from "./changes.js";
+import type { DeletionFact } from "./deletion.js";
+import { createOneRoster, type AuthoredFileSet, type DataFilename } from "@nicelion/oneroster-ts";
+import { z } from "zod";
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex } from "@noble/hashes/utils";
+import { resolveConfig, type DistrictConfig, type ResolvedDistrictConfig, type Result } from "./config.js";
+import { generateFileSet } from "./generate.js";
+import { identitySpaces, type IdReservations } from "./identity.js";
+
+/** A deeply frozen, JSON-serializable revision of one district. */
+export interface Snapshot {
+  /** All bulk records, suitable for the CSV writer. */
+  readonly roster: AuthoredFileSet;
+  /** Explicit overrides with organization IDs bound to the saved rows. */
+  readonly config: Readonly<DistrictConfig>;
+  /** Effective generation settings at this revision. */
+  readonly settings: ResolvedDistrictConfig;
+  /** IDs issued along this branch, including retired records. */
+  readonly reservations: IdReservations;
+  /** IDs retired before import are unknown on this branch. */
+  readonly incompleteIdHistory?: true;
+  /** Zero for a baseline, increasing along one branch. */
+  readonly revision: number;
+  /** SHA-256 of the canonical JSON state including ancestry. */
+  readonly revisionId: string;
+  /** Immediate predecessor, or null at the baseline. */
+  readonly parentId: string | null;
+  /** Preceding revision IDs from baseline to parent. */
+  readonly ancestors: string[];
+  /** Date of the most recent scenario, absent at generation. */
+  readonly effectiveDate?: string;
+  /** UTC modification time of the most recent scenario. */
+  readonly modifiedAt?: string;
+  /** Explicit removals in this revision and all preceding revisions. */
+  readonly deletions?: DeletionFact[];
+  /** Last changed UTC timestamp by file and sourced ID. */
+  readonly modifications?: Partial<Record<DataFilename, Record<string, string>>>;
+}
+
+export function observedIds(roster: AuthoredFileSet): IdReservations {
+  const ids: IdReservations = {};
+  for (const file of identitySpaces) {
+    const part = roster.files[file];
+    if (part) ids[file] = part.rows.map(row => row.sourcedId);
+  }
+  return ids;
+}
+
+function freeze<T>(value: T): T {
+  if (value && typeof value === "object") {
+    for (const item of Object.values(value)) freeze(item);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export function canonicalJson(input: unknown): string {
+  return JSON.stringify(input, (_, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  });
+}
+
+export function sealSnapshot(input: Omit<Snapshot, "revisionId">): Snapshot {
+  // A spread from a previous snapshot may still include its ID.
+  const json = canonicalJson({ ...input, revisionId: undefined });
+  return freeze({ ...JSON.parse(json), revisionId: bytesToHex(sha256(json)) });
+}
+
+export function childSnapshot(previous: Snapshot, draft: Snapshot,
+  { effectiveDate, modifiedAt }: { effectiveDate: string; modifiedAt: string },
+  changes: readonly RecordChange[]): Result<Snapshot> {
+  const modifications = structuredClone(previous.modifications ?? {});
+  for (const { file, sourcedId } of changes) {
+    const times = modifications[file] ??= {};
+    Object.defineProperty(times, sourcedId, { value: modifiedAt, enumerable: true, configurable: true });
+  }
+  return validateSnapshot(sealSnapshot({
+    ...draft, effectiveDate, modifiedAt, modifications, revision: previous.revision + 1,
+    parentId: previous.revisionId, ancestors: [...previous.ancestors, previous.revisionId]
+  }));
+}
+
+/** Generate and retain one complete district, ready for storage or independent sessions. */
+export function generateBaseline(input: DistrictConfig = {}): Result<Snapshot> {
+  const generated = generateFileSet(input);
+  if (!generated.valid) return generated;
+  const roster = generated.data;
+  const { schoolCount, schools, ...options } = input;
+  const orgs = roster.files["orgs.csv"]!.rows;
+  const config = {
+    ...options,
+    district: { ...input.district, sourcedId: orgs[0]!.sourcedId },
+    schools: orgs.slice(1).map((org, index) => ({ ...schools?.[index], sourcedId: org.sourcedId }))
+  };
+  const resolved = resolveConfig(config);
+  if (!resolved.valid) return resolved;
+  const data = sealSnapshot({
+    roster, config, settings: resolved.data, reservations: observedIds(roster),
+    revision: 0, parentId: null, ancestors: []
+  });
+  return { valid: true, data, diagnostics: generated.diagnostics };
+}
+
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+export const idReservations = z.partialRecord(z.enum(identitySpaces), z.array(z.string().min(1)));
+export const snapshotEnvelope = z.strictObject({
+  incompleteIdHistory: z.literal(true).optional(),
+  revisionId: digest, revision: z.int().nonnegative(), parentId: digest.nullable(),
+  ancestors: z.array(digest),
+  effectiveDate: z.iso.date().optional(),
+  modifiedAt: z.iso.datetime({ precision: 3 }).optional(),
+  deletions: z.array(z.strictObject({
+    file: z.enum(identitySpaces), sourcedId: z.string().min(1), row: z.object({ sourcedId: z.string() }),
+    modifiedAt: z.iso.datetime({ precision: 3 }), sourceRevisionId: digest
+  })).optional(),
+  modifications: z.record(z.string(), z.record(z.string(), z.iso.datetime({ precision: 3 }))).optional(),
+  reservations: idReservations,
+  roster: z.object({ files: z.record(z.string(), z.object({ mode: z.literal("bulk"), rows: z.array(z.object({})) })) }),
+  settings: z.object({}), config: z.object({})
+});
+
+function invalid(path: string): Result<never> {
+  return { valid: false, diagnostics: [{
+    severity: "error", code: "invalid_snapshot", path, message: "Missing or inconsistent district snapshot data."
+  }] };
+}
+
+export function validateSnapshot(input: unknown): Result<Snapshot> {
+  // Work only on the detached JSON representation. Never rerun roster generation.
+  let saved: Snapshot;
+  try {
+    saved = JSON.parse(JSON.stringify(input));
+  } catch {
+    return invalid("$");
+  }
+  const parsed = snapshotEnvelope.safeParse(saved);
+  if (!parsed.success) return invalid(String(parsed.error.issues[0]?.path[0] ?? "$"));
+  const { ancestors, revision, revisionId, parentId, roster, config, settings, reservations } = saved;
+  if (ancestors.length !== revision || new Set(ancestors).size !== revision || ancestors.includes(revisionId)) {
+    return invalid("ancestors");
+  }
+  if ((ancestors.at(-1) ?? null) !== parentId) return invalid("parentId");
+
+  const orgs = roster.files["orgs.csv"]?.rows;
+  if (!orgs || orgs.filter(org => org.type === "district").length !== 1) return invalid("roster");
+  const validated = createOneRoster({ version: "1.2" }).validate(roster);
+  if (!validated.valid) return { valid: false, diagnostics: validated.diagnostics };
+  const resolved = resolveConfig(config);
+  if (!resolved.valid) return invalid("config");
+  if (canonicalJson(resolved.data) !== canonicalJson(settings)) return invalid("settings");
+  const schools = new Set(orgs.filter(org => org.type === "school").map(org => org.sourcedId));
+  if (orgs.find(org => org.type === "district")?.sourcedId !== settings.district?.sourcedId ||
+    settings.schools.length !== schools.size ||
+    settings.schools.some(plan => !plan.sourcedId || !schools.has(plan.sourcedId))) return invalid("settings");
+
+  const live = observedIds(roster);
+  const lineage = new Set(ancestors);
+  for (const file of identitySpaces) {
+    const history = reservations[file] ?? [];
+    const ids = new Set(history);
+    const active = new Set(live[file]);
+    const retired = new Set<string>();
+    for (const fact of saved.deletions ?? []) {
+      if (fact.file !== file) continue;
+      const { sourcedId } = fact;
+      if (!lineage.has(fact.sourceRevisionId) || fact.row.sourcedId !== sourcedId ||
+          !ids.has(sourcedId) || active.has(sourcedId) || retired.has(sourcedId) ||
+          !saved.modifiedAt || fact.modifiedAt > saved.modifiedAt) return invalid("deletions");
+      retired.add(sourcedId);
+    }
+    if (history.length !== ids.size || live[file]?.some(id => !ids.has(id))) return invalid("reservations." + file);
+  }
+  const snapshot = sealSnapshot(saved);
+  if (snapshot.revisionId !== revisionId) return invalid("revisionId");
+  return { valid: true, data: snapshot, diagnostics: validated.diagnostics };
+}

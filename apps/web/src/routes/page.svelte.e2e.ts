@@ -1,4 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { createOneRoster } from '@nicelion/oneroster-ts';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { runSimulation, type Simulation } from '@nicelion/oneroster-generator';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { parseRoster } from '../../tests/parse-roster';
 
@@ -582,6 +586,13 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByLabel('Student arrival school').selectOption('maple-middle');
 	await page.getByLabel('Arrival grade').selectOption('10');
 	await page.getByLabel('Student arrival count').fill('2');
+	await page.getByLabel('Parents per arriving student').fill('1');
+	await page.getByText('Change generation settings').click();
+	await page.getByLabel('Generation settings JSON').fill(
+		JSON.stringify({
+			defaults: { emails: { student: '{sourcedId}@new.test' } }
+		})
+	);
 	const firstClass = parsed.classes.find(
 		({ schoolSourcedId }) => schoolSourcedId === 'maple-middle'
 	)!;
@@ -593,7 +604,8 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 
 	const preview = page.getByRole('region', { name: 'Scenario preview' });
 	await expect(preview.getByText('Effective 2026-10-01 · From revision 1')).toBeVisible();
-	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(4);
+	await expect(preview.getByText('beginDate', { exact: true })).toHaveCount(6);
+	await expect(preview.getByRole('cell', { name: /@new\.test$/ })).toHaveCount(2);
 	await page.getByRole('button', { name: 'Save roster scenario' }).click();
 	await expect(page.getByRole('heading', { name: 'Roster revision 2' })).toBeVisible();
 	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
@@ -602,7 +614,16 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	await page.getByRole('link', { name: 'Download ZIP' }).click();
 	const scenarioZip = await startedDownload;
 	const downloaded = parseRoster(await readFile(await scenarioZip.path()));
-	const arrivals = downloaded.users.slice(parsed.users.length);
+	const [parentA, studentA, parentB, studentB] = downloaded.users.slice(parsed.users.length);
+	const arrivals = [studentA, studentB];
+	for (const [student, parent] of [
+		[studentA, parentA],
+		[studentB, parentB]
+	]) {
+		expect(student.email).toBe(student.sourcedId + '@new.test');
+		expect(student.agentSourcedIds).toEqual([parent.sourcedId]);
+		expect(parent.agentSourcedIds).toEqual([student.sourcedId]);
+	}
 	expect(arrivals).toMatchObject([
 		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' },
 		{ grades: ['10'], primaryOrgSourcedId: 'maple-middle' }
@@ -650,11 +671,35 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 		.first();
 	const placementClassId = (await placement.getAttribute('value'))!;
 	await placement.check();
+	const teacher = parsed.roles.find(
+		(row) => row.role === 'teacher' && row.orgSourcedId === firstClass.schoolSourcedId
+	)!;
+	await page.getByRole('button', { name: 'Add another placement' }).click();
+	const second = page.getByRole('group', { name: 'Placement 2', exact: true });
+	await second.getByLabel('Person to place').selectOption(teacher.userSourcedId);
+	await second.getByLabel('Placement school').selectOption(firstClass.schoolSourcedId);
+	await second.getByLabel('Placement role').selectOption('teacher');
+	await second.locator(`input[value="${placementClassId}"]`).check();
+
+	const graduate = parsed.users.find(
+		(user) => students.has(user.sourcedId) && user.grades.includes('12')
+	)!;
+	await page.getByRole('checkbox', { name: 'Advance grades' }).check();
+	await page
+		.getByRole('group', { name: 'Students to advance' })
+		.getByRole('checkbox', { name: new RegExp(returning.sourcedId + ' ·') })
+		.check();
+	await page.getByRole('checkbox', { name: 'Graduation', exact: true }).check();
+	await page
+		.getByRole('group', { name: 'Grade 12 students to graduate' })
+		.getByRole('checkbox', { name: new RegExp(graduate.sourcedId + '$') })
+		.check();
 
 	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
 	await page.getByLabel('Student arrival school').selectOption(firstClass.schoolSourcedId);
 	await page.getByLabel('Arrival grade').selectOption('10');
 	await page.getByLabel('Student arrival count').fill('1');
+	await page.getByLabel('Parents per arriving student').fill('0');
 	await page
 		.getByRole('group', { name: 'Initial class enrollments' })
 		.locator(`input[value="${placementClassId}"]`)
@@ -676,6 +721,9 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 		.check();
 
 	await page.getByRole('button', { name: 'Preview changes' }).click();
+	await expect(
+		preview.getByText('enrollments.csv · 4 added · 0 updated · 0 removed')
+	).toBeVisible();
 	await expect(preview.getByText('Effective 2027-08-01 · From revision 2')).toBeVisible();
 	await page.getByRole('button', { name: 'Save roster scenario' }).click();
 	await expect(page.getByRole('heading', { name: 'Roster revision 3' })).toBeVisible();
@@ -693,14 +741,18 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	expect(rollover.classes).toEqual(expect.arrayContaining(parsed.classes));
 	expect(rollover.enrollments).toEqual(expect.arrayContaining(downloaded.enrollments));
 	expect(rollover.users.filter(({ sourcedId }) => sourcedId === returning.sourcedId)).toEqual([
-		returning
+		{ ...returning, grades: ['10'] }
 	]);
+	expect(rollover.users.find((row) => row.sourcedId === graduate.sourcedId)?.enabledUser).toBe(
+		false
+	);
 	const placedEnrollments = rollover.enrollments.filter(
 		({ classSourcedId }) => classSourcedId === placementClassId
 	);
-	expect(placedEnrollments).toHaveLength(3);
+	expect(placedEnrollments).toHaveLength(4);
 	for (const userSourcedId of [
 		returning.sourcedId,
+		teacher.userSourcedId,
 		transferring.sourcedId,
 		rollover.users.at(-1)?.sourcedId
 	]) {
@@ -710,17 +762,23 @@ test('downloads a two-school baseline and exports dated arrivals and rollover as
 	}
 });
 
-test('selects, previews, and saves an access-only change for multiple users', async ({ page }) => {
+test('selects, previews, and saves an access-only change for multiple users', async ({
+	page
+}, testInfo) => {
 	await page.goto('/districts/new');
 	await page.getByLabel('District name').fill('Cedar Valley Schools');
 	await page.getByLabel('District abbreviation').fill('cedar');
 	await page.getByLabel('School name').fill('Cedar Elementary');
 	await page.getByLabel('School abbreviation').fill('elementary');
 	await page.getByLabel('Students', { exact: true }).fill('60');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	await page.getByLabel('School name').nth(1).fill('Cedar Middle');
+	await page.getByLabel('School abbreviation').nth(1).fill('middle');
 	await page.getByRole('button', { name: 'Save district' }).click();
-	await page.getByRole('link', { name: 'Cedar Valley Schools 1 school' }).click();
+	await page.getByRole('link', { name: 'Cedar Valley Schools 2 schools' }).click();
 	await page.getByRole('link', { name: 'Roster exports' }).click();
 	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await expect(page.getByText('Roster revision 1 (baseline)')).toBeVisible();
 	await page.getByRole('link', { name: 'District settings' }).click();
 	await page.getByRole('link', { name: 'Roster changes' }).click();
 
@@ -803,4 +861,210 @@ test('selects, previews, and saves an access-only change for multiple users', as
 	await expect(page.getByRole('cell', { name: 'Disabled', exact: true })).toHaveCount(2);
 	await expect(page.getByText('student-1', { exact: true })).toBeVisible();
 	await expect(page.getByText('student-2', { exact: true })).toBeVisible();
+
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download simulation JSON' }).click();
+	const path = testInfo.outputPath('simulation.json');
+	await (await download).saveAs(path);
+	const simulation = JSON.parse(await readFile(path, 'utf8')) as Simulation;
+	const replay = runSimulation(simulation);
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.data.mismatches).toEqual([]);
+	expect(replay.data.steps[0].resolvedOperations).toMatchObject([
+		{ users: { resolvedIds: ['student-1', 'student-2'] } }
+	]);
+	const zip = testInfo.outputPath('final.zip');
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[resolve('../../packages/oneroster-cli/dist/cli.js'), 'replay', path, '--out', zip],
+			{ encoding: 'utf8' }
+		);
+	const cli = run();
+	expect(cli.status, cli.stderr || cli.stdout).toBe(0);
+	expect(JSON.parse(cli.stdout)).toMatchObject({
+		passed: true,
+		revisionId: replay.data.final.revisionId,
+		steps: [
+			{
+				summary: replay.data.steps[0].summary,
+				resolvedOperations: replay.data.steps[0].resolvedOperations
+			}
+		]
+	});
+	simulation.steps[0].expect!['users.csv']!.updated = 3;
+	await writeFile(path, JSON.stringify(simulation));
+	const failed = run();
+	expect(failed.status).toBe(1);
+	expect(JSON.parse(failed.stdout)).toMatchObject({
+		valid: true,
+		passed: false,
+		mismatches: [{ code: 'assertion_mismatch' }]
+	});
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const bulk = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	expect(parseRoster(await readFile(zip))).toEqual(
+		parseRoster(await readFile(await (await bulk).path()))
+	);
+	await page.goBack();
+
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await expect(page.getByLabel('Receiver revision')).toHaveValue('1');
+	await page.getByRole('button', { name: 'Create Delta export' }).click();
+	await expect(page.getByText('Delta from revision 1 to 2')).toBeVisible();
+	const files = page.getByRole('navigation', { name: 'Export files' });
+	await expect(files.getByRole('link')).toHaveCount(2);
+	await files.getByRole('link', { name: /users.csv/ }).click();
+	await expect(page.getByRole('cell', { name: 'active', exact: true })).toHaveCount(2);
+});
+
+test('validates and reopens a multi-term calendar', async ({ page, request }) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Calendar District');
+	await page.getByLabel('School name').fill('Calendar School');
+	await page.getByRole('button', { name: 'Add term' }).click();
+	const second = page.getByRole('group', { name: 'Term 2' });
+	await second.getByLabel('Term name').fill('Spring');
+	await second.getByLabel('Term start').fill('2027-01-10');
+	await second.getByLabel('Term end').fill('2027-06-20');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await expect(page.getByRole('alert')).toContainText('Select terms');
+	await page.getByLabel('Assign classes to Spring').check();
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: /Calendar District/ }).click();
+	await expect(page.getByLabel('Assign classes to Spring')).toBeChecked();
+	await expect(second.getByLabel('Term start')).toHaveValue('2027-01-10');
+	await page.getByRole('button', { name: 'School details for Calendar School' }).click();
+	for (const index of [6, 5, 4, 3]) {
+		await page.getByRole('button', { name: 'Remove course ' + index }).click();
+	}
+	await page.getByLabel('Class target').fill('5');
+	await expect(page.getByLabel('Classes for course 1')).toHaveAttribute('placeholder', '3');
+	await expect(page.getByLabel('Classes for course 2')).toHaveAttribute('placeholder', '2');
+	await page.getByLabel('Fall Term for course 1').check();
+	await page.getByLabel('Classes for course 2').fill('4');
+	await expect(page.getByText('7 classes planned')).toBeVisible();
+	await page.getByRole('button', { name: 'Save course plan' }).click();
+	await expect(page.getByLabel('Classes', { exact: true })).toHaveValue('7');
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const zip = await request.get(
+		(await page.getByRole('link', { name: 'Download ZIP' }).getAttribute('href'))!
+	);
+	const { courses, classes, academicSessions } = parseRoster(await zip.body());
+	expect(classes).toHaveLength(7);
+	const fall = academicSessions.find((row) => row.title === 'Fall Term')!;
+	const spring = academicSessions.find((row) => row.title === 'Spring')!;
+	for (const row of classes) {
+		expect(row.termSourcedIds).toEqual([
+			row.courseSourcedId === courses[0].sourcedId ? fall.sourcedId : spring.sourcedId
+		]);
+	}
+});
+
+test('replays a two-school transfer and arrival through TypeScript and the CLI', async ({
+	page
+}, testInfo) => {
+	await page.goto('/districts/new');
+	await page.getByLabel('District name').fill('Replay District');
+	await page.getByLabel('District abbreviation').fill('rd');
+	await page.getByRole('button', { name: 'Add school' }).click();
+	for (const [i, id] of ['east', 'west'].entries()) {
+		await page.getByLabel('School name').nth(i).fill(id);
+		await page.getByLabel('School abbreviation').nth(i).fill(id);
+		await page.getByLabel('School sourcedId override').nth(i).fill(id);
+		await page.getByLabel('Students', { exact: true }).nth(i).fill('1');
+	}
+	await page.getByText('Advanced settings', { exact: true }).click();
+	await page.getByLabel('Student email template').fill('{sourcedId}@{schoolAbbreviation}.test');
+	await page.getByRole('button', { name: 'Save district' }).click();
+	await page.getByRole('link', { name: 'Replay District 2 schools' }).click();
+	await page.getByRole('link', { name: 'Roster exports' }).click();
+	await page.getByRole('button', { name: 'Generate baseline' }).click();
+	await page.getByRole('link', { name: 'District settings' }).click();
+	await page.getByRole('link', { name: 'Roster changes' }).click();
+
+	const save = async (revision: number) => {
+		await page.getByRole('button', { name: 'Preview changes' }).click();
+		await page.getByRole('button', { name: 'Save roster scenario' }).click();
+		await expect(page.getByRole('heading', { name: 'Roster revision ' + revision })).toBeVisible();
+	};
+	await page.getByLabel('Effective date').fill('2026-10-01');
+	await page.getByRole('checkbox', { name: 'School transfer' }).check();
+	await page.getByLabel('Student transferring').selectOption('student-1');
+	await page.getByLabel('School to leave').selectOption('east');
+	await page
+		.getByRole('combobox', { name: 'Destination school', exact: true })
+		.selectOption('west');
+	await page
+		.getByRole('group', { name: 'Destination classes (optional)' })
+		.getByRole('checkbox')
+		.first()
+		.check();
+	await save(2);
+	await page.getByLabel('Effective date').fill('2026-10-02');
+	await page.getByRole('checkbox', { name: 'Student arrivals' }).check();
+	await page.getByLabel('Student arrival school').selectOption('west');
+	await page.getByLabel('Arrival grade').selectOption('09');
+	await page.getByLabel('Student arrival count').fill('1');
+	await page.getByLabel('Parents per arriving student').fill('0');
+	await save(3);
+
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download simulation JSON' }).click();
+	const path = testInfo.outputPath('transfer.json');
+	await (await download).saveAs(path);
+	const simulation = JSON.parse(await readFile(path, 'utf8')) as Simulation;
+	const replay = runSimulation(simulation);
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.diagnostics).toEqual([]);
+	const { steps, final, mismatches } = replay.data;
+	expect(mismatches).toEqual([]);
+	expect(steps.map((step) => step.summary)).toEqual(simulation.steps.map((step) => step.expect));
+	expect(steps.map((step) => step.summary['users.csv'])).toMatchObject([
+		{ updated: 1 },
+		{ added: 1 }
+	]);
+	const zip = testInfo.outputPath('transfer.zip');
+	const cli = spawnSync(
+		process.execPath,
+		[resolve('../../packages/oneroster-cli/dist/cli.js'), 'replay', path, '--out', zip],
+		{ encoding: 'utf8' }
+	);
+	expect(cli.status, cli.stderr || cli.stdout).toBe(0);
+	expect(JSON.parse(cli.stdout)).toEqual({
+		valid: true,
+		passed: true,
+		diagnostics: replay.diagnostics,
+		mismatches,
+		revisionId: final.revisionId,
+		steps: steps.map(({ summary, resolvedOperations }) => ({ summary, resolvedOperations }))
+	});
+	await page.getByRole('button', { name: 'Create complete Bulk export' }).click();
+	const bulk = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Download ZIP' }).click();
+	const binding = createOneRoster({ version: '1.2' });
+	const written = binding.write(final.roster, 'zip');
+	if (!written.valid) throw Error(JSON.stringify(written.diagnostics));
+	const web = await readFile(await (await bulk).path());
+	const parsed = binding.parse(web);
+	expect(parsed).toMatchObject({ valid: true, diagnostics: [] });
+	expect(binding.parse(written.data)).toEqual(parsed);
+	expect(binding.parse(await readFile(zip))).toEqual(parsed);
+	const roster = parseRoster(web);
+	expect(roster.users.filter((user) => user.sourcedId === 'student-1')).toMatchObject([
+		{ email: 'student-1@east.test', primaryOrgSourcedId: 'west' }
+	]);
+	expect(roster.users.find((user) => user.sourcedId === 'student-3')).toMatchObject({
+		email: 'student-3@west.test',
+		primaryOrgSourcedId: 'west'
+	});
+	expect(roster.enrollments.filter((row) => row.userSourcedId === 'student-1')).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ schoolSourcedId: 'east', endDate: '2026-10-01' }),
+			expect.objectContaining({ schoolSourcedId: 'west', beginDate: '2026-10-01' })
+		])
+	);
 });

@@ -9,7 +9,7 @@ The configured API replaces the old dataset functions and the separate bulk help
 
 ## Replace the entry points
 
-Create an instance with `const api = createOneRoster({ version: "1.2" })`. Import `createOneRoster` and CSV types from `@nicelion/oneroster-ts`. For synthetic rosters, install `@nicelion/oneroster-generator` and move `generateOneRosterFileSet` and its configuration types to that import. Existing generator settings work unchanged.
+Create an instance with `const api = createOneRoster({ version: "1.2" })`. Import `createOneRoster` and CSV types from `@nicelion/oneroster-ts`. For synthetic rosters, install `@nicelion/oneroster-generator` and [migrate the configuration](../../oneroster-generator/docs/index.md#migrate-the-generator-and-harness).
 
 | Previous call | Replacement |
 | --- | --- |
@@ -17,7 +17,7 @@ Create an instance with `const api = createOneRoster({ version: "1.2" })`. Impor
 | `validateOneRosterDataset` | [`api.validate({ files })`](./validation.md) |
 | `createOneRosterZip`, `createOneRoster12BulkZip` | [`api.write({ files }, "zip")`](./writing.md) |
 | `writeOneRosterZip` | Write the successful result's `data` to disk with [Node's filesystem API](./writing.md#save-a-zip). |
-| `generateOneRosterDataset` | [`generateOneRosterFileSet(settings)`](../../oneroster-generator/docs/index.md) |
+| `generateOneRosterDataset` | [`generateFileSet(config, options)`](../../oneroster-generator/docs/index.md) |
 
 Check `result.valid` before accessing `result.data`. Read warnings as well as errors from `result.diagnostics`. ZIP bytes and Node paths now return a result synchronously. Continue to await a browser `File` or `Blob`.
 

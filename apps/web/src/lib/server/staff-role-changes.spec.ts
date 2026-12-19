@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import type { StaffRoleChange } from '#lib/staff-role-change.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, savedBaseline } from './district-roster';
 import { getExportZip, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -48,7 +49,7 @@ function createBaseline() {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
+	const baseline = rosterRows(structuredClone(generateDistrictBaseline(profile).roster));
 	const user = baseline.users.find(({ sourcedId }) => sourcedId === 'teacher-1')!;
 	const sourceRole = baseline.roles.find(({ userSourcedId }) => userSourcedId === user.sourcedId)!;
 	const [ending, continuing, historical] = baseline.enrollments.filter(
@@ -57,7 +58,7 @@ function createBaseline() {
 	user.enabledUser = false;
 	sourceRole.endDate = '2027-06-01';
 	historical.endDate = '2026-09-30';
-	saveBaseline(id, baseline);
+	saveBaseline(id, savedBaseline(profile, baseline));
 	const operation: StaffRoleChange = {
 		kind: 'staff-role-change',
 		userId: user.sourcedId,
@@ -99,6 +100,7 @@ test('previews and exports a teacher becoming a site administrator with selected
 			after: { ...ending, endDate: '2026-10-15' }
 		}
 	]);
+	expect(preview.generatorScenario).toEqual({ effectiveDate, modifiedAt, operations: [operation] });
 	expect(preview.operations).toEqual([operation]);
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
 

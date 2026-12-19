@@ -1,3 +1,4 @@
+import { rosterRows } from '#lib/roster.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,8 +49,9 @@ function createBaseline() {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
-	saveBaseline(id, baseline);
+	const snapshot = generateDistrictBaseline(profile);
+	saveBaseline(id, snapshot);
+	const baseline = rosterRows(snapshot.roster);
 	return { id, baseline };
 }
 
@@ -250,4 +252,64 @@ test('an arriving aide keeps the staff role and uses an extended class enrollmen
 	const userSourcedId = saved.users.at(-1)!.sourcedId;
 	expect(saved.roles.at(-1)).toMatchObject({ userSourcedId, role: 'aide' });
 	expect(saved.enrollments.at(-1)).toMatchObject({ userSourcedId, role: 'ext:aide' });
+});
+
+test('a settings revision governs linked arrivals without changing earlier records', () => {
+	const { id, baseline } = createBaseline();
+	const edit = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				{
+					kind: 'settings',
+					settings: {
+						schools: {
+							[schoolId]: {
+								counts: { parentsPerStudent: 1 },
+								emails: { student: '{sourcedId}@new.test' },
+								idFormats: { student: { kind: 'sequence', prefix: 'learner-', padding: 3 } }
+							}
+						}
+					}
+				}
+			]
+		},
+		modifiedAt
+	);
+	expect(edit.changes).toEqual([]);
+	saveRosterScenario(id, edit.token);
+	const preview = previewRosterScenario(
+		id,
+		{
+			effectiveDate: '2026-10-02',
+			operations: [
+				{
+					kind: 'arrival',
+					group: 'student',
+					grade: '10',
+					schoolId,
+					count: 1,
+					classIds: []
+				}
+			]
+		},
+		modifiedAt
+	);
+	const revision = saveRosterScenario(id, preview.token);
+	const saved = exportRevision(id, revision);
+	expect(saved.users).toEqual([
+		...baseline.users,
+		...preview.changes.filter((c) => c.file === 'users').map((c) => c.after)
+	]);
+	expect(saved.users.slice(baseline.users.length)).toMatchObject([
+		{ sourcedId: 'parent-1', agentSourcedIds: ['learner-001'] },
+		{ sourcedId: 'learner-001', email: 'learner-001@new.test', agentSourcedIds: ['parent-1'] }
+	]);
+	expect(saved.roles.slice(baseline.roles.length)).toMatchObject([
+		{ role: 'parent', beginDate: '2026-10-02' },
+		{ role: 'student', beginDate: '2026-10-02' }
+	]);
+	expect(saved.enrollments).toEqual(baseline.enrollments);
+	expect(getRosterSnapshot(id, revision)?.generatorScenario).toEqual(preview.generatorScenario);
 });

@@ -1,8 +1,16 @@
-import type { Roster } from '#lib/roster.js';
+import { selectUsers, type UserSelection } from '@nicelion/oneroster-generator';
+import { bulkFiles, type Roster } from '#lib/roster.js';
 import { type DistrictDeparture } from '#lib/district-departure.js';
 import { isStaffRole } from '#lib/staff-role.js';
-import { classTermDates, isActiveOn, isEnrollmentActiveOn } from '#lib/assignment-dates.js';
-import { RosterInputError } from './district-roster';
+import { RosterInputError, requireResult } from './district-roster';
+
+export function departureSelection(operation: DistrictDeparture): UserSelection {
+	const scope =
+		operation.group === 'student'
+			? { schoolId: operation.schoolId, role: 'student', grade: operation.grade }
+			: { orgId: operation.orgId, role: operation.role };
+	return { ...scope, count: operation.count, order: 'sourcedId' };
+}
 
 export function selectDistrictDepartures(
 	dataset: Roster,
@@ -23,53 +31,16 @@ export function selectDistrictDepartures(
 		throw new RosterInputError(students ? 'Choose a grade.' : 'Choose a staff role.');
 	}
 
-	const scopedRole = students ? 'student' : operation.role;
-	const scopedUserIds = new Set(
-		dataset.roles
-			.filter(
-				(role) =>
-					role.orgSourcedId === orgId && role.role === scopedRole && isActiveOn(role, effectiveDate)
-			)
-			.map(({ userSourcedId }) => userSourcedId)
-	);
-	const eligible = dataset.users
-		.filter(
-			(user) =>
-				scopedUserIds.has(user.sourcedId) && (!students || user.grades.includes(operation.grade))
-		)
-		.map(({ sourcedId }) => sourcedId)
-		.sort();
-	if (eligible.length < operation.count) {
+	const result = selectUsers(bulkFiles(dataset), departureSelection(operation), effectiveDate);
+	const eligibleCount = result.diagnostics.find(
+		(issue) => issue.code === 'insufficient_candidates'
+	)?.eligibleCount;
+	if (eligibleCount !== undefined) {
 		const group = students ? 'students' : 'staff members';
 		throw new RosterInputError(
-			`Requested ${operation.count} departures. Eligible ${group} in the selected group: ${eligible.length}.`
+			`Requested ${operation.count} departures. Eligible ${group} in the selected group: ${eligibleCount}.`
 		);
 	}
 
-	return eligible.slice(0, operation.count);
-}
-
-export function applyDistrictDeparture(
-	dataset: Roster,
-	userIds: readonly string[],
-	effectiveDate: string
-) {
-	const departing = new Set(userIds);
-	const terms = classTermDates(dataset);
-	for (const user of dataset.users) {
-		if (departing.has(user.sourcedId)) user.enabledUser = false;
-	}
-	for (const role of dataset.roles) {
-		if (departing.has(role.userSourcedId) && isActiveOn(role, effectiveDate)) {
-			role.endDate = effectiveDate;
-		}
-	}
-	for (const enrollment of dataset.enrollments) {
-		if (
-			departing.has(enrollment.userSourcedId) &&
-			isEnrollmentActiveOn(enrollment, effectiveDate, terms)
-		) {
-			enrollment.endDate = effectiveDate;
-		}
-	}
+	return requireResult(result).resolvedIds;
 }

@@ -6,7 +6,205 @@ sidebar_position: 1
 
 # Generate a synthetic roster
 
-Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateOneRosterFileSet`](./api/functions/generateOneRosterFileSet.md) returns an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
+Use `@nicelion/oneroster-generator` to create synthetic OneRoster 1.2 records for integration tests. [`generateFileSet`](./api/functions/generateFileSet.md) returns a result whose successful `data` is an [`AuthoredFileSet`](../../oneroster-ts/docs/api/type-aliases/AuthoredFileSet.md) you can inspect, validate, or write. By default it creates seven Rostering files covering organizations, academic sessions, users, roles, courses, classes, and enrollments. You can [add other files](../../oneroster-ts/docs/files.md) yourself.
+
+## Save and resume a district
+
+Use [generateBaseline](./api/functions/generateBaseline.md) for a single immutable snapshot or [createDistrict](./api/functions/createDistrict.md) to start a session. Persist the entire snapshot. Each call to [openDistrict](./api/functions/openDistrict.md) validates the saved bulk roster, settings, reservations and revision history, then opens a separate branch without generating records.
+
+```ts
+import { createDistrict, openDistrict } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+const district = createDistrict({ schools: [{ name: "East", sourcedId: "001" }] });
+if (!district.valid) throw Error(JSON.stringify(district.diagnostics));
+const saved = JSON.stringify(district.data.current);
+const reopened = openDistrict(JSON.parse(saved));
+if (!reopened.valid) throw Error(JSON.stringify(reopened.diagnostics));
+const next = reopened.data.previewUserId("student", "001");
+const zip = createOneRoster({ version: "1.2" }).write(reopened.data.current.roster, "zip");
+```
+
+The snapshot keeps explicit overrides in `config`, effective values in `settings` and issued IDs in `reservations`. Previewing an ID consumes no reservation. Revision zero has no parent. Use `revisionId` to identify a revision across branches. This SHA-256 checksum covers the saved state, including the parent and ordered ancestor IDs. It detects accidental changes and provides no authentication. Nested values are frozen. Use `structuredClone` for a mutable export copy.
+
+## Import an existing bulk district
+
+Pass a successful parse or an authored file set to [importBaseline](./api/functions/importBaseline.md). Supply explicit generation settings for future records. Use `{}` to choose the defaults. School overrides use existing sourced IDs.
+
+```ts
+import { importBaseline, openDistrict } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function resume(bytes: Uint8Array) {
+  const parsed = createOneRoster({ version: "1.2" }).parse(bytes);
+  if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+  const baseline = importBaseline(parsed.data, {
+    seed: 17, schools: { "002": { domain: "east.example.org" } }
+  }, { "users.csv": ["student-9"] });
+  if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+  return openDistrict(baseline.data);
+}
+```
+
+Import validates all bulk references and requires one district with at least one school. Each school must trace its parent chain to that district. Manifest-only, delta, mixed-mode and incomplete inputs fail without a snapshot. The snapshot preserves existing records, additional supported files, metadata and publisher name and code. The writer rebuilds file declarations. Import cannot recover columns discarded during parsing.
+
+The optional third argument lists previously issued IDs by filename, including retired IDs. The generator combines this history with live IDs. Omit it when the history is unknown. The result then includes an `incomplete_id_history` warning and the snapshot retains `incompleteIdHistory: true`. Earlier deletions cannot be inferred from the current records.
+
+## Preview a record deletion
+
+Use the filename and sourced ID to identify the record. Inspect the proposed removals and repairs before committing.
+
+```ts
+import { createDistrict } from "@nicelion/oneroster-generator";
+
+const start = createDistrict({ schools: [{ counts: { students: 2, parentsPerStudent: 1 } }] });
+if (!start.valid) throw Error(JSON.stringify(start.diagnostics));
+const session = start.data;
+const proposal = session.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{ kind: "delete", file: "users.csv", sourcedId: "student-1" }]
+});
+if (!proposal.valid) throw Error(JSON.stringify(proposal.diagnostics));
+console.log(proposal.data.summary, proposal.data.changes);
+const saved = session.commit(proposal.data);
+if (!saved.valid) throw Error(JSON.stringify(saved.diagnostics));
+console.log(saved.data.deletions);
+```
+
+Deleting a user removes their roles and enrollments, including ended assignments. Other users keep their records and lose only the deleted agent link. Each removal retains the last complete row, modification timestamp and source revision in `deletions`. Its ID stays reserved after reopening. Disabling access keeps the user and assignments. A bulk omission affects a single export.
+
+The [delete operation](./api/interfaces/RecordDeletion.md) accepts any of the seven generated files. Deleting a course removes its classes and their enrollments. Removing a session clears optional year and parent links and removes classes left without terms. Deleting a school removes its settings, roles and schedule, clears primary organization links and moves child organizations to its parent. Delete dependent users first if they would lose their last role. The district itself must remain.
+
+The CSV binding checks the resulting roster. If an imported file such as `demographics.csv` still refers to a removed user, the diagnostic identifies the file and the scenario fails atomically. Unaffected additional files remain intact.
+
+## Share a district configuration
+
+Use the same JSON with the CLI and TypeScript. The web harness maps the district editor into this shape before generating the baseline. From the repository root, run `pnpm --dir packages/oneroster-cli exec node dist/cli.js generate --config ../oneroster-generator/examples/two-schools.json --out /tmp/cedar.zip` after building the workspace.
+
+```ts
+import { resolveConfig, generateFileSet, type DistrictConfig } from "@nicelion/oneroster-generator";
+
+const config: DistrictConfig = {
+  seed: 401,
+  district: { name: "Cedar Schools", sourcedId: "001" },
+  defaults: {
+    counts: { students: 1, teachers: 1, admins: 0, parentsPerStudent: 0, courses: 1, classes: 2 }
+  },
+  schools: [
+    { name: "Cedar North", sourcedId: "002" },
+    { name: "Cedar South", sourcedId: "003", counts: { students: 2 } }
+  ]
+};
+const preview = resolveConfig(config);
+if (!preview.valid) throw Error(JSON.stringify(preview.diagnostics));
+console.log(preview.data.schools.map(s => s.counts.students)); // [1, 2]
+const roster = generateFileSet(config);
+if (!roster.valid) throw Error(JSON.stringify(roster.diagnostics));
+console.log(roster.data.files["users.csv"]?.rows.length); // 5
+```
+
+[resolveConfig](./api/functions/resolveConfig.md) checks unknown JSON and previews effective school settings without creating records. Start with seed 42, two unnamed schools and per-school defaults of 100 students, 10 teachers, two administrators, two parents per student, six courses and 12 classes. District `defaults` apply before individual school settings. Counts merge by key, zero is preserved, and lists such as `grades` and `courses` replace inherited lists. A supplied organization `sourcedId` takes precedence over generated IDs. Each generation call has its own seeded random stream.
+
+Specify either an exact `schools` list (including an empty list) or `schoolCount` for unnamed schools (0 to 10,000). Schools accept `name`, `sourcedId`, `abbreviation`, and the same settings as `defaults`. Use `domain` to replace example.edu and `grades` to replace grades 09 through 12. Use `idPrefixes.student` to change the default `student-1` prefix, or `idFormats.student` for sequences, UUIDs or templates.
+
+[generateFileSet](./api/functions/generateFileSet.md) also accepts `{ districts: [config, { schoolCount: 1 }] }` for one exchange. All supplied publisher fields (`systemName` and `systemCode`) must agree. Pass `{ mode: "delta", files: ["users"] }` as the second argument for a partial synthetic delta. Check the returned diagnostics even on success for standalone reference warnings.
+
+Both calls return `valid` and `diagnostics`, with `data` only on success. Configuration errors identify the field, for example `schools[0].counts.students`. Basic configuration codes include `unknown_key`, `invalid_value`, and `conflicting_input`. Generation also reports CSV binding diagnostics.
+
+## Change conventions for future records
+
+Apply a [settings operation](./api/interfaces/SettingsChange.md) to a saved district. The example changes the default email domain and gives one school its own domain. Use the saved school `sourcedId` as the key, including leading zeroes.
+
+```ts
+import { createDistrict, openDistrict } from "@nicelion/oneroster-generator";
+
+const session = createDistrict({ schools: [{ sourcedId: "002" }, { sourcedId: "001" }] });
+if (!session.valid) throw Error(JSON.stringify(session.diagnostics));
+const before = session.data.current;
+const edit = session.data.apply({
+  effectiveDate: "2025-11-01",
+  modifiedAt: "2025-11-01T00:00:00.000Z",
+  operations: [{
+    kind: "settings",
+    settings: {
+      defaults: { domain: "new.test", emails: { student: "{sourcedId}@{domain}" } },
+      schools: { "001": { domain: "west.test" } }
+    }
+  }]
+});
+if (!edit.valid) throw Error(JSON.stringify(edit.diagnostics));
+console.log(edit.data.settings.schools.map(s => s.domain)); // ["new.test", "west.test"]
+const original = openDistrict(before);
+```
+
+The new revision keeps every roster row, modification fact and ID reservation. Use `generateStudents`, `generateParents` or `generateStaff` directly in a scenario to preview and save arrivals under the revised conventions. Continue the example by previewing one student and a linked parent at school `001` without assigning any classes.
+
+```ts
+import { generateStudents } from "@nicelion/oneroster-generator";
+
+const proposed = session.data.preview({
+  effectiveDate: "2025-11-12",
+  modifiedAt: "2025-11-12T12:00:00.000Z",
+  operations: [generateStudents({ school: "001", count: 1, grade: "10", parentsPerStudent: 1 })]
+});
+if (proposed.valid) console.log(proposed.data.createdIds, proposed.data.changes);
+```
+
+Duplicate names use the saved collision policy across existing users and earlier arrivals. Ineligible grades, roles, schools or classes reject the batch without consuming IDs. Opening the earlier snapshot restores its previous conventions. Omitted settings keep their values, keyed counts, templates and ID rules merge by key, and lists replace previous lists. Explicit school preferences continue to override district defaults. Unknown schools and invalid settings fail the whole scenario.
+
+## Plan an academic calendar
+
+Pass this JSON to `resolveConfig` or save it as `calendar.json` and run `oneroster generate --config calendar.json --out year.zip`.
+
+```json
+{
+  "calendar": {
+    "title": "2027–28",
+    "startDate": "2027-08-01",
+    "endDate": "2028-07-01",
+    "terms": [
+      { "title": "Fall", "startDate": "2027-08-01", "endDate": "2027-12-21" },
+      { "title": "Spring", "startDate": "2028-01-08", "endDate": "2028-06-20" }
+    ]
+  },
+  "defaults": { "terms": ["Spring"] },
+  "schools": [{ "courses": [{ "title": "Art" }, { "title": "Math", "terms": ["Fall", "Spring"] }] }]
+}
+```
+
+The preview shows the calendar, the inherited Spring assignment for Art and the two terms selected for every Math section. A school can replace `defaults.terms` with its own `terms` list. A single term applies automatically. With multiple terms, classes need an explicit selection at one of these levels (`ambiguous_term`). Match unique titles exactly and list each once (`invalid_term`).
+
+Dates use YYYY-MM-DD, with inclusive starts and exclusive ends. The year and each term must start before they end. Terms must fit within the year (`invalid_calendar`). The four-digit `calendar.year` defaults to the year of the end date, here `"2028"`. Omitting the calendar retains August 1, 2025 through June 30, 2026 with Fall Term ending December 20, 2025, both end dates exclusive. Supply term dates when moving the year outside that range.
+
+### Copy a schedule into a new year
+
+Use `create-school-year` alone to append a year and its terms. To copy classes in the same revision, put the calendar first and select destination terms by zero-based index. For example, given a district with one school year and a scheduled first term, copy those sections to the following autumn.
+
+```ts
+const [source, term] = district.current.roster.files["academicSessions.csv"]!.rows;
+const proposal = district.preview({
+  effectiveDate: "2026-07-01", modifiedAt: "2026-07-01T12:00:00.000Z",
+  operations: [
+    {
+      kind: "create-school-year", title: "2026–27", startDate: "2026-08-01", endDate: "2027-07-01",
+      terms: [{ title: "Autumn", startDate: "2026-08-01", endDate: "2026-12-20" }]
+    },
+    {
+      kind: "copy-class-schedule", sourceYearId: source!.sourcedId,
+      destination: {
+        kind: "created",
+        termMappings: [{ sourceTermId: term!.sourcedId, destinationTerms: [0] }]
+      }
+    }
+  ]
+});
+if (proposal.valid) district.commit(proposal.data);
+```
+
+For a saved year use `destination: { kind: "saved", yearId, termMappings }` with destination term IDs. The preview records this form in `resolvedOperations` for either route. The harness orders legacy schedule-first submissions before calling the generator.
+
+A scenario can add one calendar. Source and destination years must differ. Each mapping must connect terms of those years and the selection must include at least one class. Only mapped sections and their courses receive fresh IDs. The new year, terms, courses and classes use the configured ID formats or prefixes. A section mapped to several terms stays one section. Subjects, school links and earlier schedules remain intact. Placement and grade advancement are separate operations.
 
 ## Generate records in memory
 
@@ -15,65 +213,78 @@ pnpm add -D @nicelion/oneroster-generator
 ```
 
 ```ts
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const roster = generateOneRosterFileSet({ seed: 42 });
+const result = generateFileSet({ seed: 42 });
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+const roster = result.data;
 console.log(roster.files["orgs.csv"]?.rows.map(org => org.name));
 ```
 
 Browse the [generator API reference](./api/index.md) for all configuration types. To generate a ZIP from the terminal, use the [command-line tool](../../oneroster-cli/docs/index.md).
 
-## Create a small two-school district
+## Migrate the generator and harness
 
-Install the [CSV library](../../oneroster-ts/docs/index.md) alongside the generator to validate the roster and write a ZIP.
+Upgrade the generator, CLI and web harness together. The CSV binding keeps its existing API. TypeScript callers should replace `generateOneRosterFileSet` with `generateFileSet(config, options)`. Read `diagnostics` on both outcomes and access `data` only after checking `valid`. The CLI rejects retired JSON keys.
+
+| Previous input | New input |
+| --- | --- |
+| `OneRosterGeneratorConfig` | `DistrictConfig` for one district or `FileSetConfig` for an exchange |
+| `districtNames`, `districtDefaults` | One `district` object with `name` and optional `sourcedId` per recipe. Group recipes in `districts` for one exchange. |
+| `schoolNames`, `schoolDefaults` | Exact `schools` list under its district. Include an empty object for each unnamed school, or use only `schoolCount`. |
+| `counts.studentsPerSchool` and similar targets | `defaults.counts.students`, `teachers`, `admins`, `courses`, `classes` and `parentsPerStudent`. Use `schools[i].counts` for overrides. |
+| `gradeBands`, parallel course arrays | `grades` and `courses` under defaults or a school. Each course groups `title`, `subjects`, `sections` and `terms`. |
+| `schoolYear` and flat term fields | `calendar` with an array of named `terms` |
+| `mode`, `files` | Second argument in TypeScript or CLI flags `--mode` and `--files` |
+
+Keep the original database path in `ONEROSTER_WEB_DB`. On first open the harness backs up a version 2 database to a sibling file ending in `.v2-backup` and migrates its saved records transactionally. Preserve the backup. To inspect an original database with the previous release, point that release at a copy of the backup. Historical settings may be unknown. The saved rows, reservations reconstructed from available revisions, ZIPs and receiver observations remain the evidence for earlier runs. Never rebuild old identities from a recipe.
+
+## Replay a transfer and arrival
+
+Download **Simulation JSON** from a saved revision under **Roster changes** or use the packaged `examples/transfer.json`. The example moves `student-1` from school `002` to `003` on October 1, then adds one student at `003` on October 2. From a project with the generator and CLI installed, run the following commands.
 
 ```sh
-pnpm add -D @nicelion/oneroster-ts @nicelion/oneroster-generator
+cp node_modules/@nicelion/oneroster-generator/examples/transfer.json simulation.json
+pnpm exec oneroster replay simulation.json --out final.zip
+pnpm exec oneroster validate final.zip
 ```
-
-Use a fixed seed and explicit IDs for the organizations your test will look up. This example creates four students at East and two at West. Both schools share the same teacher and course counts.
 
 ```ts
-import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-generator";
+import { readFileSync } from "node:fs";
+import { runSimulation } from "@nicelion/oneroster-generator";
 
-const settings: OneRosterGeneratorConfig = {
-  seed: 42,
-  districtDefaults: [{ name: "Lake District", sourcedId: "001" }],
-  schoolDefaults: [
-    { name: "East School", sourcedId: "002", domain: "east.example" },
-    { name: "West School", sourcedId: "003", counts: { studentsPerSchool: 2 } }
-  ],
-  counts: {
-    schoolsPerDistrict: 2,
-    studentsPerSchool: 4,
-    teachersPerSchool: 1,
-    adminsPerSchool: 0,
-    parentsPerStudent: 0,
-    coursesPerSchool: 1,
-    classesPerSchool: 1
-  },
-  courseNames: ["Science"],
-  gradeBands: ["09"]
-};
-
-const district = generateOneRosterFileSet(settings);
-const api = createOneRoster({ version: "1.2" });
-const zip = api.write(district, "zip");
-if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
-console.log(district.files["users.csv"]?.rows.length); // 8 users, including 2 teachers
+const result = runSimulation(JSON.parse(readFileSync("simulation.json", "utf8")));
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+for (const step of result.data.steps) console.log(step.resolvedOperations, step.summary);
+console.log(result.data.final.revisionId);
 ```
 
-Counts are targets. Named schools and districts establish minimums. For example, to generate just one school, set `schoolsPerDistrict: 1` and supply one school name. The default is two schools per district.
+The [simulation document](./api/interfaces/Simulation.md) has `schemaVersion: 1`, `versions`, `start` and ordered `steps`. Copy [simulationVersions](./api/variables/simulationVersions.md) when authoring a new document. Keep the exact generator, CSV binding and Faker versions when sharing it. Version mismatches fail before execution.
 
-| Setting | When to use it |
-| --- | --- |
-| `seed` | Repeat a test with the same settings and package version. Defaults to 42. |
-| `districtNames`, `schoolNames` | Supply display names and let the generator allocate IDs. |
-| `districtDefaults`, `schoolDefaults` | Override IDs and assign a school to a district by `districtName`. School settings can override global counts, grades, courses, and email domain. |
-| `idPrefixes` | Change generated ID prefixes, for example `{ student: "pupil" }`. |
-| `schoolYear` | Set the year, school year dates, and term dates together. Use date strings such as `"2026-09-01"`. |
-| `systemName`, `systemCode` | Identify your synthetic publisher in the generated manifest. |
+Start with `{ kind: "generate", config }` or `{ kind: "snapshot", snapshot }`. A harness download starts at the saved baseline or the most recent revision lacking complete replay metadata. Each [step](./api/interfaces/SimulationStep.md) includes `effectiveDate`, UTC `modifiedAt` and ordered `operations`. Save `users.resolvedIds` with group criteria to verify selections. Optional `expect` counts are keyed by filename, for example `{"users.csv":{"added":1}}`. Only supplied fields are checked. Use `expectRevisionId` to check the full digest.
+
+Invalid input returns diagnostics. A valid execution reports unmet expectations separately in `mismatches`. Either failure exits the CLI with status 1. Compare parsed rows for replay equivalence and keep the original ZIP for exact retries. Receiver observations remain separate.
+
+## Export changes between snapshots
+
+Use [generateDelta](./api/functions/generateDelta.md) for two saved snapshots or `district.deltaSince(previous)` for a session. The receiver must have the records in the earlier snapshot. The revisions can be several scenarios apart.
+
+```ts
+import { generateDelta, type Snapshot } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function exportChanges(previous: Snapshot, current: Snapshot) {
+  const delta = generateDelta(previous, current);
+  if (!delta.valid) throw new Error(JSON.stringify(delta.diagnostics));
+  const receiver = createOneRoster({ version: "1.2", receiverSnapshot: previous.roster });
+  return receiver.write(delta.data, "zip");
+}
+```
+
+Both snapshots must pass full validation. Comparing sibling branches or reversing the interval fails with `unrelated_revisions`. The generator checks the delta against the earlier roster. Additions, updates and ended assignments carry `active` with their latest modification time. Explicit removals and cascades carry the last complete row with `tobedeleted` and the deletion time. A missing timestamp or unexplained disappearance causes `missing_history`.
+
+Identical, reverted and newly added then removed rows contribute nothing. An omitted list and an empty list both produce a blank CSV field and compare as equal. Equal revisions and settings-only changes produce a manifest-only exchange. Store the ZIP and both revision IDs to retry with identical bytes.
 
 ## Test a partial delta
 
@@ -81,22 +292,221 @@ Generate a baseline and a second file set using identical district settings. Sup
 
 ```ts
 import { createOneRoster } from "@nicelion/oneroster-ts";
-import { generateOneRosterFileSet } from "@nicelion/oneroster-generator";
+import { generateFileSet } from "@nicelion/oneroster-generator";
 
-const settings = { seed: 17, counts: { studentsPerSchool: 5 } };
-const baseline = generateOneRosterFileSet(settings);
-const changes = generateOneRosterFileSet({
-  ...settings,
+const settings = { seed: 17, defaults: { counts: { students: 5 } } };
+const baseline = generateFileSet(settings);
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+const changes = generateFileSet(settings, {
   mode: "delta",
   files: ["users", "enrollments"]
 });
 
-const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline });
-const result = api.write(changes, "zip");
+if (!changes.valid) throw Error(JSON.stringify(changes.diagnostics));
+const api = createOneRoster({ version: "1.2", receiverSnapshot: baseline.data });
+const result = api.write(changes.data, "zip");
 if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
 console.log(result.referenceCheck); // receiver
 ```
 
-Selection happens after ID allocation. You can use `"users"` or `"users.csv"`. The generator omits empty files and throws for unsupported selectors. A partial bulk selection can fail validation if you leave out referenced files.
+Selection happens after ID allocation. You can use `"users"` or `"users.csv"`. The generator omits empty files and returns diagnostics for unsupported selectors. A partial bulk selection can fail validation if you leave out referenced files.
 
 Generated deltas include **every generated row in the selected files**, marked `active` with the fixed timestamp `2026-01-01T00:00:00.000Z`. To model a real change, save the baseline and [author only the changed rows](../../oneroster-ts/docs/deltas.md) with their original IDs and actual modification times. Changing counts and regenerating can shift ordinal IDs.
+
+## Check a receiver's error handling
+
+Use [`createInvalidExport`](./api/functions/createInvalidExport.md) only for tests. Start with the named CSVs or ZIP bytes returned by a successful binding write. The generator checks that exchange, changes a separate copy of its serialized cells, and parses the new artifact with the same reference policy.
+
+```ts
+import { createOneRoster } from "@nicelion/oneroster-ts";
+import { createInvalidExport } from "@nicelion/oneroster-generator";
+
+const binding = createOneRoster({ version: "1.2" });
+const zip = binding.write({
+  files: {
+    "orgs.csv": { mode: "bulk", rows: [
+      { sourcedId: "001", type: "district", name: "Lake" },
+      { sourcedId: "002", type: "school", name: "East", parentSourcedId: "001" }
+    ] }
+  }
+}, "zip");
+if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
+
+const fixture = createInvalidExport(zip.data, [{
+  kind: "missingReference", file: "orgs.csv", sourcedId: "002", field: "parentSourcedId"
+}]);
+if (!fixture.valid) throw new Error(JSON.stringify(fixture.diagnostics));
+console.log(fixture.data.expected, fixture.data.observed);
+console.log(binding.parse(fixture.data.artifact).valid); // false
+console.log(binding.parse(zip.data).valid); // true
+```
+
+Target a row by filename and exact `sourcedId`. Choose `duplicateId` to append a duplicate or `invalidRole` to replace its role. For `missingReference`, `missingRequiredField`, and `invalidDate`, also name the field. Each request must introduce a diagnostic at the expected file, record, field, severity and code. Additional diagnostics remain visible in `observed`.
+
+For deltas, pass `{ receiverSnapshot }` as the third argument to check references against a receiver. A missing target produces a `missing_reference` error. Standalone delta checks produce an `unresolved_reference` warning instead. An existing warning at that location cannot establish a new failure.
+
+A successful result means fixture setup succeeded. Store `data.artifact` separately with its source revision and `data.violations` for repeat delivery. An invalid source yields `invalid_fixture_source`. Missing, conflicting or ineffective targets yield `fixture_setup_failed` without an artifact. If rechecking missed a requested diagnostic, compare `expected` and `observed` on the failed result.
+
+## Fix one student among 500
+
+School overrides use zero-based positions within the requested count. Parents are numbered in student order across the school. The following example fixes the 250th student and their parent. The generator fills in missing values and updates links to the chosen IDs.
+
+```ts
+import {
+  createRecords, generateBaseline, generateStudents, generateParents, generateStaff, createCourse
+} from "@nicelion/oneroster-generator";
+
+const baseline = generateBaseline({
+  schools: [{
+    sourcedId: "east",
+    counts: { students: 500, parentsPerStudent: 1 },
+    overrides: {
+      students: [{ index: 249, sourcedId: "0017", grade: "12",
+        givenName: "Alex", familyName: "Lee", email: "A.Lee@example.org" }],
+      parents: [{ index: 249, givenName: "Ada" }]
+    }
+  }]
+});
+if (!baseline.valid) throw Error(JSON.stringify(baseline.diagnostics));
+
+const student = generateStudents({
+  school: "east", count: 1, grade: "10", parentsPerStudent: 0,
+  classIds: ["class-1-1"], overrides: [{ index: 0, givenName: "Sam" }]
+});
+const arrival = createRecords(baseline.data, student, "2025-10-01");
+if (!arrival.valid) throw Error(JSON.stringify(arrival.diagnostics));
+
+const parent = generateParents({ school: "east", count: 1, studentIds: ["0017"] });
+const staff = generateStaff({ school: "east", count: 1, role: "aide" });
+const course = createCourse({ orgSourcedId: "east", title: "Studio Art" });
+for (const operation of [parent, staff, course]) {
+  // Each example starts from the same roster.
+  const result = createRecords(arrival.data, operation, "2025-10-02");
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+}
+```
+
+Use `students`, `parents`, `teachers`, and `admins` override lists for baseline generation. Each entry can fix the sourced ID, given and family names, email and username. Students also accept a grade offered by their school. Duplicate or out-of-range positions, conflicting IDs and rejected address collisions return diagnostics. Explicit addresses never receive an automatic suffix. Supplying a name still consumes its random draw, keeping the following names stable.
+
+## Create individual records
+
+`createRecords` accepts a snapshot or a complete bulk roster with effective settings and optional historical reservations. The settings identify schools by sourced ID. It returns a detached roster, settings and updated reservations. Pass that result to the next call to build on the same records. This low-level function does not commit a revision.
+
+Student arrivals use the school parent count unless overridden. Only requested classes receive enrollments. An effective date starts each new role and enrollment, and the latest active class term supplies the enrollment end date. A parent arrival links each new parent and each listed student in both directions. Student, parent and staff requests accept indexed overrides within their own count.
+
+For other entities use `createOrganization` for a district, `createSchool`, `createSchoolYear`, `createTerm`, `createCourse`, `createClass`, `createRole` or `createEnrollment`. Supply authored bulk fields, including existing references and any assignment dates. The builder determines the organization or session type. Omit `sourcedId` to allocate an ID. Each builder returns a JSON-serializable request. Applying it checks the complete file set before returning records.
+
+## Transfer a student or change classes
+
+Use a saved snapshot to keep the same user ID, username and email during a move.
+
+```ts
+import { applyScenario, generateBaseline } from "@nicelion/oneroster-generator";
+
+const source = unwrap(generateBaseline({ schools: [{ sourcedId: "east" }, { sourcedId: "west" }] }));
+const preview = unwrap(applyScenario(source, {
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [{
+    kind: "school-transfer", userId: "student-1", sourceSchoolId: "east",
+    destinationSchoolId: "west", destinationClassIds: ["class-2-1"]
+  }]
+}));
+console.log(preview.changes, preview.createdIds);
+```
+
+The transfer ends active student roles and active class assignments at East. It changes the primary school to West and creates a new primary student role. Omit `destinationClassIds` or pass `[]` to start without classes. A return transfer preserves the dates of the previous East membership and makes that old primary role secondary.
+
+Use `{ kind: "class-placement", userId, schoolId, role, classIds }` to place an active student or eligible staff member in one or more classes. Use `{ kind: "class-enrollment-change", userId, sourceEnrollmentId, destinationClassId }` to end one active student enrollment and start another in the same school.
+
+Starts are inclusive and ends are exclusive. Each chosen class must have a term covering the effective date at the selected school. New enrollments run to the latest end among terms active that day. Duplicate classes, overlapping enrollments for the same role, multiple transfers for one student and ending an assignment on its start date fail the whole scenario.
+
+## Review and commit an access change
+
+```ts
+import { createDistrict, type Result } from "@nicelion/oneroster-generator";
+
+function unwrap<T>(result: Result<T>): T {
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  return result.data;
+}
+
+const session = unwrap(createDistrict());
+const userId = session.current.roster.files["users.csv"]!.rows[0]!.sourcedId;
+const proposal = unwrap(session.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{ kind: "access", userId, enabledUser: "false" }]
+}));
+console.log(proposal.changes, proposal.summary["users.csv"]);
+const saved = unwrap(session.commit(proposal));
+```
+
+Use `applyScenario(snapshot, scenario)` for the same preview without a session. Discarding it has no effect. An access change preserves roles and enrollments. Choose an existing user and a different setting only once per batch. Supply a calendar date and a UTC timestamp with milliseconds. Neither can precede the corresponding value on the source revision.
+
+Each preview includes resolved operations and newly reserved IDs in input order. Counts include unchanged records. Comparison ignores object key order and preserves list order. The proposed snapshot retains each changed row's latest timestamp separately from the bulk data.
+
+Commit replays the entire scenario against the exact source revision and checks the complete proposal. A different branch can have the same revision number and still cause `stale_preview`. An inconsistent proposal causes `altered_preview`. Use `session.apply(scenario)` for immediate commit. Any failed operation or full roster validation leaves the session, settings and ID reservations unchanged.
+
+### Review and replay a group
+
+`selectUsers(roster, selection, effectiveDate)` resolves a group on a complete bulk roster. For a specific operation, use its preview to include operation eligibility and any earlier changes in the same scenario.
+
+```ts
+const district = unwrap(createDistrict({
+  schools: [{ sourcedId: "east", grades: ["09"], counts: { students: 10 } }]
+}));
+const group = unwrap(district.preview({
+  effectiveDate: "2025-10-02",
+  modifiedAt: "2025-10-02T12:00:00.000Z",
+  operations: [{
+    kind: "access", enabledUser: "false",
+    users: { schoolId: "east", role: "student", grade: "09", count: 2, seed: 7 }
+  }]
+}));
+console.log(group.resolvedOperations, group.changes);
+const replay = { ...group.scenario, operations: group.resolvedOperations };
+const snapshot = unwrap(district.commit(group));
+```
+
+Save `replay` with the source revision and resulting snapshot. Each selection contains both the criteria and ordered `resolvedIds`. Applying it to the same starting records recomputes the selection and rejects any difference with `selection_mismatch`.
+
+Use `ids: ["001", "002"]` in place of `count` and `seed` to preserve explicit order. Each person must have a role active on the effective date, including its start and excluding its end. Optional `orgId`, `schoolId` and `role` must match the same assignment. A school must be a school organization. The optional grade matches any grade on the user.
+
+Grade advancement samples only students whose current grades all have a next grade. Explicitly selecting a student in the final grade returns `graduation_required`. Use a separate scenario to delete a selected user or active membership after advancement, graduation or departure.
+
+For the web departure picker, use `{ schoolId: "east", role: "student", grade: "09", count: 2, order: "sourcedId" }`. This selects the first two eligible IDs in ascending UTF-16 order. The submitted criteria and the resolved IDs survive replay. To sample instead, replace `order` with an integer `seed`.
+
+Sampling for access excludes users already at the requested setting. Eligible IDs are sorted by UTF-16 code units, then ranked by ascending SHA-256 digest of UTF-8 `JSON.stringify(["oneroster-selection-v1", seed, id])`. Take the first `count` people without replacement. Duplicate IDs, ineligible explicit choices and insufficient candidates fail the whole scenario.
+
+### Create a school and admit five students
+
+Use a temporary name to reference the new school before you know its sourced ID.
+
+```ts
+import { createDistrict, generateStudents, openDistrict, type Result } from "@nicelion/oneroster-generator";
+
+function unwrap<T>(result: Result<T>) {
+  if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+  return result.data;
+}
+
+const district = unwrap(createDistrict({ defaults: { counts: { parentsPerStudent: 0 } } }));
+const preview = unwrap(district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [
+    { kind: "create-school", ref: "newWest", name: "West Annex", abbreviation: "WA" },
+    generateStudents({ school: { ref: "newWest" }, count: 5 })
+  ]
+}));
+console.log(preview.summary, preview.resolvedOperations, preview.createdIds);
+const saved = unwrap(district.commit(preview));
+const resumed = unwrap(openDistrict(JSON.parse(JSON.stringify(saved))));
+```
+
+The new school belongs to the current district and inherits its defaults. Supply an abbreviation if templates need one. Omit `sourcedId` for automatic allocation. This scenario adds five users and five dated student roles without generating a class schedule. The resolved school operation and arrivals carry the permanent school ID. Keep the original scenario for commit and the resolved operations for replay against the same source.
+
+A string identifies a saved record. A `{ ref: "name" }` object identifies one earlier creation in this batch. Arrival schools and transfer destinations accept school references. In `create-school-year`, set `ref` on the year or individual terms. A `copy-class-schedule` destination with `kind: "created"` accepts an optional `yearId: { ref: "next" }` and named terms such as `destinationTerms: [{ ref: "fall" }]` alongside zero-based indexes.
+
+Names share one namespace and expire at the end of the scenario. Missing or forward references produce `unknown_reference`, repeated declarations produce `duplicate_reference`, and an incompatible entity produces `wrong_reference_kind`. All three reject the entire batch.

@@ -1,101 +1,98 @@
-import type { Roster } from '#lib/roster.js';
-import { exportFiles, type ExportFile } from '#lib/export-selection.js';
+import {
+	applyScenario,
+	compareRosters,
+	type GeneratorDiagnostic,
+	type Preview,
+	type Snapshot
+} from '@nicelion/oneroster-generator';
+import { dependencyOrder, generatorOperation } from './generator-operations';
+import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
+import { exportFiles } from '#lib/export-selection.js';
 import type {
-	AccessChange,
 	RosterRecordChange,
+	RosterScenario,
 	RosterScenarioInput
 } from '#lib/roster-scenario.js';
-import { applyClassPlacement } from './apply-class-placement';
-import { applyDistrictDeparture } from './apply-district-departure';
-import { advanceGrades } from './apply-grade-progression';
-import { applyRosterArrival } from './apply-roster-arrival';
-import { copyClassSchedule, createSchoolYear } from './apply-school-year-scenario';
-import { applyStaffRoleChange } from './apply-staff-role-change';
-import { RosterInputError, validateRoster } from './district-roster';
-import { planRosterDepartures } from './plan-roster-departures';
-import { applyClassEnrollmentChange, applySchoolTransfer } from './student-movements';
-import { validateRosterOperationConflicts } from './roster-operation-conflicts';
+import { RosterInputError } from './district-roster';
+import { selectDistrictDepartures } from './apply-district-departure';
+import { terminalGrade } from '#lib/grade-progression.js';
 
-export function applyRosterScenario(source: Roster, input: RosterScenarioInput) {
+type FormOperation = RosterScenario['operations'][number];
+
+// Add the form's labels and selected IDs only after a rejected transition.
+// Public diagnostics deliberately omit roster values.
+function formDiagnostic(issue: GeneratorDiagnostic, operations: FormOperation[]) {
+	const op = issue.operationIndex === undefined ? undefined : operations[issue.operationIndex];
+	if (!op) return issue.message;
+	if (op.kind === 'advance-grade' || op.kind === 'graduation') {
+		const index = Number(issue.path?.match(/ids\[(\d+)\]$/)?.[1]);
+		if (issue.code === 'graduation_required')
+			return `Grade ${terminalGrade} requires an explicit Graduation choice for ${op.userIds[index]}.`;
+		if (issue.code === 'ineligible_user')
+			return `Choose students with an active student role on the Effective date. Choose Grade ${terminalGrade} students for Graduation.`;
+	}
+	if (issue.code === 'operation_conflict') {
+		if (op.kind === 'departure') {
+			const labels = {
+				'school-transfer': 'School transfer',
+				'class-placement': 'Class placement',
+				'class-enrollment-change': 'Class enrollment change',
+				'staff-role-change': 'Staff role change',
+				access: 'Access-only change'
+			};
+			const related = operations.flatMap((other) =>
+				'userId' in other && op.selectedUserIds.includes(other.userId)
+					? [other.userId + ' · District departure · ' + labels[other.kind]]
+					: []
+			);
+			if (related.length) return related.join(', ') + '. ' + issue.message;
+		}
+		if ('userId' in op) return op.userId + ' · ' + issue.message;
+	}
+	return [issue.path, issue.message].filter(Boolean).join(' · ');
+}
+
+export function applyRosterScenario(
+	previous: Snapshot,
+	input: RosterScenarioInput,
+	modifiedAt: string
+) {
+	const source = rosterRows(previous.roster);
+	const dates = { effectiveDate: input.effectiveDate, modifiedAt };
 	if (!input.operations.length) throw new RosterInputError('Select at least one operation.');
 
-	const { operations, departingUserIds } = planRosterDepartures(source, input);
-	validateRosterOperationConflicts(source, operations);
-	const dataset = structuredClone(source);
-	const calendars = operations.filter((operation) => operation.kind === 'create-school-year');
-	if (calendars.length > 1) throw new RosterInputError('Create only one school year per scenario.');
-	const createdCalendar = calendars[0] && createSchoolYear(dataset, calendars[0]);
-	for (const operation of operations) {
-		if (operation.kind === 'copy-class-schedule') {
-			copyClassSchedule(dataset, operation, createdCalendar);
-		}
-	}
-	for (const operation of operations) {
-		switch (operation.kind) {
-			case 'create-school-year':
-			case 'copy-class-schedule':
-			case 'departure':
-			case 'graduation':
-				break;
-			case 'access':
-				applyAccessChange(dataset, operation);
-				break;
-			case 'class-placement':
-				applyClassPlacement(source, dataset, operation, input.effectiveDate);
-				break;
-			case 'class-enrollment-change':
-				applyClassEnrollmentChange(dataset, operation, input.effectiveDate);
-				break;
-			case 'school-transfer':
-				applySchoolTransfer(dataset, operation, input.effectiveDate);
-				break;
-			case 'arrival':
-				applyRosterArrival(dataset, operation, input.effectiveDate);
-				break;
-			case 'staff-role-change':
-				applyStaffRoleChange(source, dataset, operation, input.effectiveDate);
-				break;
-			case 'advance-grade':
-				advanceGrades(source, dataset, operation, input.effectiveDate);
-				break;
-		}
-	}
-	if (departingUserIds.length)
-		applyDistrictDeparture(dataset, departingUserIds, input.effectiveDate);
-
-	validateRoster(dataset);
-	return { dataset, operations };
-}
-
-function applyAccessChange(dataset: Roster, operation: AccessChange) {
-	const user = dataset.users.find(({ sourcedId }) => sourcedId === operation.userId);
-	if (!user) throw new RosterInputError('Choose a user from this roster.');
-	const enabled = operation.enabledUser === 'true';
-	if (user.enabledUser === enabled) {
-		const access = enabled ? 'enabled' : 'disabled';
+	const operations = input.operations.map((op) =>
+		op.kind === 'departure'
+			? { ...op, selectedUserIds: selectDistrictDepartures(source, op, input.effectiveDate) }
+			: op
+	);
+	const ordered = dependencyOrder(operations);
+	const result = applyScenario(previous, { ...dates, operations: ordered.map(generatorOperation) });
+	if (!result.valid)
 		throw new RosterInputError(
-			`${user.givenName} ${user.familyName} already has access ${access}.`
+			result.diagnostics.map((issue) => formDiagnostic(issue, ordered)).join(' ')
 		);
-	}
-	user.enabledUser = enabled;
+	const preview = result.data;
+	return {
+		dataset: rosterRows(preview.snapshot.roster),
+		snapshot: preview.snapshot,
+		operations,
+		generatorScenario: preview.scenario,
+		resolvedOperations: preview.resolvedOperations,
+		summary: preview.summary,
+		changes: displayChanges(preview.changes)
+	};
 }
-
-type RosterRow = Roster[ExportFile][number];
 
 export function rosterRecordChanges(source: Roster, next: Roster) {
-	return exportFiles.flatMap((file) => {
-		const afterById = new Map<string, RosterRow>(next[file].map((row) => [row.sourcedId, row]));
-		const changes: RosterRecordChange[] = [];
-		for (const before of source[file]) {
-			const after = afterById.get(before.sourcedId);
-			afterById.delete(before.sourcedId);
-			if (JSON.stringify(before) !== JSON.stringify(after)) {
-				changes.push({ file, sourcedId: before.sourcedId, before, after } as RosterRecordChange);
-			}
-		}
-		for (const [sourcedId, after] of afterById) {
-			changes.push({ file, sourcedId, after } as RosterRecordChange);
-		}
-		return changes;
-	});
+	const { changes } = compareRosters(bulkFiles(source), bulkFiles(next));
+	return displayChanges(changes);
+}
+
+function displayChanges(changes: Preview['changes']) {
+	return exportFiles.flatMap((file) =>
+		changes
+			.filter((change) => change.file === file + '.csv')
+			.map((change) => ({ ...change, file }) as RosterRecordChange)
+	);
 }

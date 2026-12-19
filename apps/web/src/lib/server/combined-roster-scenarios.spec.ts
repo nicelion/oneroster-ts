@@ -1,3 +1,5 @@
+import { rosterRows } from '#lib/roster.js';
+import { applyScenario, type Scenario } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +7,7 @@ import { parseRoster } from '../../../tests/parse-roster';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { defaultCalendar, type DistrictProfile } from '#lib/district-profile.js';
 import { createDistrictProfile, listDistrictProfiles } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
+import { generateDistrictBaseline, savedBaseline } from './district-roster';
 import { getExportZip, saveBaseline, saveBulkExport } from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
@@ -49,7 +51,7 @@ function createBaseline(openSectionFor?: string) {
 	};
 	createDistrictProfile(profile);
 	const [{ id }] = listDistrictProfiles();
-	const baseline = generateDistrictBaseline(profile);
+	const baseline = rosterRows(structuredClone(generateDistrictBaseline(profile).roster));
 	if (openSectionFor) {
 		const [, openSection] = baseline.classes.filter(
 			({ schoolSourcedId }) => schoolSourcedId === sourceSchoolId
@@ -59,7 +61,7 @@ function createBaseline(openSectionFor?: string) {
 				userSourcedId !== openSectionFor || classSourcedId !== openSection.sourcedId
 		);
 	}
-	saveBaseline(id, baseline);
+	saveBaseline(id, savedBaseline(profile, baseline));
 	return { id, baseline: getRosterSnapshot(id, 1)!.dataset };
 }
 
@@ -184,8 +186,7 @@ test('advances and transfers the same student in one revision while retaining th
 	const newRole = {
 		userSourcedId: userId,
 		orgSourcedId: destinationSchoolId,
-		beginDate: effectiveDate,
-		endDate: undefined
+		beginDate: effectiveDate
 	};
 	const newEnrollment = {
 		userSourcedId: userId,
@@ -202,6 +203,8 @@ test('advances and transfers the same student in one revision while retaining th
 		{ file: 'enrollments', after: newEnrollment }
 	]);
 
+	const addedRole = preview.changes.find((row) => row.file === 'roles' && !row.before);
+	expect(addedRole?.file === 'roles' && addedRole.after?.endDate).toBeUndefined();
 	const exported = saveAndExport(id, preview);
 	expect(exported.users.filter(({ sourcedId }) => sourcedId === userId)).toMatchObject([student]);
 	expect(exported.users).toContainEqual(
@@ -209,7 +212,7 @@ test('advances and transfers the same student in one revision while retaining th
 	);
 	expect(exported.roles.filter(({ userSourcedId }) => userSourcedId === userId)).toMatchObject([
 		{ ...previousRole, endDate: effectiveDate },
-		newRole
+		{ ...newRole, endDate: undefined }
 	]);
 	expect(
 		exported.enrollments.filter(({ userSourcedId }) => userSourcedId === userId)
@@ -401,4 +404,127 @@ test('rejects adding a class for a person selected for District departure regard
 		).toThrow(/student-1.*District departure.*Class placement/i);
 	}
 	expect(listRosterRevisions(id)).toEqual([{ revision: 1 }]);
+});
+
+test('reviews and retries a whole rollover against one source, then exports both school years', () => {
+	const { id, baseline } = createBaseline();
+	const source = getRosterSnapshot(id)!.snapshot;
+	const effectiveDate = '2027-08-01';
+	const calendar = {
+		kind: 'create-school-year',
+		title: '2027–2028',
+		startDate: effectiveDate,
+		endDate: '2028-07-01',
+		terms: [{ title: 'Fall', startDate: effectiveDate, endDate: '2027-12-20' }]
+	} as const;
+	const copy = {
+		kind: 'copy-class-schedule',
+		sourceYearId: baseline.academicSessions.find((row) => row.type === 'schoolYear')!.sourcedId,
+		destination: {
+			kind: 'created',
+			termMappings: [
+				{
+					sourceTermId: baseline.academicSessions.find((row) => row.type === 'term')!.sourcedId,
+					destinationTerms: [0]
+				}
+			]
+		}
+	} as const;
+	const schedule = previewRosterScenario(
+		id,
+		{ effectiveDate, operations: [copy, calendar] },
+		modifiedAt
+	);
+	const [north, south] = schedule.changes
+		.filter((row) => row.file === 'classes')
+		.map((row) => row.sourcedId);
+	const transfer = {
+		kind: 'school-transfer',
+		userId: 'student-1',
+		sourceSchoolId,
+		destinationSchoolId,
+		destinationClassIds: [south]
+	} as const;
+	const student = {
+		kind: 'class-placement',
+		userId: 'student-2',
+		schoolId: sourceSchoolId,
+		role: 'student',
+		classIds: [north]
+	} as const;
+	const teacher = { ...student, userId: 'teacher-1', role: 'teacher' } as const;
+	const gradeOrder = ['09', '10', '11', '12'];
+	const userIds = ['student-1', 'student-2'];
+	const input = {
+		effectiveDate,
+		operations: [
+			copy,
+			calendar,
+			transfer,
+			{ kind: 'advance-grade', userIds },
+			student,
+			teacher,
+			{ kind: 'graduation', userIds: ['student-4'] }
+		]
+	} as const;
+	const scenario: Scenario = {
+		effectiveDate,
+		modifiedAt,
+		operations: [
+			calendar,
+			copy,
+			transfer,
+			{ kind: 'advance-grade', users: { ids: userIds }, gradeOrder },
+			student,
+			teacher,
+			{ kind: 'graduation', users: { ids: ['student-4'] }, gradeOrder }
+		]
+	};
+	const result = applyScenario(source, scenario);
+	if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+	const preview = previewRosterScenario(id, input, modifiedAt);
+	expect(preview.snapshot).toEqual(result.data.snapshot);
+	expect(preview.summary).toEqual(result.data.summary);
+	expect(preview.summary).toMatchObject({
+		'users.csv': { updated: 3, added: 0 },
+		'roles.csv': { updated: 2, added: 1 },
+		'enrollments.csv': { added: 3, updated: 0 },
+		'classes.csv': { added: 2 }
+	});
+
+	const invalid = { ...teacher, classIds: [south] };
+	expect(
+		applyScenario(source, { ...scenario, operations: [...scenario.operations, invalid] })
+	).toMatchObject({
+		valid: false,
+		diagnostics: [{ code: 'invalid_class', operationIndex: 7 }]
+	});
+	expect(() =>
+		previewRosterScenario(
+			id,
+			{ effectiveDate, operations: [...input.operations, invalid] },
+			modifiedAt
+		)
+	).toThrow('destination class');
+	expect(getRosterSnapshot(id)!.snapshot).toEqual(source);
+	const retry = previewRosterScenario(id, input, modifiedAt);
+	expect(retry).toEqual(preview);
+	const parsed = saveAndExport(id, retry);
+	expect(getRosterSnapshot(id)).toMatchObject({
+		generatorScenario: scenario,
+		resolvedOperations: result.data.resolvedOperations,
+		snapshot: result.data.snapshot
+	});
+	expect(parsed.users.map((row) => row.sourcedId)).toEqual(
+		baseline.users.map((row) => row.sourcedId)
+	);
+	expect(parsed.users).toContainEqual(
+		expect.objectContaining({ sourcedId: 'student-4', enabledUser: false })
+	);
+	expect(parsed.enrollments.slice(0, baseline.enrollments.length)).toEqual(baseline.enrollments);
+	expect(parsed.enrollments.slice(baseline.enrollments.length)).toMatchObject([
+		{ userSourcedId: 'student-1', classSourcedId: south },
+		{ userSourcedId: 'student-2', classSourcedId: north },
+		{ userSourcedId: 'teacher-1', classSourcedId: north }
+	]);
 });

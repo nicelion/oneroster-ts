@@ -2,24 +2,30 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
+	import IdFormat from './IdFormat.svelte';
 	import EmailTemplates from './EmailTemplates.svelte';
 	import {
 		blankSchool,
-		calendarFields,
-		calendarKeys,
 		countKeys,
 		coursePlanClassCount,
 		isCoursePlanCount,
 		prefixKeys,
 		rosterCounts,
 		schoolGradeLevels,
-		sourcedIdPrefixes,
 		type DistrictProfile
 	} from './district-profile';
 
 	let { initial, error }: { initial: DistrictProfile<string>; error?: string } = $props();
 	let districtAbbreviation = $state(untrack(() => initial.abbreviation ?? ''));
 	let schools = $state(untrack(() => initial.schools.map((school) => ({ ...school }))));
+	let terms = $state(
+		untrack(() =>
+			initial.calendar.terms.map((term) => ({
+				...term,
+				selected: initial.classTerms?.includes(term.title) ?? false
+			}))
+		)
+	);
 	let saving = $state(false);
 </script>
 
@@ -81,19 +87,80 @@
 			End dates are the first day outside the school year or term.
 		</p>
 		<div class="mt-4 grid gap-3 sm:grid-cols-3">
-			{#each calendarKeys as key (key)}
-				<label class="block text-sm font-medium">
-					{calendarFields[key].label}
-					<input
-						class="form-input"
-						name="calendar.{key}"
-						type={calendarFields[key].type}
-						value={initial.calendar[key]}
+			<label>
+				School year name<input
+					required
+					class="form-input"
+					name="calendar.title"
+					value={initial.calendar.title}
+				/>
+			</label>
+			<label>
+				School year start<input
+					required
+					class="form-input"
+					type="date"
+					name="calendar.startDate"
+					value={initial.calendar.startDate}
+				/>
+			</label>
+			<label>
+				School year end<input
+					required
+					class="form-input"
+					type="date"
+					name="calendar.endDate"
+					value={initial.calendar.endDate}
+				/>
+			</label>
+		</div>
+		{#each terms as term, i (term)}
+			<fieldset class="mt-4 grid gap-3 sm:grid-cols-3">
+				<legend class="font-semibold">Term {i + 1}</legend>
+				<label>
+					Term name<input
 						required
+						class="form-input"
+						name="calendar.termTitle"
+						bind:value={term.title}
 					/>
 				</label>
-			{/each}
-		</div>
+				<label>
+					Term start<input
+						required
+						class="form-input"
+						type="date"
+						name="calendar.termStartDate"
+						bind:value={term.startDate}
+					/>
+				</label>
+				<label>
+					Term end<input
+						required
+						class="form-input"
+						type="date"
+						name="calendar.termEndDate"
+						bind:value={term.endDate}
+					/>
+				</label>
+				{#if terms.length > 1}
+					<label class="sm:col-span-2">
+						<input type="checkbox" name="classTerm" value={i} bind:checked={term.selected} /> Assign
+						classes to {term.title || 'this term'} by default
+					</label>
+					<button type="button" class="secondary-button" onclick={() => terms.splice(i, 1)}>
+						Remove term
+					</button>
+				{/if}
+			</fieldset>
+		{/each}
+		<button
+			type="button"
+			class="secondary-button mt-4"
+			onclick={() => terms.push({ title: '', startDate: '', endDate: '', selected: false })}
+		>
+			Add term
+		</button>
 	</section>
 
 	<section
@@ -239,16 +306,15 @@
 			</label>
 
 			<fieldset class="border-t border-slate-200 pt-1">
-				<legend class="pr-3 font-semibold">sourcedId prefixes</legend>
+				<legend class="pr-3 font-semibold">sourcedId formats</legend>
 				<p class="mt-1 text-sm text-slate-600">
-					Leave a prefix blank to use the generator default.
+					Leave a prefix blank for defaults. Sequences start at 1. Padding sets the minimum digit
+					count. Templates require {'{sequence}'} and can include {'{year}'}, {'{districtAbbreviation}'}
+					or {'{schoolAbbreviation}'} when available.
 				</p>
 				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 					{#each prefixKeys as key (key)}
-						<label class="block text-sm font-medium">
-							{sourcedIdPrefixes[key]} prefix
-							<input class="form-input" name="prefix.{key}" value={initial.idPrefixes[key] ?? ''} />
-						</label>
+						<IdFormat entity={key} {initial} />
 					{/each}
 				</div>
 			</fieldset>

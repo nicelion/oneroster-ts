@@ -1,3 +1,6 @@
+import { createOneRoster } from '@nicelion/oneroster-ts';
+import { exportSimulation } from './simulation';
+import { applyScenario, generateBaseline, runSimulation } from '@nicelion/oneroster-generator';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,8 +12,16 @@ import {
 	getDistrictProfile,
 	listDistrictProfiles
 } from './district-profiles';
-import { generateDistrictBaseline } from './district-roster';
-import { getExportZip, readExportPreview, saveBaseline, saveBulkExport } from './roster-exports';
+import { generateDistrictBaseline, districtConfig } from './district-roster';
+import {
+	saveDeltaExport,
+	listExports,
+	getBulkOmissionUsers,
+	getExportZip,
+	readExportPreview,
+	saveBaseline,
+	saveBulkExport
+} from './roster-exports';
 import { previewRosterScenario, saveRosterScenario } from './roster-scenarios';
 import { getRosterSnapshot, listRosterRevisions } from './roster-snapshots';
 
@@ -72,6 +83,12 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 	const modifiedAt = '2026-12-01T18:30:00.000Z';
 	const preview = previewRosterScenario(id, { effectiveDate, operations }, modifiedAt);
 
+	const generated = generateBaseline(districtConfig(profile));
+	if (!generated.valid) throw Error('Expected a valid baseline');
+	expect(baseline.snapshot).toEqual(generated.data);
+	const transition = applyScenario(generated.data, { effectiveDate, modifiedAt, operations });
+	if (!transition.valid) throw Error('Expected a valid proposal');
+	expect(preview.snapshot).toEqual(transition.data.snapshot);
 	expect(preview).toMatchObject({ sourceRevision: 1, effectiveDate, modifiedAt, operations });
 	expect(preview.changes).toEqual([
 		{
@@ -87,6 +104,10 @@ test('previews, saves, reopens, and exports a dated access-only change for a tea
 	expect(revision).toBe(2);
 	expect(getDistrictProfile(id)).toEqual(profile);
 	const reopened = getRosterSnapshot(id)!;
+	expect(reopened.snapshot).toEqual(transition.data.snapshot);
+	expect(reopened.generatorScenario).toEqual(transition.data.scenario);
+	expect(reopened.resolvedOperations).toEqual(operations);
+	expect(reopened.historicalSettingsUnknown).toBe(false);
 	expect(reopened).toMatchObject({
 		revision: 2,
 		scenario: { sourceRevision: 1, effectiveDate, modifiedAt, operations }
@@ -145,4 +166,108 @@ test('requires a refreshed preview and re-enables the same teacher without rewri
 	expect(downloadRoster(id, historical).dataset.users).toContainEqual(
 		expect.objectContaining({ sourcedId: teacher.sourcedId, enabledUser: false })
 	);
+});
+
+test('retains both delta revisions and the exact ZIP after later changes', () => {
+	const { id, baseline, teacher } = createBaseline();
+	function setAccess(day: number, userId: string, enabledUser: 'true' | 'false') {
+		const effectiveDate = '2026-10-0' + day;
+		const preview = previewRosterScenario(
+			id,
+			{ effectiveDate, operations: [{ kind: 'access', userId, enabledUser }] },
+			effectiveDate + 'T12:00:00.000Z'
+		);
+		saveRosterScenario(id, preview.token);
+	}
+	setAccess(1, teacher.sourcedId, 'false');
+	setAccess(2, 'student-1', 'false');
+	const exportId = saveDeltaExport(id, 1, 3);
+	const zip = getExportZip(id, exportId)!.zip;
+	const receiver = createOneRoster({ version: '1.2', receiverSnapshot: baseline.snapshot.roster });
+	const parsed = receiver.parse(zip);
+	if (!parsed.valid) throw Error(JSON.stringify(parsed.diagnostics));
+	expect(parsed.data.files['users.csv']?.rows).toHaveLength(2);
+	expect(getBulkOmissionUsers(id, 3)).toEqual([]);
+	setAccess(3, teacher.sourcedId, 'true');
+	expect(getExportZip(id, exportId)!.zip).toEqual(zip);
+	expect(listExports(id)).toMatchObject([{ id: exportId, previousRevision: 1, revision: 3 }]);
+	expect(readExportPreview(id, exportId, 'users.csv', 1, '')?.archive).toMatchObject({
+		previousRevision: 1,
+		revision: 3
+	});
+	expect(() => saveDeltaExport(id, 3, 2)).toThrow();
+});
+
+test('exports a transfer, arrival and group access change with the same saved records and selections', () => {
+	const { id, baseline } = createBaseline();
+	const schoolId = 'pine-middle';
+	const classIds = baseline.dataset.classes
+		.filter((row) => row.schoolSourcedId === schoolId)
+		.map((row) => row.sourcedId);
+	const effectiveDate = '2026-10-01';
+	const preview = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				{
+					kind: 'school-transfer',
+					userId: 'student-1',
+					sourceSchoolId: 'pine-elementary',
+					destinationSchoolId: schoolId,
+					destinationClassIds: classIds
+				},
+				{
+					kind: 'arrival',
+					group: 'student',
+					schoolId,
+					grade: '09',
+					count: 1,
+					parentsPerStudent: 0,
+					classIds
+				}
+			]
+		},
+		effectiveDate + 'T12:00:00.000Z'
+	);
+	saveRosterScenario(id, preview.token);
+	const group = previewRosterScenario(
+		id,
+		{
+			effectiveDate,
+			operations: [
+				{ kind: 'access', users: { ids: ['student-1', 'student-2'] }, enabledUser: 'false' }
+			]
+		},
+		effectiveDate + 'T13:00:00.000Z'
+	);
+	saveRosterScenario(id, group.token);
+	const simulation = exportSimulation(id, 3)!;
+	expect(simulation.start).toEqual({ kind: 'snapshot', snapshot: baseline.snapshot });
+	expect(simulation.steps[1].operations).toMatchObject([
+		{ users: { resolvedIds: ['student-1', 'student-2'] } }
+	]);
+	const replay = runSimulation(JSON.parse(JSON.stringify(simulation)));
+	if (!replay.valid) throw Error(JSON.stringify(replay.diagnostics));
+	expect(replay.data.mismatches).toEqual([]);
+	expect(replay.data.final).toEqual(getRosterSnapshot(id)!.snapshot);
+	expect(replay.data.steps.map((step) => step.summary)).toEqual([preview.summary, group.summary]);
+	expect(exportSimulation(id, 2)!.steps).toHaveLength(1);
+});
+
+test('preserves the generator snapshot and bulk manifest with generated organization IDs', () => {
+	const { profile } = createBaseline();
+	profile.name = 'Generated IDs';
+	profile.sourcedId = '';
+	for (const school of profile.schools) school.sourcedId = '';
+	createDistrictProfile(profile);
+	const { id } = listDistrictProfiles().find((row) => row.name === profile.name)!;
+	saveBaseline(id, generateDistrictBaseline(profile));
+	const generated = generateBaseline(districtConfig(profile));
+	if (!generated.valid) throw Error('Expected a valid baseline');
+	expect(getRosterSnapshot(id)!.snapshot).toEqual(generated.data);
+	const zip = getExportZip(id, saveBulkExport(id))!.zip;
+	const parsed = createOneRoster({ version: '1.2' }).parse(zip);
+	if (!parsed.valid) throw Error('Expected a valid export');
+	expect(parsed.data.manifest['source.systemCode']).toBeUndefined();
 });

@@ -1,3 +1,5 @@
+import { resolveConfig, type IdFormats } from '@nicelion/oneroster-generator';
+
 export const rosterCounts = {
 	studentsPerSchool: { label: 'Students', defaultValue: 100 },
 	teachersPerSchool: { label: 'Teachers', defaultValue: 10 },
@@ -29,24 +31,13 @@ export const emailRoles = {
 	parent: 'Parent'
 } as const;
 
-export const calendarFields = {
-	title: { label: 'School year name', type: 'text' },
-	startDate: { label: 'School year start', type: 'date' },
-	endDate: { label: 'School year end', type: 'date' },
-	termTitle: { label: 'Term name', type: 'text' },
-	termStartDate: { label: 'Term start', type: 'date' },
-	termEndDate: { label: 'Term end', type: 'date' }
-} as const;
-
-export type AcademicCalendar = Record<keyof typeof calendarFields, string>;
-export const calendarKeys = Object.keys(calendarFields) as (keyof AcademicCalendar)[];
+export type SessionDates = { title: string; startDate: string; endDate: string };
+export type AcademicCalendar = SessionDates & { terms: SessionDates[] };
 export const defaultCalendar: AcademicCalendar = {
 	title: '2026–2027',
 	startDate: '2026-08-01',
 	endDate: '2027-07-01',
-	termTitle: 'Fall Term',
-	termStartDate: '2026-08-01',
-	termEndDate: '2026-12-21'
+	terms: [{ title: 'Fall Term', startDate: '2026-08-01', endDate: '2026-12-21' }]
 };
 
 export type CountKey = keyof typeof rosterCounts;
@@ -82,6 +73,7 @@ export type CourseDetails = {
 	title: string;
 	subjects?: string[];
 	sections?: number;
+	terms?: string[];
 };
 
 export function parseCourseSubjects(value: string): string[] {
@@ -108,6 +100,8 @@ export type DistrictProfile<Value extends number | string = number> = {
 	sourcedId: string;
 	schools: SchoolProfile<Value>[];
 	calendar: AcademicCalendar;
+	idFormats?: IdFormats;
+	classTerms?: string[];
 	idPrefixes: Partial<Record<PrefixKey, string>>;
 	emailTemplates: Partial<Record<EmailRole, string>>;
 };
@@ -121,21 +115,19 @@ export function mapRosterCounts<Value>(
 	>;
 }
 
-export function defaultSectionCount(classCount: number, courseCount: number, index: number) {
-	return Math.floor(classCount / courseCount) + Number(index < classCount % courseCount);
+export function previewClasses(classes: number, courses: { sections?: number }[]) {
+	const result = resolveConfig({
+		schools: [{ counts: { classes }, courses: courses.map(({ sections }) => ({ sections })) }]
+	});
+	return result.valid ? result.data.schools[0] : undefined;
 }
 
 export function coursePlanClassCount({ counts, courseDetails }: SchoolProfile<string>) {
-	const courseCount = Number(counts.coursesPerSchool);
-	const classCount = Number(counts.classesPerSchool);
-	if (courseCount === 0) return 0;
-
-	// Replace the default allotment for each course with an explicit section count.
-	return (courseDetails ?? []).slice(0, courseCount).reduce((total, { sections }, index) => {
-		return sections === undefined
-			? total
-			: total - defaultSectionCount(classCount, courseCount, index) + sections;
-	}, classCount);
+	const courses = Array.from(
+		{ length: Number(counts.coursesPerSchool) },
+		(_, i) => courseDetails?.[i] ?? {}
+	);
+	return previewClasses(Number(counts.classesPerSchool), courses)?.counts.classes;
 }
 
 export function blankSchool(): SchoolProfile<string> {

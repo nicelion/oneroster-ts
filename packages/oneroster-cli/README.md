@@ -73,106 +73,26 @@ Flags override the corresponding global config values. The CLI creates missing o
 
 Use `--config` when you want repeatable named districts, schools, course names, grade bands, academic session dates, or ID prefixes.
 
-Named districts and schools are treated as minimum requested entities. For example, if `schoolNames` contains two schools but `counts.schoolsPerDistrict` would only create one school, the generator still creates both named schools. If the counts request more schools or districts than the named lists provide, the remaining entities are generated with faker data.
+Use a single district recipe or an object with a `districts` array of recipes. Each district has an exact `schools` list or a `schoolCount` for unnamed schools. Count flags override district defaults. Explicit school settings win. Use `--districts` to repeat a recipe without fixed IDs, or supply explicit recipes for distinct districts.
 
-Example `oneroster.config.json`:
+Save this example as `district.json` and run `pnpm exec oneroster generate --config district.json --out cedar.zip`.
 
 ```json
 {
-  "mode": "bulk",
-  "seed": 2026,
-  "files": ["academicSessions", "orgs", "courses", "classes", "users", "roles", "enrollments"],
-  "systemName": "Example SIS",
-  "systemCode": "example-sis",
-  "districtDefaults": [
-    {
-      "name": "North Valley District",
-      "sourcedId": "north-valley-district"
-    }
-  ],
-  "schoolNames": ["North Valley High School", "North Valley Middle School"],
-  "schoolDefaults": [
-    {
-      "name": "North Valley High School",
-      "sourcedId": "north-valley-high",
-      "districtName": "North Valley District",
-      "domain": "northvalley.example.edu",
-      "counts": {
-        "studentsPerSchool": 1500,
-        "teachersPerSchool": 32,
-        "adminsPerSchool": 6,
-        "parentsPerStudent": 2,
-        "coursesPerSchool": 8,
-        "classesPerSchool": 12
-      }
-    }
-  ],
-  "gradeBands": ["06", "07", "08", "09"],
-  "courseNames": ["Mathematics", "Science", "English Language Arts"],
-  "schoolYear": {
-    "title": "2025-2026",
-    "year": "2026",
-    "startDate": "2025-08-01",
-    "endDate": "2026-06-30",
-    "termTitle": "Fall Term",
-    "termStartDate": "2025-08-01",
-    "termEndDate": "2025-12-20"
+  "seed": 401,
+  "district": { "name": "Cedar Schools", "sourcedId": "001" },
+  "defaults": {
+    "emails": { "student": "{role}.{sourcedId}@{domain}" },
+    "counts": { "students": 1, "teachers": 1, "admins": 0, "parentsPerStudent": 0, "courses": 1, "classes": 2 }
   },
-  "counts": {
-    "districts": 1,
-    "schoolsPerDistrict": 2,
-    "studentsPerSchool": 50,
-    "teachersPerSchool": 6,
-    "adminsPerSchool": 2,
-    "parentsPerStudent": 2,
-    "coursesPerSchool": 8,
-    "classesPerSchool": 12
-  },
-  "idPrefixes": {
-    "district": "district",
-    "school": "school",
-    "student": "student",
-    "teacher": "teacher",
-    "admin": "admin",
-    "parent": "parent",
-    "course": "course",
-    "class": "class",
-    "enrollment": "enrollment",
-    "role": "role",
-    "schoolYear": "schoolYear",
-    "term": "term"
-  }
+  "schools": [
+    { "name": "Cedar North", "sourcedId": "002" },
+    { "name": "Cedar South", "sourcedId": "003", "counts": { "students": 2 } }
+  ]
 }
 ```
 
-Use `districtDefaults` when a district needs a stable sourcedId instead of the generated `district-1` style IDs. `districtNames` is still supported for simple named districts without fixed IDs.
-
-`schoolDefaults` entries are useful when specific schools should have their own roster sizes. A school default can include:
-
-- `name`
-- `sourcedId`
-- `districtName`
-- `domain`
-- `counts`
-- `gradeBands`
-- `courseNames`
-
-School-level `sourcedId`, `counts`, `gradeBands`, `courseNames`, and `domain` override the global config for that school only. When `domain` is set, generated users for that school receive email addresses on that domain.
-
-Run it:
-
-```bash
-pnpm exec oneroster generate --config ./oneroster.config.json --out ./oneroster.zip
-```
-
-Override config values with flags:
-
-```bash
-pnpm exec oneroster generate \
-  --config ./oneroster.config.json \
-  --out ./oneroster-small.zip \
-  --students-per-school 10
-```
+Migrate older configurations by moving counts into `defaults.counts` and removing the `PerSchool` suffix. Replace district and school name arrays with the objects above. Move output settings to `--mode` and `--files`. Unknown settings fail before writing.
 
 ## Bulk And Delta Modes
 
@@ -201,22 +121,6 @@ pnpm exec oneroster generate \
   --mode delta \
   --files users,enrollments \
   --out ./new-users-and-enrollments.zip
-```
-
-The same option can be set in config:
-
-```json
-{
-  "mode": "delta",
-  "files": ["users", "enrollments"],
-  "counts": {
-    "studentsPerSchool": 25,
-    "teachersPerSchool": 2,
-    "parentsPerStudent": 0,
-    "coursesPerSchool": 1,
-    "classesPerSchool": 1
-  }
-}
 ```
 
 Each selector accepts the filename with or without the `.csv` extension.
@@ -261,3 +165,13 @@ Validation checks include
 - bulk and delta status rules
 - manifest consistency
 - cross-file references between orgs, users, courses, classes, roles, enrollments, and academic sessions
+
+## Replay a roster simulation
+
+Download a simulation from **Roster changes** in the web harness or serialize a generator `Simulation`. Run the following command in CI.
+
+```sh
+oneroster replay simulation.json --out final.zip
+```
+
+The command prints one JSON object to stdout. Check `valid` and `diagnostics` for execution failures, then `passed` and `mismatches` for unmet assertions. Both kinds of failure exit with status 1. A valid run lists per-step summaries and resolved operations, plus the final revision ID. Omit `--out` for checks alone. The CLI writes the final bulk ZIP only after a passing run. Keep the harness archive for exact retries and check observed receiver results there.

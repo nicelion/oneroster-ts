@@ -19,7 +19,7 @@ describe("CLI", () => {
     await writeFile(config, JSON.stringify({
       systemName: "Example SIS",
       systemCode: "example-sis",
-      counts: { studentsPerSchool: 5 }
+      defaults: { counts: { students: 5 } }
     }));
 
     await expect(

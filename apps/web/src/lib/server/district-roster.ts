@@ -1,22 +1,16 @@
-import { generateOneRosterFileSet } from '@nicelion/oneroster-generator';
-import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
-import { bulkFiles, rosterRows, type Roster } from '#lib/roster.js';
 import {
-	defaultSchoolGrades,
-	type DistrictProfile,
-	emailRoleKeys,
-	type SchoolProfile
-} from '#lib/district-profile.js';
-import { renderEmailTemplate } from '#lib/email-template.js';
+	restoreRevision,
+	type Result,
+	generateBaseline,
+	type DistrictConfig
+} from '@nicelion/oneroster-generator';
+import { createOneRoster, type Diagnostic } from '@nicelion/oneroster-ts';
+import { bulkFiles, type Roster } from '#lib/roster.js';
+import { defaultSchoolGrades, type DistrictProfile } from '#lib/district-profile.js';
 
 export class RosterInputError extends Error {}
 
 export const binding = createOneRoster({ version: '1.2' });
-
-export function validateRoster(dataset: Roster) {
-	const result = binding.validate(bulkFiles(dataset));
-	if (!result.valid) throw new RosterInputError(validationMessage(result.diagnostics));
-}
 
 export function validationMessage(errors: Diagnostic[]): string {
 	const first = errors.find((d) => d.severity === 'error')!;
@@ -25,96 +19,77 @@ export function validationMessage(errors: Diagnostic[]): string {
 		.join(' · ');
 }
 
-export function generateDistrictBaseline(profile: DistrictProfile): Roster {
-	for (const { name, counts, courseDetails } of profile.schools) {
-		if (
-			courseDetails === undefined &&
-			counts.classesPerSchool > 0 &&
-			counts.coursesPerSchool === 0
-		) {
-			throw new RosterInputError(`Add at least one course to generate classes at ${name}.`);
-		}
-	}
-	const dataset = rosterRows(
-		generateOneRosterFileSet({
-			mode: 'bulk',
-			seed: profile.seed,
-			counts: { districts: 1, schoolsPerDistrict: profile.schools.length },
-			districtDefaults: [{ name: profile.name, sourcedId: profile.sourcedId || undefined }],
-			schoolDefaults: profile.schools.map((school) => ({
-				name: school.name,
-				sourcedId: school.sourcedId || undefined,
-				districtName: profile.name,
-				counts: school.counts,
-				courseNames: schoolCourseNames(school),
-				subjectsPerCourse: school.courseDetails?.map(({ subjects }) => subjects),
-				sectionsPerCourse: school.courseDetails?.map(({ sections }) => sections),
-				gradeBands: school.grades ?? [...defaultSchoolGrades]
-			})),
-			schoolYear: { ...profile.calendar, year: profile.calendar.endDate.slice(0, 4) },
-			idPrefixes: profile.idPrefixes
-		})
-	);
-
-	const schoolsByName = new Map(profile.schools.map((school) => [school.name, school]));
-	const schoolsById = new Map(
-		dataset.orgs.filter((org) => org.type === 'school').map((org) => [org.sourcedId, org.name])
-	);
-	const primaryRoles = new Map(
-		dataset.roles
-			.filter((row) => row.roleType === 'primary')
-			.map((row) => [row.userSourcedId, row.role])
-	);
-	for (const user of dataset.users) {
-		const primary = primaryRoles.get(user.sourcedId);
-		const role =
-			primary === 'siteAdministrator' ? 'admin' : emailRoleKeys.find((key) => key === primary);
-		const template = role && profile.emailTemplates[role];
-		if (!template) {
-			user.email = `${emailPart(user.username)}@example.edu`;
-			continue;
-		}
-		const school = schoolsByName.get(schoolsById.get(user.primaryOrgSourcedId ?? '') ?? '');
-		const { address, missing, unknown } = renderEmailTemplate(template, {
-			firstName: emailPart(user.givenName),
-			lastName: emailPart(user.familyName),
-			districtAbbreviation: profile.abbreviation,
-			schoolAbbreviation: school?.abbreviation
-		});
-		if (missing.length || unknown.length) {
-			throw new RosterInputError(
-				`Check the ${role} email template for ${school?.name ?? profile.name}. ` +
-					[
-						missing.length && `Missing values for ${missing.join(', ')}.`,
-						unknown.length && `Unknown variables ${unknown.join(', ')}.`
-					]
-						.filter(Boolean)
-						.join(' ')
-			);
-		}
-		user.email = address;
-	}
-	validateRoster(dataset);
-	return dataset;
+export function districtConfig(profile: DistrictProfile): DistrictConfig {
+	return {
+		seed: profile.seed,
+		systemName: profile.name,
+		systemCode: profile.sourcedId || undefined,
+		defaults: { emails: profile.emailTemplates, terms: profile.classTerms },
+		district: {
+			name: profile.name,
+			sourcedId: profile.sourcedId || undefined,
+			abbreviation: profile.abbreviation || undefined
+		},
+		schools: profile.schools.map(
+			({ name, sourcedId, abbreviation, counts, grades, courseDetails }) => {
+				return {
+					name,
+					sourcedId: sourcedId || undefined,
+					abbreviation: abbreviation || undefined,
+					grades: grades ?? [...defaultSchoolGrades],
+					counts: {
+						students: counts.studentsPerSchool,
+						teachers: counts.teachersPerSchool,
+						admins: counts.adminsPerSchool,
+						parentsPerStudent: counts.parentsPerStudent,
+						courses: counts.coursesPerSchool,
+						classes: counts.classesPerSchool
+					},
+					courses:
+						courseDetails &&
+						Array.from(
+							{ length: counts.coursesPerSchool },
+							(_, index) => courseDetails[index] ?? {}
+						)
+				};
+			}
+		),
+		idFormats: profile.idFormats,
+		calendar: profile.calendar,
+		idPrefixes: profile.idPrefixes
+	};
 }
 
-function schoolCourseNames({ courseDetails, counts }: SchoolProfile): string[] | undefined {
-	if (!courseDetails?.some(({ title }, index) => index < counts.coursesPerSchool && title)) {
-		return undefined;
-	}
-	// Supply every name so the generator does not cycle through the custom titles.
-	return Array.from(
-		{ length: counts.coursesPerSchool },
-		(_, index) => courseDetails[index]?.title || `Course ${index + 1}`
-	);
+export function generateDistrictBaseline(profile: DistrictProfile) {
+	return requireResult(generateBaseline(districtConfig(profile)));
 }
 
-function emailPart(value: string): string {
-	return value
-		.toLowerCase()
-		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.replace(/[^a-z0-9._'-]+/g, '-')
-		.replace(/\.{2,}/g, '.')
-		.replace(/^\.|\.$/g, '');
+export function requireResult<T>(result: Result<T>): T {
+	if (!result.valid)
+		throw new RosterInputError(
+			result.diagnostics.map((d) => [d.path, d.message].filter(Boolean).join(' · ')).join(' ')
+		);
+	return result.data;
+}
+
+export function districtBulk(dataset: Roster) {
+	const district = dataset.orgs.find((org) => org.type === 'district');
+	return {
+		...bulkFiles(dataset),
+		manifest: { 'source.systemName': district?.name, 'source.systemCode': district?.sourcedId }
+	};
+}
+
+export function savedBaseline(profile: DistrictProfile, dataset: Roster) {
+	const config = districtConfig(profile);
+	const district = dataset.orgs.find((org) => org.type === 'district');
+	const schools = dataset.orgs.filter((org) => org.type === 'school');
+	config.district = { ...config.district, sourcedId: district?.sourcedId };
+	config.schools = schools.map((org) => {
+		const plan =
+			config.schools?.find((school) => school.sourcedId === org.sourcedId) ??
+			config.schools?.find((school) => !school.sourcedId && school.name === org.name);
+		return { ...plan, name: org.name, sourcedId: org.sourcedId };
+	});
+	return requireResult(restoreRevision(districtBulk(dataset), config));
 }

@@ -5,9 +5,11 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createOneRoster, type Diagnostic, type Mode } from "@nicelion/oneroster-ts";
 import {
-  generateOneRosterFileSet,
-  type GeneratedDataFile,
-  type OneRosterGeneratorConfig
+  runSimulation,
+  generateFileSet,
+  type FileSetConfig,
+  type DistrictConfig,
+  type GeneratedDataFile
 } from "@nicelion/oneroster-generator";
 
 const oneRoster = createOneRoster({ version: "1.2" });
@@ -30,6 +32,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<number> {
   const parsed = parseArgs(argv);
 
   try {
+    if (parsed.command === "replay") return await runReplay(parsed);
     if (parsed.command === "generate") {
       return await runGenerate(parsed);
     }
@@ -44,6 +47,50 @@ export async function runCli(argv = process.argv.slice(2)): Promise<number> {
   }
 }
 
+async function runReplay(parsed: ParsedArgs): Promise<number> {
+  const fail = (code: string, message: string) => {
+    console.log(JSON.stringify({ valid: false, passed: false, diagnostics: [{ severity: "error", code, message }] }));
+    return 1;
+  };
+  const [path] = parsed.positional;
+  const out = stringFlag(parsed, "out");
+  if (!path || parsed.positional.length !== 1 || ("out" in parsed.flags && !out))
+    return fail("invalid_arguments", "Use replay <simulation.json> [--out final.zip].");
+  let input: unknown;
+  try {
+    input = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    return error instanceof SyntaxError
+      ? fail("invalid_json", "Supply a JSON simulation.")
+      : fail("read_failed", "Could not read the simulation.");
+  }
+  const result = runSimulation(input);
+  if (!result.valid) {
+    console.log(JSON.stringify({ ...result, passed: false }));
+    return 1;
+  }
+  const { steps, final, mismatches } = result.data;
+  const passed = mismatches.length === 0;
+  if (out && passed) {
+    const zip = oneRoster.write(final.roster, "zip");
+    if (!zip.valid) {
+      console.log(JSON.stringify({ valid: false, passed: false, diagnostics: zip.diagnostics }));
+      return 1;
+    }
+    try {
+      await mkdir(dirname(out), { recursive: true });
+      await writeFile(out, zip.data);
+    } catch {
+      return fail("write_failed", "Could not save the final ZIP.");
+    }
+  }
+  console.log(JSON.stringify({
+    valid: true, passed, diagnostics: result.diagnostics, mismatches, revisionId: final.revisionId,
+    steps: steps.map(({ summary, resolvedOperations }) => ({ summary, resolvedOperations }))
+  }));
+  return passed ? 0 : 1;
+}
+
 async function runGenerate(parsed: ParsedArgs): Promise<number> {
   const out = stringFlag(parsed, "out");
   if (!out) {
@@ -51,13 +98,16 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   }
 
   const configPath = stringFlag(parsed, "config");
-  const config: OneRosterGeneratorConfig = configPath
-    ? (JSON.parse(await readFile(configPath, "utf8")) as OneRosterGeneratorConfig)
-    : {};
-
-  // CLI flags intentionally override config-file values.
-  const mergedConfig = mergeConfigWithFlags(config, parsed.flags);
-  const result = oneRoster.write(generateOneRosterFileSet(mergedConfig), "zip");
+  const config = configPath ? JSON.parse(await readFile(configPath, "utf8")) : {};
+  const generated = generateFileSet(withFlags(config, parsed.flags), {
+    mode: stringFlag(parsed, "mode") as Mode | undefined,
+    files: listFlag(parsed.flags, "files")
+  });
+  if (!generated.valid) {
+    for (const d of generated.diagnostics) console.error(`${d.severity} [${d.code}] ${d.path ?? ""}: ${d.message}`);
+    return 1;
+  }
+  const result = oneRoster.write(generated.data, "zip");
   printDiagnostics(result.diagnostics);
   if (!result.valid) return 1;
 
@@ -65,6 +115,39 @@ async function runGenerate(parsed: ParsedArgs): Promise<number> {
   await writeFile(out, result.data);
   console.log(`Wrote ${out}`);
   return 0;
+}
+
+function withFlags(config: FileSetConfig, flags: ParsedArgs["flags"]): FileSetConfig {
+  const seed = numberFlag(flags, "seed");
+  const schoolCount = numberFlag(flags, "schools-per-district");
+  const districtCount = numberFlag(flags, "districts");
+  const counts = Object.fromEntries(Object.entries({
+    students: numberFlag(flags, "students-per-school"),
+    teachers: numberFlag(flags, "teachers-per-school"),
+    admins: numberFlag(flags, "admins-per-school"),
+    parentsPerStudent: numberFlag(flags, "parents-per-student"),
+    courses: numberFlag(flags, "courses-per-school"),
+    classes: numberFlag(flags, "classes-per-school")
+  }).filter(([, value]) => value !== undefined));
+
+  function apply(district: DistrictConfig): DistrictConfig {
+    if (!district || typeof district !== "object" || Array.isArray(district)) return district;
+    const next = { ...district };
+    if (seed !== undefined) next.seed = seed;
+    if (schoolCount !== undefined) next.schoolCount = schoolCount;
+    if (Object.keys(counts).length) {
+      next.defaults = { ...district.defaults, counts: { ...district.defaults?.counts, ...counts } };
+    }
+    return next;
+  }
+  if (config && typeof config === "object" && "districts" in config) {
+    if (districtCount !== undefined) throw Error("Choose either districts or --districts.");
+    return Array.isArray(config.districts) ? { ...config, districts: config.districts.map(apply) } : config;
+  }
+  const district = apply(config);
+  if (districtCount === undefined) return district;
+  if (!Number.isSafeInteger(districtCount) || districtCount < 1) throw Error("--districts requires a positive integer");
+  return { districts: Array(districtCount).fill(district) };
 }
 
 async function runValidate(parsed: ParsedArgs): Promise<number> {
@@ -115,49 +198,6 @@ function parseArgs(argv: string[]): ParsedArgs {
   return { command, positional, flags };
 }
 
-function mergeConfigWithFlags(
-  config: OneRosterGeneratorConfig,
-  flags: Record<string, string | boolean>
-): OneRosterGeneratorConfig {
-  return {
-    ...config,
-    mode: (stringFlag({ flags }, "mode") as Mode | undefined) ?? config.mode,
-    seed: numberFlag(flags, "seed") ?? config.seed,
-    files: listFlag(flags, "files") ?? config.files,
-    counts: mergeCountsWithFlags(config.counts, flags)
-  };
-}
-
-// Only write count keys for flags that were actually supplied. Leaving keys
-// absent lets the generator apply its own defaults.
-function mergeCountsWithFlags(
-  counts: OneRosterGeneratorConfig["counts"],
-  flags: Record<string, string | boolean>
-): OneRosterGeneratorConfig["counts"] {
-  const merged = { ...counts };
-  setNumberFlag(merged, "districts", flags, "districts");
-  setNumberFlag(merged, "schoolsPerDistrict", flags, "schools-per-district");
-  setNumberFlag(merged, "studentsPerSchool", flags, "students-per-school");
-  setNumberFlag(merged, "teachersPerSchool", flags, "teachers-per-school");
-  setNumberFlag(merged, "adminsPerSchool", flags, "admins-per-school");
-  setNumberFlag(merged, "parentsPerStudent", flags, "parents-per-student");
-  setNumberFlag(merged, "coursesPerSchool", flags, "courses-per-school");
-  setNumberFlag(merged, "classesPerSchool", flags, "classes-per-school");
-  return merged;
-}
-
-function setNumberFlag(
-  counts: NonNullable<OneRosterGeneratorConfig["counts"]>,
-  countKey: keyof NonNullable<OneRosterGeneratorConfig["counts"]>,
-  flags: Record<string, string | boolean>,
-  flagName: string
-) {
-  const value = numberFlag(flags, flagName);
-  if (value !== undefined) {
-    counts[countKey] = value;
-  }
-}
-
 function listFlag(flags: Record<string, string | boolean>, name: string): GeneratedDataFile[] | undefined {
   const value = flags[name];
   if (typeof value !== "string") {
@@ -197,6 +237,7 @@ function printUsage() {
   console.log(`Usage:
   oneroster generate --out ./oneroster.zip [--config ./oneroster.config.json]
   oneroster validate <zip-or-directory>
+  oneroster replay <simulation.json> [--out ./final.zip]
 
 Common generate flags:
   --mode bulk|delta

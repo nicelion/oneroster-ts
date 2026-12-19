@@ -1,0 +1,113 @@
+import { AddressRegistry, addressRole } from "./addresses.js";
+import { IdAllocator, IdError } from "./identity.js";
+import { createOneRoster, type AuthoredFileSet, type Mode } from "@nicelion/oneroster-ts";
+import { z } from "zod";
+import { invalidConfig, resolveConfig, type GeneratorDiagnostic, type DistrictConfig, type Result, type ResolvedDistrictConfig } from "./config.js";
+import { buildRoster, type UserAddress, type GeneratedDataFile } from "./engine.js";
+
+/** A single district recipe or ordered recipes sharing an exchange. */
+export type FileSetConfig = DistrictConfig | {
+  /** Districts in generation order. */
+  districts: DistrictConfig[];
+};
+/** Optional output controls independent of generation settings. */
+export interface GenerationOptions {
+  /** Defaults to bulk. Delta here marks every generated row active. */
+  mode?: Mode;
+  /** Select files after generating records. */
+  files?: GeneratedDataFile[];
+}
+
+const output = z.strictObject({
+  mode: z.enum(["bulk", "delta"]).optional(),
+  files: z.array(z.string().regex(/^(academicSessions|orgs|users|roles|courses|classes|enrollments)(\.csv)?$/)).optional()
+});
+const multiple = z.strictObject({ districts: z.array(z.unknown()).min(1) });
+
+export function userAddress(plan: ResolvedDistrictConfig, path: string,
+  addresses: { email: AddressRegistry; username: AddressRegistry; diagnostics: GeneratorDiagnostic[] }): UserAddress {
+  return (index, role, firstName, lastName, sourcedId, override) => {
+    const school = plan.schools[index]!;
+    const key = addressRole(role) as keyof typeof school.emails;
+    const input = { role, firstName, lastName, sourcedId, collisionPolicy: school.collisionPolicy,
+      domain: school.domain, schoolAbbreviation: school.abbreviation, districtAbbreviation: plan.district?.abbreviation };
+    const allocate = (kind: "email" | "username", template: string) => {
+      const result = addresses[kind].allocate({ ...input, template, override: override?.[kind] });
+      if (result.valid) return result.data;
+      addresses.diagnostics.push(...result.diagnostics.map(d => ({ ...d, path: path + `schools[${index}].${kind}s.${key}` })));
+      return "";
+    };
+    return {
+      username: allocate("username", school.usernames[key] ?? "{firstName}.{lastName}.{sourcedId}"),
+      email: allocate("email", school.emails[key] ?? "{firstName}.{lastName}.{sourcedId}@{domain}")
+    };
+  };
+}
+
+/** Generate and validate one or more synthetic districts as a single exchange. */
+export function generateFileSet(input: FileSetConfig = {}, options: GenerationOptions = {}): Result<AuthoredFileSet> {
+  const selection = output.safeParse(options);
+  if (!selection.success) return invalidConfig(selection.error);
+  const multi = input && typeof input === "object" && "districts" in input;
+  const parsed = multiple.safeParse(multi ? input : { districts: [input] });
+  if (!parsed.success) return invalidConfig(parsed.error);
+  const publisher: Pick<DistrictConfig, "systemCode" | "systemName"> = {};
+  const plans: ResolvedDistrictConfig[] = [];
+  for (const [index, config] of parsed.data.districts.entries()) {
+    const result = resolveConfig(config);
+    if (!result.valid) {
+      if (multi) for (const d of result.diagnostics) d.path = `districts[${index}].${d.path}`;
+      return result;
+    }
+    for (const key of ["systemName", "systemCode"] as const) {
+      const value = result.data[key];
+      if (value === undefined) continue;
+      if (publisher[key] !== undefined && value !== publisher[key]) {
+        return { valid: false, diagnostics: [{
+          severity: "error", code: "conflicting_input", path: `districts[${index}].${key}`,
+          message: "All districts must agree on the exchange publisher."
+        }] };
+      }
+      publisher[key] = value;
+    }
+    plans.push(result.data);
+  }
+  const roster: AuthoredFileSet = {
+    manifest: { "source.systemName": publisher.systemName, "source.systemCode": publisher.systemCode },
+    files: {}
+  };
+  const addresses = {
+    email: new AddressRegistry("email"), username: new AddressRegistry("username"), diagnostics: [] as GeneratorDiagnostic[]
+  };
+  const ids = new IdAllocator();
+  const location = (index: number) => multi ? `districts[${index}].` : "";
+  try {
+    for (const [index, plan] of plans.entries()) {
+      if (plan.district?.sourcedId) ids.reserve("district", plan.district.sourcedId, location(index) + "district.sourcedId");
+      plan.schools.forEach((school, i) => {
+        for (const [group, overrides] of Object.entries(school.overrides ?? {})) {
+          overrides?.forEach(({ sourcedId }, j) => {
+            if (sourcedId) ids.reserve("student", sourcedId, location(index) + `schools[${i}].overrides.${group}[${j}].sourcedId`);
+          });
+        }
+        if (school.sourcedId) ids.reserve("school", school.sourcedId, location(index) + `schools[${i}].sourcedId`);
+      });
+    }
+    for (const [index, plan] of plans.entries()) {
+      const district = buildRoster(plan, options, ids, location(index), userAddress(plan, location(index), addresses));
+      if (addresses.diagnostics.length) return { valid: false, diagnostics: addresses.diagnostics };
+      for (const [file, part] of Object.entries(district.files)) {
+        const key = file as keyof typeof roster.files;
+        const existing = roster.files[key];
+        Object.assign(roster.files, {
+          [key]: existing ? { ...part, rows: [...existing.rows, ...part.rows] } : part
+        });
+      }
+    }
+  } catch (error) {
+    if (error instanceof IdError) return { valid: false, diagnostics: [error.diagnostic] };
+    throw error;
+  }
+  const { valid, diagnostics } = createOneRoster({ version: "1.2" }).validate(roster);
+  return valid ? { valid, data: roster, diagnostics } : { valid, diagnostics };
+}

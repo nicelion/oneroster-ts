@@ -1,42 +1,32 @@
 import { createOneRoster } from "@nicelion/oneroster-ts";
 import { describe, expect, it } from "vitest";
-import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "../src/index.js";
+import { generateFileSet, type FileSetConfig } from "../src/index.js";
 
 const binding = createOneRoster({ version: "1.2" });
-const scenarios: { name: string; config: OneRosterGeneratorConfig }[] = [
+const scenarios: { name: string; config: FileSetConfig }[] = [
   { name: "default roster", config: {} },
   { name: "alternate seed", config: { seed: 123 } },
   {
     name: "custom IDs and quoted organization names",
     config: {
       seed: 77,
-      districtDefaults: [{ name: "Lake District", sourcedId: "00123" }],
-      schoolDefaults: [{ name: 'North, "Lakeside" Campus', sourcedId: "north-01" }],
-      idPrefixes: { student: "pupil", teacher: "staff" },
-      counts: { schoolsPerDistrict: 1 }
+      district: { name: "Lake District", sourcedId: "00123" },
+      schools: [{ name: 'North, "Lakeside" Campus', sourcedId: "north-01" }],
+      idPrefixes: { student: "pupil", teacher: "staff" }
     }
   },
   {
     name: "empty school",
     config: {
-      counts: {
-        schoolsPerDistrict: 1,
-        studentsPerSchool: 0,
-        teachersPerSchool: 0,
-        adminsPerSchool: 0,
-        coursesPerSchool: 0,
-        classesPerSchool: 0
-      }
+      schools: [{ counts: { students: 0, teachers: 0, admins: 0, courses: 0, classes: 0 } }]
     }
   },
   {
     name: "two districts with different school sizes",
     config: {
-      seed: 19,
-      counts: { districts: 2, schoolsPerDistrict: 1, studentsPerSchool: 3 },
-      schoolDefaults: [
-        { name: "East School", districtName: "East District" },
-        { name: "West School", districtName: "West District", counts: { studentsPerSchool: 5 } }
+      districts: [
+        { seed: 19, district: { name: "East District" }, schools: [{ name: "East School", counts: { students: 3 } }] },
+        { seed: 20, district: { name: "West District" }, schools: [{ name: "West School", counts: { students: 5 } }] }
       ]
     }
   }
@@ -45,7 +35,10 @@ const scenarios: { name: string; config: OneRosterGeneratorConfig }[] = [
 describe.each(["bulk", "delta"] as const)("%s roster", (mode) => {
   describe.each(["csv", "zip"] as const)("%s output", (format) => {
     it.each(scenarios)("round-trips $name", ({ config }) => {
-      const roster = generateOneRosterFileSet({ ...config, mode });
+      const generated = generateFileSet(config, { mode });
+      if (!generated.valid) throw Error(JSON.stringify(generated.diagnostics));
+      expect(generated.diagnostics).toEqual([]);
+      const roster = generated.data;
       expect(binding.validate(roster)).toMatchObject({ valid: true, diagnostics: [] });
 
       const written = format === "zip" ? binding.write(roster, "zip") : binding.write(roster);

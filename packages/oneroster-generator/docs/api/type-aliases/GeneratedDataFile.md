@@ -13,13 +13,3 @@ Selector for one of the seven files produced by the synthetic roster generator.
 Use `academicSessions`, `orgs`, `users`, `roles`, `courses`, `classes`, or `enrollments`
 with or without the `.csv` suffix. Selection preserves generated IDs but does
 not automatically include related files. A partial bulk roster may fail validation.
-
-## Example
-
-```ts
-import { generateOneRosterFileSet, type GeneratedDataFile } from "@nicelion/oneroster-generator";
-
-const files: GeneratedDataFile[] = ["users", "enrollments.csv"];
-const changes = generateOneRosterFileSet({ mode: "delta", files });
-console.log(Object.keys(changes.files)); // ["users.csv", "enrollments.csv"]
-```

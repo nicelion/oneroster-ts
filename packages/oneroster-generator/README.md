@@ -7,18 +7,221 @@ pnpm add @nicelion/oneroster-generator @nicelion/oneroster-ts
 ```
 
 ```ts
-import { generateOneRosterFileSet, type OneRosterGeneratorConfig } from "@nicelion/oneroster-generator";
+import { generateFileSet, type DistrictConfig } from "@nicelion/oneroster-generator";
 import { createOneRoster } from "@nicelion/oneroster-ts";
 
-const settings: OneRosterGeneratorConfig = {
+const settings: DistrictConfig = {
   seed: 42,
-  schoolNames: ["East High", "West High"],
-  counts: { studentsPerSchool: 20 }
+  schools: [{ name: "East High" }, { name: "West High" }],
+  defaults: { counts: { students: 20 } }
 };
-const roster = generateOneRosterFileSet(settings);
+const roster = generateFileSet(settings);
+if (!roster.valid) throw Error(JSON.stringify(roster.diagnostics));
 const api = createOneRoster({ version: "1.2" });
-const zip = api.write(roster, "zip");
+const zip = api.write(roster.data, "zip");
 if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
 ```
 
-The returned `AuthoredFileSet` includes organizations, academic sessions, users, roles, courses, classes, and enrollments by default. Select files with `files`, for example `["users", "enrollments"]`. Delta mode marks all selected records active with a fixed timestamp. To simulate changes over time, save the baseline and apply changes to those records so IDs stay stable.
+The returned `AuthoredFileSet` includes organizations, academic sessions, users, roles, courses, classes, and enrollments by default. Pass `{ mode: "delta", files: ["users", "enrollments"] }` as the second argument for a partial fixture. Delta mode marks all selected records active with a fixed timestamp. To simulate changes over time, save the baseline and apply changes to those records so IDs stay stable.
+
+## Migrate the generator and harness
+
+Upgrade the generator, CLI and web harness together. The CSV binding keeps its existing API. TypeScript callers should replace `generateOneRosterFileSet` with `generateFileSet(config, options)`. Read `diagnostics` on both outcomes and access `data` only after checking `valid`. The CLI rejects retired JSON keys.
+
+| Previous input | New input |
+| --- | --- |
+| `OneRosterGeneratorConfig` | `DistrictConfig` for one district or `FileSetConfig` for an exchange |
+| `districtNames`, `districtDefaults` | One `district` object with `name` and optional `sourcedId` per recipe. Group recipes in `districts` for one exchange. |
+| `schoolNames`, `schoolDefaults` | Exact `schools` list under its district. Include an empty object for each unnamed school, or use only `schoolCount`. |
+| `counts.studentsPerSchool` and similar targets | `defaults.counts.students`, `teachers`, `admins`, `courses`, `classes` and `parentsPerStudent`. Use `schools[i].counts` for overrides. |
+| `gradeBands`, parallel course arrays | `grades` and `courses` under defaults or a school. Each course groups `title`, `subjects`, `sections` and `terms`. |
+| `schoolYear` and flat term fields | `calendar` with an array of named `terms` |
+| `mode`, `files` | Second argument in TypeScript or CLI flags `--mode` and `--files` |
+
+Keep the original database path in `ONEROSTER_WEB_DB`. On first open the harness backs up a version 2 database to a sibling file ending in `.v2-backup` and migrates its saved records transactionally. Preserve the backup. To inspect an original database with the previous release, point that release at a copy of the backup. Historical settings may be unknown. The saved rows, reservations reconstructed from available revisions, ZIPs and receiver observations remain the evidence for earlier runs. Never rebuild old identities from a recipe.
+
+## Replay a transfer and arrival
+
+Download **Simulation JSON** from a saved revision under **Roster changes** or use the packaged `examples/transfer.json`. The example moves `student-1` from school `002` to `003` on October 1, then adds one student at `003` on October 2. From a project with the generator and CLI installed, run the following commands.
+
+```sh
+cp node_modules/@nicelion/oneroster-generator/examples/transfer.json simulation.json
+pnpm exec oneroster replay simulation.json --out final.zip
+pnpm exec oneroster validate final.zip
+```
+
+```ts
+import { readFileSync } from "node:fs";
+import { runSimulation } from "@nicelion/oneroster-generator";
+
+const result = runSimulation(JSON.parse(readFileSync("simulation.json", "utf8")));
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+for (const step of result.data.steps) console.log(step.resolvedOperations, step.summary);
+console.log(result.data.final.revisionId);
+```
+
+## Usernames and email addresses
+
+Set `defaults.emails` and `defaults.usernames` by primary role (`student`, `parent`, `teacher`, or `admin` for `siteAdministrator`). Each school inherits those maps by role and can set its own `domain` (default `example.edu`). The CLI accepts the same JSON through `generate --config`. See [the two-school example](examples/two-schools.json).
+
+```ts
+import { generateFileSet, previewEmail } from "@nicelion/oneroster-generator";
+
+const template = "{firstName}.{lastName}@{domain}";
+const preview = previewEmail({
+  template, firstName: "Éva", lastName: "de León", domain: "East.test",
+  existing: ["eva.de-leon@east.test"]
+});
+if (preview.valid) console.log(preview.data); // eva.de-leon2@east.test
+
+const result = generateFileSet({
+  defaults: { emails: { student: template }, usernames: { student: "{role}.{sourcedId}" } },
+  schools: [{ domain: "east.test" }, { domain: "west.test" }]
+});
+```
+
+Both `previewEmail` and `previewUsername` accept `firstName`, `lastName`, `districtAbbreviation`, `schoolAbbreviation`, `role`, `sourcedId`, and `domain`. Tokens are lowercased, stripped of combining accents and normalized with hyphens for spaces. Literal template text keeps its case. Unknown tokens produce `unknown_template_variable` and known tokens without values produce `missing_template_variable`. The default username is `{firstName}.{lastName}.{sourcedId}` and the default email adds `@{domain}`.
+
+Set `collisionPolicy` in defaults, a school, or a preview. The default `suffix` checks case-insensitive duplicates in generation order across the file set, separately for usernames and emails. Suffixes start at 2 and precede the email domain. Use `reject` to fail or `allow` to keep duplicates. A preview can supply an exact `override` and a list of `existing` values. A conflicting override fails unless duplicates are allowed.
+
+## Deterministic sourced IDs
+
+Pass [the identity example](examples/identity.json) to `generateFileSet` or run
+`oneroster generate --config examples/identity.json --out ids.zip`. The web profile exposes the same formats under sourcedId formats.
+
+Set `idFormats` for district, school, schoolYear, term, student, parent, teacher, admin, role, course, class or enrollment. A school's `idFormats` overrides individual keys for its own records. An omitted key keeps the prefixed default (for example `student-1`). Use either `idPrefixes` or `idFormats` for a given district key.
+
+- `{"kind":"sequence","start":7,"prefix":"T","padding":4}` produces `T0007`. The prefix defaults to empty. Start defaults to 1. Padding is a minimum width up to 128. Set an inclusive `end` to bound a range. Exhaustion returns `id_exhausted`.
+- `{"kind":"template","template":"{districtAbbreviation}-{schoolAbbreviation}-{year}-{sequence}"}` produces `LD-N-2026-1` in the example. Templates take the same numeric options, require `{sequence}` and preserve literal text. Supply abbreviations for tokens you use. Unknown tokens fail configuration and unavailable values return `missing_id_variable`.
+- `{"kind":"uuid"}` derives a UUIDv8 from the first 16 bytes of SHA-256 over UTF-8 compact JSON `["oneroster-id-v1",42,"student",1]` (version tag, seed, kind, one-based candidate). Set the version nibble to 8 and the variant bits to 10 binary. The first student for seed 42 is `391aee9f-3100-8374-90d9-6102e4c41f36`. Seed 7 gives `8459ddf3-d60c-831b-b2f2-a0ac7810b243`.
+
+Fixed district and school `sourcedId` strings reserve their values first. Duplicates fail with `conflicting_input`. Generated candidates skip reserved values within their CSV file across all districts before file selection. All user roles share one space. The generator allocates each student before their parents even though the parent rows appear first. Repeating a request starts with independent reservations.
+
+## Course plans
+
+Use the same JSON settings for `generate --config` or `generateFileSet`. In the harness, edit the class target and individual course rows in School details.
+
+```ts
+import { resolveConfig } from "@nicelion/oneroster-generator";
+
+const plan = resolveConfig({
+  schools: [{
+    counts: { classes: 5 },
+    courses: [
+      { title: "Drawing", subjects: ["Art"], terms: ["Fall Term"] },
+      { sections: 4 }
+    ]
+  }]
+});
+if (plan.valid) {
+  const school = plan.data.schools[0]!;
+  console.log(school.courses.map(course => course.sections)); // [3, 4]
+  console.log(school.counts.classes); // 7
+}
+```
+
+The course list fixes the course count. A school list replaces the complete district list in `defaults.courses`. The generator distributes five classes across two courses as three and two. Setting the second course to four replaces only its share. Zero sections keeps the course without classes. An empty course list requires a zero class target.
+
+Blank or omitted titles in a course list become `Course 1`, `Course 2` and so on. Omit the list to use the standard catalog. Omitted subjects default to the course title. Each class inherits its course's terms, then the school's or district's selection when omitted. A single calendar term is selected automatically.
+
+
+## Grades and departures
+
+Use these operations in a dated scenario. Each selection uses active memberships on the source snapshot. A transfer or staff change in the same scenario cannot silently change who leaves.
+
+```ts
+const proposal = district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [
+    { kind: "advance-grade", users: { ids: ["student-1", "student-3"] } },
+    { kind: "graduation", users: { ids: ["student-4"] } },
+    { kind: "departure", users: { role: "teacher", count: 1, seed: 42 } }
+  ]
+});
+```
+
+Advancement moves each current grade one step through `defaults.grades` or the supplied `gradeOrder`. Use distinct labels in progression order with numeric grades ascending. An unknown grade fails the scenario. A student in the final grade requires an explicit choice. Select them for graduation or leave them out of advancement. Graduation samples only active students in the final grade.
+
+Graduation and departure retain the person and their history, disable access, and end active roles and in-term enrollments on the effective date. Use `access` alone to preserve assignments. A departure conflicts with transfers, class changes, staff changes, advancement or enabling access for the same person.
+
+## Bulk omission tests
+
+Use `generateBulkOmission` to test how a receiver treats a user missing from one authoritative bulk package. First confirm the receiver has seen that ID. The harness checks saved ordinary bulk exports for the district. The generator checks that the selected snapshot contains the user and returns `unknown_record` if absent.
+
+```ts
+import { generateBulkOmission, type Snapshot } from "@nicelion/oneroster-generator";
+import { createOneRoster } from "@nicelion/oneroster-ts";
+
+function omissionZip(source: Snapshot, publishedUserId: string) {
+  const result = generateBulkOmission(source, publishedUserId);
+  if (!result.valid) throw new Error(JSON.stringify(result.diagnostics));
+  const { roster, changes, summary } = result.data;
+  const zip = createOneRoster({ version: "1.2" }).write(roster, "zip");
+  if (!zip.valid) throw new Error(JSON.stringify(zip.diagnostics));
+  return { changes, summary, bytes: zip.data };
+}
+```
+
+Review the removed user, roles and enrollments and any repaired agent references in `changes`. The generator validates the complete copy and rejects dangling references. The source revision, reserved IDs, deletion history and subsequent deltas stay unchanged. Save the intended omissions, source revision and ZIP together for byte-identical retries.
+
+## Staff role changes
+
+Use `staff-role-change` in a dated scenario. Supply the existing `userId`, the active school or district `sourceRoleId`, and a different staff `replacementRole`. The new role inherits the organization and scheduled end. Replacing a primary role demotes the ended row to secondary while preserving its ID. The user and their access stay unchanged.
+
+Include a `teachingAssignments` entry such as `{ enrollmentId: "assignment-1", action: "continue" }` for every active teacher enrollment across the person's schools, or an empty array if none are active. Both enrollment and class term must be active on the effective date. A teacher becoming a principal can keep selected classes. Use `"end"` for each assignment that should end on that date. The generator rejects missing or duplicate decisions, overlapping replacement roles, and attempts to end an assignment on its start date.
+
+## Explicit user identity changes
+
+Use `{ kind: "change-email", userId, email }` or `{ kind: "change-username", userId, username }` for independent edits. Explicit values keep their spelling. Case-insensitive duplicates fail unless the user's primary school or district permits duplicates.
+
+To test how the receiver handles a new sourced ID, declare the expected behavior in the scenario. Review `changes` before committing.
+
+```ts
+const result = district.preview({
+  effectiveDate: "2025-10-01",
+  modifiedAt: "2025-10-01T12:00:00.000Z",
+  operations: [{
+    kind: "replace-user-id",
+    userId: "student-1",
+    newSourcedId: "0007",
+    receiverExpectation: "Retire student-1 and link 0007 to the same parent."
+  }]
+});
+if (result.valid) console.log(result.data.changes);
+```
+
+Replacement preserves the username, email and external identifiers. It updates family links, roles and enrollments, including ended assignments. The previous user row is retained for deletion in a delta and its ID stays reserved. A conflicting ID or an unsupported reference from an imported file such as demographics rejects the whole scenario. Receiver expectations remain part of the scenario for comparison with actual importer observations.
+
+## Portable roster simulations
+
+Use `simulationVersions` once when authoring the JSON. Keep the saved pins when replaying it. The generator checks the schema and the installed generator, CSV binding and Faker versions before creating records.
+
+```ts
+import { runSimulation, simulationVersions, type Simulation } from "@nicelion/oneroster-generator";
+
+const recipe: Simulation = {
+  schemaVersion: 1,
+  versions: simulationVersions,
+  start: { kind: "generate", config: { seed: 42, schoolCount: 2 } },
+  steps: [{
+    effectiveDate: "2025-10-02",
+    modifiedAt: "2025-10-02T12:00:00.000Z",
+    operations: [{
+      kind: "access", enabledUser: "false",
+      users: { role: "student", count: 2, seed: 7 }
+    }],
+    expect: { "users.csv": { updated: 2 } }
+  }]
+};
+
+const result = runSimulation(recipe);
+if (!result.valid) throw Error(JSON.stringify(result.diagnostics));
+if (result.data.mismatches.length) throw Error(JSON.stringify(result.data.mismatches));
+console.log(result.data.steps[0]?.resolvedOperations, result.data.final.roster);
+```
+
+Pass the result of `JSON.parse` directly to `runSimulation` for a downloaded document. To branch from a saved revision, supply `start: { kind: "snapshot", snapshot: result.data.final }`. The snapshot includes effective settings, records and reserved IDs. Each step accepts a scenario, including settings changes, and optional per-file counts for `added`, `updated`, `removed` and `unchanged`. Only supplied counts are checked. An optional `expectRevisionId` checks the full snapshot digest. For group operations, include `users.resolvedIds` from the preview alongside the criteria to verify the exact ordered selection. The harness records both checks automatically.
+
+An invalid step returns diagnostics without partial state. A valid run exposes all previews and any assertion mismatches. Observations from the receiver stay in the harness. Retrieve saved ZIPs separately for byte-identical delivery.

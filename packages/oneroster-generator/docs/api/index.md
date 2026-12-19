@@ -11,20 +11,123 @@ sidebar_position: 10
 
 | Interface | Description |
 | ------ | ------ |
-| [DistrictGeneratorDefaults](interfaces/DistrictGeneratorDefaults.md) | A named district with an optional fixed organization ID. |
-| [GeneratorCounts](interfaces/GeneratorCounts.md) | Global targets for the size of the synthetic roster. |
-| [OneRosterGeneratorConfig](interfaces/OneRosterGeneratorConfig.md) | Options for [generateOneRosterFileSet](functions/generateOneRosterFileSet.md). All settings are optional. |
-| [SchoolGeneratorDefaults](interfaces/SchoolGeneratorDefaults.md) | Settings for a single school, applied after the global generation settings. |
+| [AccessChange](interfaces/AccessChange.md) | Change access without changing roles or enrollments. |
+| [AddressInput](interfaces/AddressInput.md) | Sample data for expanding a username or email template. |
+| [ArrivalInput](interfaces/ArrivalInput.md) | Shared batch settings for all arrival groups. |
+| [BulkOmissionExport](interfaces/BulkOmissionExport.md) | A complete test exchange and its impact on the source roster. |
+| [ChangeCounts](interfaces/ChangeCounts.md) | Counts for the union of both revisions' row identities. |
+| [ClassEnrollmentChange](interfaces/ClassEnrollmentChange.md) | End one student enrollment and start another at the same school. |
+| [ClassPlacement](interfaces/ClassPlacement.md) | Add dated class assignments for an existing school membership. |
+| [CopyClassSchedule](interfaces/CopyClassSchedule.md) | Copy selected sections to saved term IDs or zero-based indexes in the new year. |
+| [CreateSchoolYear](interfaces/CreateSchoolYear.md) | Append a dated school year and its terms. The year number comes from the end date. |
+| [CreationContext](interfaces/CreationContext.md) | Existing bulk records and their effective settings. Pass historical reservations to retain retired IDs. |
+| [DeletionFact](interfaces/DeletionFact.md) | One retired record retained for delta export. |
+| [District](interfaces/District.md) | An independent in-memory branch of one district. |
+| [DistrictDeparture](interfaces/DistrictDeparture.md) | End all active assignments and disable access for selected people. |
+| [EmailChange](interfaces/EmailChange.md) | Edit just the email address, leaving the login intact. |
+| [GenerationOptions](interfaces/GenerationOptions.md) | Optional output controls independent of generation settings. |
+| [GeneratorDiagnostic](interfaces/GeneratorDiagnostic.md) | A configuration or roster diagnostic. |
+| [GradeAdvancement](interfaces/GradeAdvancement.md) | Advance selected active students by one grade. |
+| [Graduation](interfaces/Graduation.md) | Explicitly graduate students in the terminal district grade. |
+| [GroupAccessChange](interfaces/GroupAccessChange.md) | Change access for a group with active memberships. |
+| [InvalidExport](interfaces/InvalidExport.md) | A successful setup means every requested diagnostic appeared at its target. |
+| [ParentInput](interfaces/ParentInput.md) | Link each new parent to existing students. |
+| [PersonOverride](interfaces/PersonOverride.md) | Values for one position within a batch. |
+| [Preview](interfaces/Preview.md) | Reviewable proposal for a single child revision. |
+| [RecipeStart](interfaces/RecipeStart.md) | Recreate a district under the pinned versions. |
+| [RecordChange](interfaces/RecordChange.md) | A net difference identified within one file. |
+| [RecordDeletion](interfaces/RecordDeletion.md) | Explicit removal from a saved roster, including required dependents. |
+| [ResolvedCourse](interfaces/ResolvedCourse.md) | A planned course at a school after inheritance and section allocation. |
+| [SavedTransition](interfaces/SavedTransition.md) | Provenance of a complete saved revision in a trusted linear archive. |
+| [Scenario](interfaces/Scenario.md) | An ordered, atomic batch against one district revision. |
+| [SchoolTransfer](interfaces/SchoolTransfer.md) | Move a student between schools without replacing the user. |
+| [SettingsChange](interfaces/SettingsChange.md) | Edit future generation without rewriting records or releasing any IDs. |
+| [Simulation](interfaces/Simulation.md) | JSON format for a portable simulation. |
+| [SimulationRun](interfaces/SimulationRun.md) | Results of a valid execution. Check mismatches before accepting the simulation. |
+| [SimulationStep](interfaces/SimulationStep.md) | A dated operation batch with optional assertions against the resulting revision. |
+| [SimulationVersions](interfaces/SimulationVersions.md) | Exact packages used for record generation and validation. |
+| [Snapshot](interfaces/Snapshot.md) | A deeply frozen, JSON-serializable revision of one district. |
+| [SnapshotStart](interfaces/SnapshotStart.md) | Branch from existing records. |
+| [StaffInput](interfaces/StaffInput.md) | Staff role and optional classes. |
+| [StaffRoleChange](interfaces/StaffRoleChange.md) | Replace a staff membership in its original organization. |
+| [StudentInput](interfaces/StudentInput.md) | Student count, school, optional class and parent choices and indexed values. |
+| [StudentOverride](interfaces/StudentOverride.md) | Student-specific values. |
+| [TemporaryReference](interfaces/TemporaryReference.md) | Name of a single earlier creation in the same scenario. |
+| [TermMapping](interfaces/TermMapping.md) | Assign classes in one source term to one or more destination terms. |
+| [UserCriteria](interfaces/UserCriteria.md) | Select people with an active role on the effective date. |
+| [UserIdReplacement](interfaces/UserIdReplacement.md) | Retire a user ID and repair references while preserving unrelated identity fields. |
+| [UsernameChange](interfaces/UsernameChange.md) | Change the login independently of the address. |
 
 ## Type Aliases
 
 | Type Alias | Description |
 | ------ | ------ |
+| [CreationOperation](type-aliases/CreationOperation.md) | Serializable request for new people and their assignments. |
+| [DistrictConfig](type-aliases/DistrictConfig.md) | Seed, district identity, defaults, and either a school list or count. |
+| [EntityFields](type-aliases/EntityFields.md) | Authored fields for one bulk row. Supply references from the current roster. Omit sourcedId for allocation. |
+| [EntityKind](type-aliases/EntityKind.md) | Entity kinds created from individual CSV fields. Use arrivals for users and linked roles. |
+| [EntityOperation](type-aliases/EntityOperation.md) | Serializable request to add one record. |
+| [ExportViolation](type-aliases/ExportViolation.md) | Target the original row by exact filename and ID. A duplicate appends a copy of the row. |
+| [FileSetConfig](type-aliases/FileSetConfig.md) | A single district recipe or ordered recipes sharing an exchange. |
 | [GeneratedDataFile](type-aliases/GeneratedDataFile.md) | Selector for one of the seven files produced by the synthetic roster generator. |
-| [SchoolCounts](type-aliases/SchoolCounts.md) | The six counts a school can override independently of the district. |
+| [GenerationSettings](type-aliases/GenerationSettings.md) | Future generation conventions, with school overrides keyed by saved sourced ID. |
+| [IdFormats](type-aliases/IdFormats.md) | ID rules keyed by entity kind. Omitted kinds retain the familiar prefixed defaults. |
+| [IdKind](type-aliases/IdKind.md) | Entity kinds with independently configurable ID formats. |
+| [IdReservations](type-aliases/IdReservations.md) | All issued and retired IDs by CSV file, including one shared user namespace. |
+| [InvalidExportResult](type-aliases/InvalidExportResult.md) | Outcome of fixture setup. Only a successful setup returns an artifact. |
+| [Operation](type-aliases/Operation.md) | A serializable step within a roster scenario. |
+| [ParentArrival](type-aliases/ParentArrival.md) | Serializable parent request. |
+| [ResolvedDistrictConfig](type-aliases/ResolvedDistrictConfig.md) | The effective settings for every school in generation order. |
+| [ResolvedSelection](type-aliases/ResolvedSelection.md) | Reviewable criteria and exact ordered user IDs. |
+| [Result](type-aliases/Result.md) | A successful value or failure diagnostics without a partial value. |
+| [RosterRow](type-aliases/RosterRow.md) | One authored row of any supported file. |
+| [SchoolConfig](type-aliases/SchoolConfig.md) | Organization identity and settings specific to a single school. |
+| [SchoolCreation](type-aliases/SchoolCreation.md) | Add an empty school under the current district with inherited generation settings. |
+| [StaffArrival](type-aliases/StaffArrival.md) | Serializable staff request. |
+| [StudentArrival](type-aliases/StudentArrival.md) | Serializable student request. |
+| [UserSelection](type-aliases/UserSelection.md) | Select explicit people in order or take a deterministic sample. |
+
+## Variables
+
+| Variable | Description |
+| ------ | ------ |
+| [enrollmentRoles](variables/enrollmentRoles.md) | Enrollment role for each staff role. Counselors have no class assignment. |
+| [simulationVersions](variables/simulationVersions.md) | Copy these versions into new simulation documents. |
 
 ## Functions
 
 | Function | Description |
 | ------ | ------ |
-| [generateOneRosterFileSet](functions/generateOneRosterFileSet.md) | Generate a repeatable synthetic Rostering file set for validation or publication. |
+| [activeEnrollment](functions/activeEnrollment.md) | Check both assignment dates and the class schedule for an enrollment. |
+| [activeOn](functions/activeOn.md) | Check inclusive start and exclusive end dates on a role or enrollment. |
+| [applyScenario](functions/applyScenario.md) | Preview an ordered scenario without consuming IDs or advancing a session. |
+| [classTermEndOn](functions/classTermEndOn.md) | Latest end date among the class terms active on the specified date. |
+| [classTerms](functions/classTerms.md) | Index the academic term ranges for each class in a roster. |
+| [compareRosters](functions/compareRosters.md) | Compare bulk records by file and sourced ID, ignoring object property order. |
+| [createClass](functions/createClass.md) | Build a class for a course and terms. |
+| [createCourse](functions/createCourse.md) | Build a course at an existing organization. |
+| [createDistrict](functions/createDistrict.md) | Start a new session from generated records. |
+| [createEnrollment](functions/createEnrollment.md) | Build an enrollment for an existing user and class. |
+| [createInvalidExport](functions/createInvalidExport.md) | Test only. Check serialized CSVs or ZIP bytes, change the parsed CSV cell preview, then check the new artifact with the same reference policy. Save the returned artifact separately for retries. A failed setup exposes no artifact. |
+| [createOrganization](functions/createOrganization.md) | Build a district organization. |
+| [createRecords](functions/createRecords.md) | Add records to a detached copy, validating all references against the complete resulting roster. |
+| [createRole](functions/createRole.md) | Build an additional role for an existing user. |
+| [createSchool](functions/createSchool.md) | Build a school organization. |
+| [createSchoolYear](functions/createSchoolYear.md) | Build a school year. |
+| [createTerm](functions/createTerm.md) | Build a term under an existing school year. |
+| [generateBaseline](functions/generateBaseline.md) | Generate and retain one complete district, ready for storage or independent sessions. |
+| [generateBulkOmission](functions/generateBulkOmission.md) | Omit one user from a detached bulk export. The caller verifies prior publication. |
+| [generateDelta](functions/generateDelta.md) | Build a detached exchange of net changes since the receiver's saved revision. |
+| [generateFileSet](functions/generateFileSet.md) | Generate and validate one or more synthetic districts as a single exchange. |
+| [generateParents](functions/generateParents.md) | Build a request to link each new parent to the listed students. |
+| [generateStaff](functions/generateStaff.md) | Build an arrival with a specific staff role. |
+| [generateStudents](functions/generateStudents.md) | Build a student arrival. Overrides use zero-based positions in this request. |
+| [importBaseline](functions/importBaseline.md) | Start a district from complete bulk records and explicit conventions for future generation. |
+| [nextGrades](functions/nextGrades.md) | Preview advancement in the supplied grade order. Missing, unknown or final grades cannot advance. |
+| [openDistrict](functions/openDistrict.md) | Resume saved records or branch from a snapshot without regenerating the district. |
+| [previewEmail](functions/previewEmail.md) | Render an email with the same normalization and primary role as generation. |
+| [previewUsername](functions/previewUsername.md) | Render a username with the same settings and reservations as generation. |
+| [resolveConfig](functions/resolveConfig.md) | Preview effective generation settings without generating any roster records. |
+| [restoreRevision](functions/restoreRevision.md) | Recover an existing bulk revision without rerunning its creation recipe. Supply organization IDs in the config. Use importBaseline for external CSV. Missing rows stay reserved but do not constitute proof of explicit deletion. |
+| [runSimulation](functions/runSimulation.md) | Replay a portable simulation without mutating any saved revision. |
+| [selectUsers](functions/selectUsers.md) | Inspect a group on a complete bulk roster without modifying the records. |

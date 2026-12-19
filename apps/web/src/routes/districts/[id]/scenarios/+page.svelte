@@ -12,9 +12,11 @@
 	import StaffRoleChangeFields from '#lib/StaffRoleChangeFields.svelte';
 	import StudentMovementFields from '#lib/StudentMovementFields.svelte';
 	import TeachingAssignmentChoices from '#lib/TeachingAssignmentChoices.svelte';
+	import type { RosterOperation } from '#lib/roster-scenario.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	let placementCount = $state(0);
 	let access = $state(false);
 	let dirty = $state(false);
 	let effectiveDate = $state('');
@@ -40,12 +42,26 @@
 	const historyDate = (date: string) => date.slice(0, 19).replace('T', ' ');
 
 	$effect(() => {
+		placementCount = form?.values?.placements.length ?? 0;
 		access = form?.values?.access ?? false;
 		effectiveDate = form?.values?.effectiveDate ?? data.latest?.scenario?.effectiveDate ?? '';
 		dirty = false;
 		showCopiedOptions = Boolean(form?.copiedOptions);
 	});
 </script>
+
+{#snippet settingsChanges(operations: readonly RosterOperation[])}
+	{#each operations as operation, i (i)}
+		{#if operation.kind === 'settings'}
+			<h3 class="mt-3 text-sm font-semibold">Generation settings changes</h3>
+			<pre class="mt-2 overflow-x-auto rounded-lg bg-slate-50 p-3 text-sm">{JSON.stringify(
+					operation.settings,
+					null,
+					2
+				)}</pre>
+		{/if}
+	{/each}
+{/snippet}
 
 <svelte:head><title>Roster changes | OneRoster</title></svelte:head>
 
@@ -66,6 +82,12 @@
 	</p>
 {/if}
 
+{#if data.historicalSettingsUnknown}
+	<p class="mt-4 text-sm text-amber-800">
+		This revision predates saved generation settings. The original roster is preserved. Future
+		changes use the settings available at migration.
+	</p>
+{/if}
 {#if data.selected}
 	{@const revision = data.selected.revision}
 	<section class="mt-7 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
@@ -86,12 +108,20 @@
 					<p class="mt-1 text-sm text-slate-600">Baseline roster</p>
 				{/if}
 			</div>
+			<a
+				class="secondary-button"
+				download
+				href={resolve(`/districts/[id]/scenarios/simulation?revision=${revision}`, { id: data.id })}
+			>
+				Download simulation JSON
+			</a>
 			<form method="POST" action="?/export">
 				<input type="hidden" name="revision" value={revision} />
 				<button class="secondary-button">Create complete Bulk export</button>
 			</form>
 		</div>
 		{#if data.selected.scenario}
+			{@render settingsChanges(data.selected.scenario.operations)}
 			<DepartureSelections operations={data.selected.scenario.operations} users={data.users} />
 			{#if data.assignmentRoster}
 				<TeachingAssignmentChoices
@@ -158,19 +188,84 @@
 					</p>
 				{/if}
 				{#if placementRoster}
-					<ClassPlacementFields
-						roster={placementRoster}
-						users={data.users}
-						{effectiveDate}
-						values={form?.values?.classPlacement}
-					/>
+					<label
+						class="mt-4 flex items-center gap-2 border-t border-slate-200 pt-4 text-sm font-semibold"
+					>
+						<input
+							type="checkbox"
+							checked={placementCount > 0}
+							onchange={(event) => (placementCount = event.currentTarget.checked ? 1 : 0)}
+							class="rounded border-slate-400 text-teal-800 focus:ring-teal-700"
+						/>
+						Class placement
+					</label>
+					{#if placementCount}
+						<p class="mt-2 text-sm text-slate-600">
+							Add enrollments for returning students or staff while keeping their previous
+							assignments.
+						</p>
+						{#each Array(placementCount).keys() as i (i)}
+							<fieldset class="mt-3 border-l-2 border-slate-200 pl-3">
+								<legend class="text-sm font-semibold">Placement {i + 1}</legend>
+								<input type="hidden" name="placement" value={i} />
+								<ClassPlacementFields
+									prefix={'classPlacement.' + i}
+									roster={placementRoster}
+									users={data.users}
+									{effectiveDate}
+									values={form?.values?.placements[i]}
+								/>
+							</fieldset>
+						{/each}
+						<button
+							type="button"
+							class="secondary-button mt-3"
+							onclick={() => {
+								placementCount++;
+								dirty = true;
+							}}
+						>
+							Add another placement
+						</button>
+						{#if placementCount > 1}
+							<button
+								type="button"
+								class="secondary-button mt-3"
+								onclick={() => {
+									placementCount--;
+									dirty = true;
+								}}
+							>
+								Remove last placement
+							</button>
+						{/if}
+					{/if}
 					<StudentMovementFields
 						roster={placementRoster}
 						users={data.users}
 						{effectiveDate}
 						values={form?.values?.studentMovements}
 					/>
+					<details class="mt-4" open={Boolean(form?.values?.generationSettings)}>
+						<summary class="cursor-pointer text-sm font-semibold">
+							Change generation settings
+						</summary>
+						<p class="mt-2 text-sm text-slate-600">
+							Enter only the changes. They apply to arrivals in this scenario and future revisions.
+							Existing records stay the same.
+						</p>
+						<label class="mt-2 block text-sm font-semibold">
+							Generation settings JSON
+							<textarea
+								class="form-input font-mono font-normal"
+								name="generationSettings"
+								rows="4"
+								placeholder={'{"defaults":{"emails":{"student":"{sourcedId}@school.test"}}}'}
+								value={form?.values?.generationSettings ?? ''}></textarea>
+						</label>
+					</details>
 					<RosterArrivalFields
+						schoolsConfig={data.schoolsConfig}
 						group="student"
 						roster={placementRoster}
 						{effectiveDate}
@@ -228,6 +323,16 @@
 				<p class="mt-1 text-sm text-slate-600">
 					Effective {form.preview.effectiveDate} · From revision {form.preview.sourceRevision}
 				</p>
+				<ul aria-label="Change summary" class="mt-3 text-sm">
+					{#each Object.entries(form.preview.summary) as [file, counts] (file)}
+						{#if counts.added || counts.updated || counts.removed}
+							<li>
+								{file} · {counts.added} added · {counts.updated} updated · {counts.removed} removed
+							</li>
+						{/if}
+					{/each}
+				</ul>
+				{@render settingsChanges(form.preview.operations)}
 				<DepartureSelections operations={form.preview.operations} users={data.users} />
 				{#if data.assignmentRoster}
 					<TeachingAssignmentChoices

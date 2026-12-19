@@ -48,9 +48,15 @@ export const load: PageServerLoad = ({ params, url }) => {
 	return {
 		id: params.id,
 		districtName: district.name,
+		historicalSettingsUnknown: snapshot?.historicalSettingsUnknown,
 		revisions,
 		latest,
 		selected,
+		schoolsConfig: snapshot?.snapshot.settings.schools.map(({ sourcedId, grades, counts }) => ({
+			sourcedId,
+			grades,
+			parentsPerStudent: counts.parentsPerStudent
+		})),
 		gradeStudents: snapshot ? gradeStudents(snapshot.dataset) : [],
 		assignmentRoster: snapshot
 			? {
@@ -126,8 +132,9 @@ export const actions: Actions = {
 		});
 		const values = {
 			effectiveDate: read('effectiveDate'),
+			generationSettings: read('generationSettings').trim(),
 			studentMovements: readStudentMovementFields(fields),
-			classPlacement: readClassPlacementFields(fields, read),
+			placements: readClassPlacementFields(fields, read),
 			access: fields.get('access') === 'on',
 			schoolYear: readSchoolYearFields(fields),
 			accessUserIds: readUserIds('access').filter(Boolean),
@@ -162,6 +169,18 @@ export const actions: Actions = {
 				}
 			}
 			const operations: RosterOperation[] = [...schedule];
+			if (values.generationSettings) {
+				let settings: unknown;
+				try {
+					settings = JSON.parse(values.generationSettings);
+				} catch {
+					throw new RosterInputError('Enter valid JSON for generation settings.');
+				}
+				if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+					throw new RosterInputError('Enter generation settings as a JSON object.');
+				}
+				operations.push({ kind: 'settings', settings });
+			}
 			if (values.access) {
 				const { accessUserIds, enabledUser } = values;
 				if (!accessUserIds.length) {
@@ -170,12 +189,10 @@ export const actions: Actions = {
 				if (enabledUser !== 'true' && enabledUser !== 'false') {
 					throw new RosterInputError('Choose whether to enable or disable access.');
 				}
-				for (const userId of accessUserIds)
-					operations.push({ kind: 'access', userId, enabledUser });
+				operations.push({ kind: 'access', users: { ids: accessUserIds }, enabledUser });
 			}
 			operations.push(...studentMovementOperations(values.studentMovements));
-			if (values.classPlacement.selected)
-				operations.push(classPlacementOperation(values.classPlacement));
+			operations.push(...values.placements.map(classPlacementOperation));
 			if (values.studentArrival.selected) {
 				operations.push(arrivalOperation('student', values.studentArrival));
 			}

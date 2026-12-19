@@ -1,13 +1,5 @@
 import type { Roster } from '#lib/roster.js';
-import {
-	isStudentActiveOn,
-	nextDistrictGrades,
-	terminalGrade,
-	type GradeAdvancement,
-	type GradeStudent,
-	type Graduation
-} from '#lib/grade-progression.js';
-import { RosterInputError } from './district-roster';
+import { isStudentActiveOn, terminalGrade, type GradeStudent } from '#lib/grade-progression.js';
 
 export function gradeStudents({ users, roles }: Roster): GradeStudent[] {
 	const memberships = new Map<string, GradeStudent['memberships']>();
@@ -21,62 +13,6 @@ export function gradeStudents({ users, roles }: Roster): GradeStudent[] {
 		const history = memberships.get(sourcedId);
 		return history ? [{ sourcedId, givenName, familyName, grades, memberships: history }] : [];
 	});
-}
-
-function selectedActiveStudents(
-	source: Roster,
-	operation: GradeAdvancement | Graduation,
-	effectiveDate: string
-) {
-	const selected = new Set(operation.userIds);
-	if (!selected.size) {
-		const action = operation.kind === 'advance-grade' ? 'advance' : 'graduate';
-		throw new RosterInputError(`Choose at least one student to ${action}.`);
-	}
-
-	const students = gradeStudents(source).filter(
-		(student) => selected.has(student.sourcedId) && isStudentActiveOn(student, effectiveDate)
-	);
-	if (students.length !== selected.size) {
-		throw new RosterInputError(
-			'Choose students with an active student role on the Effective date.'
-		);
-	}
-	return students;
-}
-
-export function advanceGrades(
-	source: Roster,
-	dataset: Roster,
-	operation: GradeAdvancement,
-	effectiveDate: string
-) {
-	const students = selectedActiveStudents(source, operation, effectiveDate);
-	const newGrades = new Map(
-		students.map(({ sourcedId, grades }) => {
-			const next = nextDistrictGrades(grades);
-			if (!next) {
-				throw new RosterInputError(
-					grades.includes(terminalGrade)
-						? `Grade ${terminalGrade} requires an explicit Graduation choice for ${sourcedId}.`
-						: `No next district grade is available for ${sourcedId}.`
-				);
-			}
-			return [sourcedId, next];
-		})
-	);
-	for (const user of dataset.users) {
-		const grades = newGrades.get(user.sourcedId);
-		if (grades) user.grades = grades;
-	}
-}
-
-export function selectGraduates(source: Roster, operation: Graduation, effectiveDate: string) {
-	const students = selectedActiveStudents(source, operation, effectiveDate);
-	if (students.some(({ grades }) => !grades.includes(terminalGrade))) {
-		throw new RosterInputError(`Choose Grade ${terminalGrade} students for Graduation.`);
-	}
-	return students.map(({ sourcedId }) => sourcedId);
 }
 
 export function graduationCandidates(source: Roster, effectiveDate: string) {

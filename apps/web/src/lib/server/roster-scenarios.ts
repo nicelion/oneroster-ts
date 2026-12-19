@@ -1,10 +1,9 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { Roster } from '#lib/roster.js';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isCalendarDate } from '#lib/calendar-date.js';
 import { exportFiles } from '#lib/export-selection.js';
 import type { RosterScenario, RosterScenarioInput } from '#lib/roster-scenario.js';
 import { graduationCandidates } from './apply-grade-progression';
-import { applyRosterScenario, rosterRecordChanges } from './apply-roster-scenario';
+import { applyRosterScenario } from './apply-roster-scenario';
 import { withDatabase } from './district-profiles';
 import { RosterInputError } from './district-roster';
 import { getRosterSnapshot, readRosterSnapshot } from './roster-snapshots';
@@ -15,10 +14,6 @@ type PreviewClaim = RosterScenario & {
 	districtId: string;
 	resultDigest: string;
 };
-
-function digest(dataset: Roster) {
-	return createHash('sha256').update(JSON.stringify(dataset)).digest('hex');
-}
 
 function signature(payload: string) {
 	return createHmac('sha256', previewKey).update(payload).digest();
@@ -68,22 +63,28 @@ export function previewRosterScenario(
 	if (!source) throw new RosterInputError('Generate the baseline roster first.');
 	validateDates(input.effectiveDate, modifiedAt, source.scenario?.effectiveDate);
 
-	const { dataset, operations } = applyRosterScenario(source.dataset, input);
+	const timestamp = new Date(modifiedAt).toISOString();
+	const { summary, changes, snapshot, operations, generatorScenario, resolvedOperations } =
+		applyRosterScenario(source.snapshot, input, timestamp);
 	const scenario: RosterScenario = {
 		...input,
 		operations,
-		modifiedAt: new Date(modifiedAt).toISOString(),
+		modifiedAt: timestamp,
 		sourceRevision: source.revision
 	};
 	return {
 		...scenario,
-		changes: rosterRecordChanges(source.dataset, dataset),
+		snapshot,
+		generatorScenario,
+		resolvedOperations,
+		changes,
+		summary,
 		graduationCandidates: operations.some(
 			({ kind }) => kind === 'advance-grade' || kind === 'graduation'
 		)
 			? graduationCandidates(source.dataset, input.effectiveDate)
 			: [],
-		token: previewToken({ ...scenario, districtId, resultDigest: digest(dataset) })
+		token: previewToken({ ...scenario, districtId, resultDigest: snapshot.revisionId })
 	};
 }
 
@@ -98,8 +99,10 @@ export function saveRosterScenario(districtId: string, token: string): number {
 					'The roster revision changed. Preview the change again before saving.'
 				);
 			}
-			const { dataset, operations } = applyRosterScenario(source.dataset, claim);
-			if (digest(dataset) !== claim.resultDigest) {
+			const { dataset, snapshot, operations, generatorScenario, resolvedOperations } =
+				applyRosterScenario(source.snapshot, claim, claim.modifiedAt);
+
+			if (snapshot.revisionId !== claim.resultDigest) {
 				throw new RosterInputError(
 					'The previewed result changed. Preview the change again before saving.'
 				);
@@ -110,17 +113,19 @@ export function saveRosterScenario(districtId: string, token: string): number {
 			db.prepare(
 				`INSERT INTO roster_snapshots (district_id, revision, dataset, file_counts)
 				 VALUES (?, ?, ?, ?)`
-			).run(districtId, revision, JSON.stringify(dataset), JSON.stringify(counts));
+			).run(districtId, revision, JSON.stringify(snapshot), JSON.stringify(counts));
 			db.prepare(
-				`INSERT INTO roster_scenarios (district_id, revision, source_revision, effective_date, modified_at, operations)
-				 VALUES (?, ?, ?, ?, ?, ?)`
+				`INSERT INTO roster_scenarios (district_id, revision, source_revision, effective_date, modified_at, operations,generator_scenario,resolved_operations)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 			).run(
 				districtId,
 				revision,
 				claim.sourceRevision,
 				claim.effectiveDate,
 				claim.modifiedAt,
-				JSON.stringify(operations)
+				JSON.stringify(operations),
+				JSON.stringify(generatorScenario),
+				JSON.stringify(resolvedOperations)
 			);
 			db.exec('COMMIT');
 			return revision;

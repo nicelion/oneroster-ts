@@ -8,7 +8,8 @@ import {
 	getBaselineCounts,
 	listExports,
 	saveBaseline,
-	saveBulkExport
+	saveBulkExport,
+	saveDeltaExport
 } from '#lib/server/roster-exports.js';
 import { getRosterSnapshot, listRosterRevisions } from '#lib/server/roster-snapshots.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -31,7 +32,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 	};
 };
 
-function createExport(id: string, form: FormData, files?: ExportFile[]) {
+function createExport(id: string, form: FormData, mode?: ExportFile[] | 'delta') {
 	if (!getDistrictProfile(id)) error(404, 'District profile not found.');
 	const requested = form.get('revision');
 	const revision = parseExportRevision(requested);
@@ -39,7 +40,12 @@ function createExport(id: string, form: FormData, files?: ExportFile[]) {
 		return fail(400, { error: 'Choose a saved roster revision.' });
 	let exportId: string;
 	try {
-		exportId = saveBulkExport(id, files, revision);
+		if (mode === 'delta') {
+			const previous = parseExportRevision(form.get('previousRevision'));
+			if (!revision || !previous || previous >= revision)
+				return fail(400, { error: 'Choose an earlier receiver revision.' });
+			exportId = saveDeltaExport(id, previous, revision);
+		} else exportId = saveBulkExport(id, mode, revision);
 	} catch (cause) {
 		if (cause instanceof RosterInputError) return fail(400, { error: cause.message });
 		throw cause;
@@ -62,6 +68,7 @@ export const actions: Actions = {
 		redirect(303, resolve('/districts/[id]/exports', params));
 	},
 	export: async ({ params, request }) => createExport(params.id, await request.formData()),
+	delta: async ({ params, request }) => createExport(params.id, await request.formData(), 'delta'),
 	custom: async ({ params, request }) => {
 		const form = await request.formData();
 		const files = form.getAll('file');
